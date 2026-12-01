@@ -268,7 +268,7 @@ class Maquina:
         self.salida = self.log.open('wb', buffering=0)
         self.p = subprocess.Popen([
             str(RAIZ / 'tools/qemu/qemu-system-i386.exe'), '-machine', 'pc', '-accel', 'tcg',
-            '-cpu', 'qemu32', '-m', '32M', '-drive',
+            '-cpu', os.environ.get('NXK_PRUEBA_CPU', 'qemu32'), '-m', '32M', '-drive',
             f'file={self.arranque.as_posix()},format=raw,if=ide,index=0,snapshot=on',
             '-drive', f'file={self.disco.as_posix()},format=raw,if=ide,index=1,snapshot=on',
             '-display', 'none', '-serial', 'stdio', '-monitor', 'none', '-no-reboot'],

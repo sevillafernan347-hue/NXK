@@ -7,7 +7,7 @@ param(
     [switch]$Test,
     [switch]$Interfaz,
     [switch]$ExceptionTest,
-    [ValidateSet(3,6,13,14,114,214,314,414,514,614)][int]$ExceptionVector = 3,
+    [ValidateSet(3,6,13,14,114,214,314,414,514,614,714)][int]$ExceptionVector = 3,
     [ValidateSet('x86','x64')][string]$Architecture = 'x86'
 )
 $ErrorActionPreference = 'Stop'

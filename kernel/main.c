@@ -362,6 +362,7 @@ void kernel_main(void) {
         nxk_paginacion_es_guarda((void *)0x100000)) nxk_es_detener();
 #endif
     if (nxk_paginacion_iniciar()) { print("NXK: PAGINACION FAIL\n"); nxk_es_detener(); }
+    print(nxk_paginacion_nx() ? "NXK: PAGINACION PAE NX\n" : "NXK: PAGINACION CLASICA\n");
     print("NXK: PAGINACION Y WP OK\n");
 #ifdef NXK_TEST
     if (nxk_paginacion_guarda((void *)0x100000)!=-1 ||
@@ -376,7 +377,7 @@ void kernel_main(void) {
     print("NXK: TSS EMERGENCIA OK\n");
 #endif
 #if defined(NXK_EXCEPTION_TEST) && defined(__i386__)
-#if NXK_EXCEPTION_VECTOR == 414 || NXK_EXCEPTION_VECTOR == 514 || NXK_EXCEPTION_VECTOR == 614
+#if NXK_EXCEPTION_VECTOR == 414 || NXK_EXCEPTION_VECTOR == 514 || NXK_EXCEPTION_VECTOR == 614 || NXK_EXCEPTION_VECTOR == 714
     extern _Noreturn void nxk_usuario_probar(void);
     nxk_usuario_probar();
 #elif NXK_EXCEPTION_VECTOR == 314
@@ -1047,6 +1048,7 @@ void kernel_main(void) {
                 print("Ticks PIT (~100 Hz; contador de 32 bits): "); number(nxk_reloj_ticks()); put('\n');
             }
             else if (nxk_equal(line, "mem")) {
+                if (sizeof(void*)==4) print(nxk_paginacion_nx() ? "Paginacion x86: PAE con NX.\n" : "Paginacion x86: clasica.\n");
                 print("Paginas de guarda activas: "); number(nxk_paginacion_guardas()); put('\n');
                 print("Heap fijo usado: "); number(nxk_heap_used()); print(" / 524288 bytes\n");
                 print("Heap disponible: "); number(nxk_heap_available()); print(" bytes\n");

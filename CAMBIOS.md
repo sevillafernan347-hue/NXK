@@ -3,6 +3,15 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.45 · Paginación PAE y protección NX
+
+- El arranque x86 detecta PAE, MSR y NX. Con soporte activa esas
+  protecciones. En los demás procesadores usa paginación clásica.
+- Los mapas CPL3 marcan pila y datos como no ejecutables con NX.
+  Conservan sus direcciones y su presupuesto de páginas.
+- `mem` muestra el modo activo. La matriz de QEMU comprueba ambos modos.
+- [Contrato y pruebas](ENTREGA-PAGINACION-NX.md).
+
 ## v0.0.44 · Endurecimiento de la ejecución de usuario
 
 - El segmento CS de CPL3 termina en la página de código. Al entrar en

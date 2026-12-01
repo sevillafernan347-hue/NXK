@@ -6,6 +6,7 @@ param(
     [string]$FuenteApp = 'lenguaje/ejemplos/hola.nxf',
     [ValidateRange(16, 4096)][int]$MemoryMiB = 64,
     [switch]$MemoryMatrix,
+    [ValidateSet('Both','Legacy','Pae')][string]$X86Paging = 'Both',
     [ValidateSet('x86','x64')][string]$Architecture = 'x86'
 )
 $ErrorActionPreference = 'Stop'
@@ -20,14 +21,20 @@ if ($Architecture -eq 'x86') {
 & "$root\build.ps1" -Test -FuenteUsuario $FuenteUsuario -FuenteApp $FuenteApp -Architecture $Architecture
 $buildDir = if ($Architecture -eq 'x86') { "$root\build\x86" } else { "$root\build" }
 $qemuName = if ($Architecture -eq 'x86') { 'qemu-system-i386.exe' } else { 'qemu-system-x86_64.exe' }
-$cpu = if ($Architecture -eq 'x86') { 'qemu32' } else { 'qemu64' }
 $modeMarker = if ($Architecture -eq 'x86') { 'NXK: PROTECTED MODE 32 OK' } else { 'NXK: LONG MODE OK' }
 $qemu = "$root\tools\qemu\$qemuName"
 $sizes = if ($MemoryMatrix) { @(32, 64, 128, 1024) } else { @($MemoryMiB) }
+$modos = if ($Architecture -eq 'x64') { @('Long') } elseif ($X86Paging -eq 'Both') { @('Legacy','Pae') } else { @($X86Paging) }
 $results = @()
+foreach ($modo in $modos) {
+$cpu = switch ($modo) {
+    'Legacy' { 'qemu32,-pae,-nx' }
+    'Pae' { 'qemu32,+pae,+nx' }
+    'Long' { 'qemu64' }
+}
 foreach ($size in $sizes) {
-$out = "$buildDir\test-serial-$size-MiB.log"
-$err = "$buildDir\test-qemu-$size-MiB.log"
+$out = "$buildDir\test-serial-$modo-$size-MiB.log"
+$err = "$buildDir\test-qemu-$modo-$size-MiB.log"
 $argsQemu = @('-machine','pc','-accel','tcg','-cpu',$cpu,'-m',($size.ToString()+'M'),'-drive',('file="'+$buildDir+'\nxk-test.img",format=raw,if=ide'),'-boot','c','-display','none','-serial','stdio','-monitor','none','-no-reboot','-device','isa-debug-exit,iobase=0xf4,iosize=0x04')
 $info = New-Object System.Diagnostics.ProcessStartInfo
 $info.FileName = $qemu
@@ -53,6 +60,8 @@ if (!$log.Contains('NXK: LLENADO OK') -or !$log.Contains('NXK: COPIA OK')) { thr
 if (!$log.Contains('NXK: MOVER OK')) { throw "Fallo en copia con solapamiento: $log" }
 if (!$log.Contains('NXK: HEAP LIMITES OK')) { throw "Fallo en limites del heap: $log" }
 if ($Architecture -eq 'x86') {
+    $paginacion = if ($modo -eq 'Pae') { 'NXK: PAGINACION PAE NX' } else { 'NXK: PAGINACION CLASICA' }
+    if (!$log.Contains($paginacion)) { throw "Paginacion incorrecta en $cpu con $size MiB. Se esperaba $paginacion." }
     if (!$log.Contains('NXK: MUTEX ROBUSTOS OK')) { throw 'Fallo de propiedad y recuperacion de mutex.' }
     if (!$log.Contains('NXK: SEMAFOROS OK')) { throw 'Fallo de sincronizacion con semaforos.' }
     if (!$log.Contains('NXK: METRICAS TAREAS OK')) { throw 'Fallo de contadores del planificador.' }
@@ -82,9 +91,10 @@ if ($Architecture -eq 'x86') {
     $ramKiB=[int]$Matches[1]
     if ($ramKiB -lt ($size*1024-2048) -or $ramKiB -gt $size*1024) { throw "RAM BIOS inesperada: $ramKiB KiB para $size MiB" }
 }
-Write-Host "PRUEBA SUPERADA: NXK $Architecture, $size MiB de RAM virtual."
-$results += [PSCustomObject]@{ architecture=$Architecture; memoryMiB=$size; cpu=$cpu; firmware='BIOS'; boot='PASS'; exitCode=$process.ExitCode }
+Write-Host "PRUEBA SUPERADA: NXK $Architecture, paginacion $modo, $size MiB de RAM virtual."
+$results += [PSCustomObject]@{ architecture=$Architecture; memoryMiB=$size; cpu=$cpu; paging=$modo; firmware='BIOS'; boot='PASS'; exitCode=$process.ExitCode }
 $process.Dispose()
+}
 }
 $results | ConvertTo-Json | Set-Content -Encoding UTF8 "$buildDir\memory-test-results.json"
 Write-Host "Verificado: arranque $Architecture, ejecucion C y heap basico. No es una prueba de toda la RAM ni de hardware fisico."

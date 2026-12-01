@@ -1,7 +1,11 @@
 # NXK y NEXTRY
 
-Versión **0.0.44** · [Versiones e historial](VERSIONES.md) ·
+Versión **0.0.45** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+En x86 con PAE y NX, la CPU bloquea la ejecución desde la pila y las
+páginas de datos de una aplicación. `mem` muestra el modo de paginación
+activo. Consulta [el contrato y las pruebas](ENTREGA-PAGINACION-NX.md).
 
 NXK acota el segmento de código de las aplicaciones x86 y bloquea el
 estado extendido de CPU en todas las rutas CPL3. Consulta

@@ -2,6 +2,8 @@
 #ifndef NXK_PAGINACION_H
 #define NXK_PAGINACION_H
 #include "nxk.h"
+#define NXK_RAIZ_KERNEL 0x200000u
+#define NXK_PAGINA_NX (UINT64_C(1)<<63)
 /* Inicializacion unica: -1 mapa BIOS invalido, -2 si ya esta activa. */
 int nxk_paginacion_iniciar(void);
 #ifdef NXK_TEST
@@ -11,4 +13,16 @@ int nxk_paginacion_probar(void);
 int nxk_paginacion_guarda(void *pagina);
 int nxk_paginacion_es_guarda(void *pagina);
 uint32_t nxk_paginacion_guardas(void);
+int nxk_paginacion_nx(void);
+/* Direcciones alineadas de tres paginas kernel. Una tabla privada cubre
+ * la pagina de codigo y todo el rango contiguo de pila/datos de usuario. */
+void nxk_paginacion_preparar_usuario(uint32_t raiz,uint32_t apoyo,uint32_t tabla,uint32_t codigo);
+/* Con fisica=0 recupera la entrada supervisor. Los datos siempre llevan NX
+ * cuando se admite, incluso si escritura es falso. */
+void nxk_paginacion_pagina_usuario(uint32_t raiz,uint32_t virtual,uint32_t fisica,
+                                  int escritura,int ejecutable);
+/* Inspeccion de hojas o entradas de pagina grande. La direccion de tabla
+ * es 0 cuando la entrada de directorio esta ausente o es una pagina grande. */
+uint64_t nxk_paginacion_entrada(uint32_t raiz,uint32_t virtual);
+uint32_t nxk_paginacion_tabla(uint32_t raiz,uint32_t virtual);
 #endif

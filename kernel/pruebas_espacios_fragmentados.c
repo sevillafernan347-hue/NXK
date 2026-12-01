@@ -2,6 +2,7 @@
  * No consume heap: la lista de reservas ocupa las propias paginas retenidas. */
 #include "espacios.h"
 #include "paginas.h"
+#include "paginacion.h"
 #if defined(__i386__)
 static int mismo_diagnostico(const struct nxk_diagnostico_paginas *a,
                              const struct nxk_diagnostico_paginas *b) {
@@ -17,11 +18,13 @@ static int en_cero(uint32_t fisica,unsigned desde) {
 /* Comprobar las cinco direcciones antes de usarlas como punteros: deben ser
  * exactamente las cinco paginas aisladas que se dejaron disponibles. */
 static int paginas_esperadas(const struct nxk_espacio_info *info,const uint32_t *huecos) {
-    uint32_t *d=(void *)(uintptr_t)info->directorio;
+    const uint32_t *raiz=(const void *)(uintptr_t)info->directorio;
     int pertenece=0;
     for (unsigned i=0;i<5;++i) pertenece|=info->directorio==huecos[i];
     if (!pertenece) return 0;
-    uint32_t fisicas[5]={info->directorio,d[0]&~4095u,d[1]&~4095u,
+    int nx=nxk_paginacion_nx();
+    uint32_t alta=nxk_paginacion_tabla(info->directorio,NXK_ESPACIO_CODIGO);
+    uint32_t fisicas[5]={info->directorio,raiz[0]&~4095u,alta,
                         info->codigo_fisico,info->pila_fisica};
     for (unsigned i=0;i<5;++i) {
         pertenece=0;
@@ -31,12 +34,16 @@ static int paginas_esperadas(const struct nxk_espacio_info *info,const uint32_t 
             if (fisicas[i]==fisicas[j] || fisicas[i]+4096==fisicas[j] ||
                 fisicas[j]+4096==fisicas[i]) return 0;
     }
-    uint32_t *baja=(void *)(uintptr_t)fisicas[1],*alta=(void *)(uintptr_t)fisicas[2];
-    if ((d[0]&7u)!=3 || (d[1]&7u)!=7 || baja[0] ||
-        (alta[0]&~0x60u)!=(info->codigo_fisico|5u) ||
-        (alta[1]&~0x60u)!=(info->pila_fisica|7u)) return 0;
-    for (unsigned i=2;i<1024;++i) if ((d[i]|alta[i])&4u) return 0;
-    for (unsigned i=0;i<1024;++i) if (baja[i]&4u) return 0;
+    uint64_t codigo=nxk_paginacion_entrada(info->directorio,NXK_ESPACIO_CODIGO);
+    uint64_t pila=nxk_paginacion_entrada(info->directorio,NXK_ESPACIO_PILA);
+    if (nxk_paginacion_entrada(info->directorio,0) ||
+        (codigo&~UINT64_C(0x60))!=(info->codigo_fisico|5u) ||
+        (pila&~UINT64_C(0x60))!=((nx ? NXK_PAGINA_NX : 0) | info->pila_fisica | 7u)) return 0;
+    for (uint32_t v=0;v<4*1024*1024u;v+=4096)
+        if (nxk_paginacion_entrada(info->directorio,v)&4u) return 0;
+    uint32_t fin=NXK_ESPACIO_CODIGO+(nx ? 0x200000u : 0x400000u);
+    for (uint32_t v=NXK_ESPACIO_DATOS;v<fin;v+=4096)
+        if (nxk_paginacion_entrada(info->directorio,v)&4u) return 0;
     return en_cero(info->codigo_fisico,1) && en_cero(info->pila_fisica,0);
 }
 #endif
@@ -110,9 +117,9 @@ __attribute__((minsize)) int nxk_espacios_fragmentados_probar(void) {
     /* Refrescar dos veces debe conservar la PTE RO y su direccion fisica. */
     for (unsigned i=0;i<2;++i) {
         if (nxk_espacio_activar(id)) goto limpiar;
-        uint32_t *d=(void *)(uintptr_t)info.directorio;
-        uint32_t *alta=(void *)(uintptr_t)(d[1]&~4095u);
-        if ((alta[2]&~0x60u)!=(huecos[5]|5u) ||
+        uint64_t entrada=nxk_paginacion_entrada(info.directorio,dato);
+        uint64_t esperada=(nxk_paginacion_nx() ? NXK_PAGINA_NX : 0) | huecos[5] | 5u;
+        if ((entrada&~UINT64_C(0x60))!=esperada ||
             *(volatile uint32_t *)dato!=valor || nxk_espacio_restaurar()) goto limpiar;
     }
     fallo=9;

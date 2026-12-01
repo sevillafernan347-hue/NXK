@@ -1,6 +1,6 @@
 # Estado de NXK
 
-Versión actual: 0.0.44. Cuatro procesos CPL3 con memoria privada, preempcion,
+Versión actual: 0.0.45. Cuatro procesos CPL3 con memoria privada, preempcion,
 esperas, mensajes, resultados, permisos y listas de archivos por proceso.
 Datos privados con proteccion RO/RW por pagina y validacion de buffers.
 Filtro saliente de mensajes por IDs completos y experimento grafico MINI NXK.
@@ -35,6 +35,9 @@ Toda entrada a CPL3 instala el límite de su página de código y bloquea
 los registros extendidos. Las lecturas completas de NXFS en procesos
 gestionados pueden ceder igual que las lecturas por tramos.
 Consulta ENTREGA-SEGURIDAD-CPL3.md.
+El arranque x86 elige PAE con NX cuando el procesador lo permite.
+La pila y los datos de CPL3 llevan NX. Cada espacio conserva sus cinco
+páginas básicas y las de datos opcionales. Consulta ENTREGA-PAGINACION-NX.md.
 Siguientes hitos en PENDIENTES-KERNEL.md.
 
 Auditoria de procedencia: matriz alfanumerica de MINI NXK redibujada para el

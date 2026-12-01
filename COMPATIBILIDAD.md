@@ -19,6 +19,10 @@ La entrega actual supero QEMU x86 con32/64/128/1024MiB y x64 con64MiB. Ademas
 del arranque se prueban asignacion, procesos y servicios de x86; no es una
 medicion completa de respuesta, autonomia ni compatibilidad fisica.
 
+Desde v0.0.45, el mismo binario x86 puede arrancar con PAE y NX o con
+paginación clásica. `mem` informa el modo activo. `test.ps1 -MemoryMatrix`
+comprueba ambas configuraciones a cada tamaño de RAM virtual.
+
 El cargador NXE reserva su region de laboratorio en `0x180000` (hasta 128 KiB). El puente Win32 de x86 usa `0x400000` (hasta 128 KiB). Son regiones fijas para estas pruebas, todavia no asignaciones gestionadas a partir del mapa de memoria real de la ASUS.
 
 ## Presupuestos de diseno

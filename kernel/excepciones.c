@@ -9,6 +9,7 @@
 #include "archivos.h"
 #include "volumen.h"
 #include "espacios.h"
+#include "paginacion.h"
 #include "tareas.h"
 #include "procesos.h"
 #if defined(__i386__)
@@ -123,7 +124,7 @@ int nxk_emergencia_iniciar(void) {
  * INT 0x80 demuestra la entrada al kernel; el manejador fatal termina la prueba.
  * No es todavia una ABI publica de llamadas al sistema. */
 _Noreturn void nxk_usuario_probar(void) {
-    unsigned char *reserva=nxk_alloc(3*4096), *pila_kernel=nxk_alloc(4096);
+    unsigned char *reserva=nxk_alloc(6*4096), *pila_kernel=nxk_alloc(4096);
     if (!reserva || !pila_kernel) nxk_es_detener();
     uintptr_t codigo=((uintptr_t)reserva+4095)&~(uintptr_t)4095;
     uintptr_t pila=codigo+4096;
@@ -141,11 +142,17 @@ _Noreturn void nxk_usuario_probar(void) {
     tss_normal[2]=16;
     uintptr_t puerta_usuario=(uintptr_t)entrada[32];
     tabla[128]=(struct puerta){(uint16_t)puerta_usuario,8,0,0xee,(uint16_t)(puerta_usuario>>16)};
-    volatile uint32_t *paginas=(void *)0x201000, *directorio=(void *)0x200000;
-    paginas[codigo/4096]=(uint32_t)codigo|5; /* Usuario, solo lectura. */
-    paginas[pila/4096]=(uint32_t)pila|7;
-    directorio[codigo>>22]|=4;
-    __asm__ volatile("mov %0,%%cr3" :: "r"(0x200000u) : "memory");
+    uint32_t raiz=(uint32_t)(codigo+2*4096);
+    nxk_paginacion_preparar_usuario(raiz,raiz+4096,raiz+8192,(uint32_t)codigo);
+#if defined(NXK_EXCEPTION_VECTOR) && NXK_EXCEPTION_VECTOR == 714
+    if (!nxk_paginacion_nx()) nxk_es_detener();
+    /* La demo de INT80 queda en memoria legible y NX para comprobar #PF. */
+    nxk_paginacion_pagina_usuario(raiz,(uint32_t)codigo,(uint32_t)codigo,0,0);
+#else
+    nxk_paginacion_pagina_usuario(raiz,(uint32_t)codigo,(uint32_t)codigo,0,1);
+#endif
+    nxk_paginacion_pagina_usuario(raiz,(uint32_t)pila,(uint32_t)pila,1,0);
+    __asm__ volatile("mov %0,%%cr3" :: "r"(raiz) : "memory");
     preparar_cpl3((uint32_t)codigo);
     /* IF apagada en la prueba: IRQ0 aun no normaliza segmentos de usuario. */
     __asm__ volatile("mov $51,%%ax; mov %%ax,%%ds; mov %%ax,%%es;"
@@ -525,17 +532,6 @@ static int usuario_ejecutar(unsigned modo) {
         tabla_usuario=codigo+5*4096;
         tabla_usuario_alta=codigo+6*4096;
     }
-    volatile uint32_t *p=(void *)0x201000,*d=(void *)0x200000;
-    uint32_t *privado=(void *)directorio_usuario, *entradas_usuario=(void *)tabla_usuario;
-    uint32_t *entradas_altas=(void *)tabla_usuario_alta;
-    /* Solo clonamos la tabla inferior: el resto se comparte como supervisor. */
-    memcpy(privado,(const void *)0x200000,4096);
-    memcpy(entradas_usuario,(const void *)0x201000,4096);
-    memcpy(entradas_altas,(const void *)0x202000,4096);
-    /* Politica por defecto: ninguna pagina heredada obtiene acceso usuario. */
-    for (unsigned i=0;i<1024;++i) { privado[i]&=~4u; entradas_usuario[i]&=~4u; entradas_altas[i]&=~4u; }
-    privado[0]=(uint32_t)tabla_usuario|7;
-    privado[1]=(uint32_t)tabla_usuario_alta|3;
     /* El codigo se prepara bajo el mapa kernel, que siempre es supervisor. */
     const unsigned char programa[]={0x68,42,0,0,0,0x58,0xcd,0x80,0x0f,0x0b};
     memcpy((void *)codigo,programa,sizeof(programa));
@@ -652,24 +648,22 @@ static int usuario_ejecutar(unsigned modo) {
         }
     }
     uintptr_t virtual_codigo=codigo;
-    uint32_t *entradas_activas=entradas_usuario;
     if (modo==17 || modo==29) {
         extern const unsigned char usuario_nxf_inicio[], usuario_nxf_fin[];
         const unsigned char *fuente=modo==29 ? usuario_carga : usuario_nxf_inicio;
         size_t n=modo==29 ? usuario_carga_longitud : (uintptr_t)usuario_nxf_fin-(uintptr_t)usuario_nxf_inicio;
         if (!n || n>4096) return -9;
         memset(bytes,0,4096); memcpy(bytes,fuente,n);
-        virtual_codigo=0x400000; entradas_activas=entradas_altas;
-        privado[1]|=4;
+        virtual_codigo=NXK_ESPACIO_CODIGO;
     }
     if (modo==42) {
         const unsigned char flotante[]={0xd9,0xd0,0x31,0xc0,0xcd,0x80};
         memcpy(bytes,flotante,sizeof(flotante)); /* FNOP, requiere FPU. */
     }
-    unsigned indice=(virtual_codigo/4096)%1024;
     memset((void *)(codigo+4096),0,4096);
-    uint32_t antes_codigo=p[codigo/4096], antes_pila=p[codigo/4096+1];
-    uint32_t antes_directorio=d[codigo>>22], esp0=tss_normal[1], ss0=tss_normal[2];
+    uint64_t antes_codigo=nxk_paginacion_entrada(NXK_RAIZ_KERNEL,codigo);
+    uint64_t antes_pila=nxk_paginacion_entrada(NXK_RAIZ_KERNEL,codigo+4096);
+    uint32_t esp0=tss_normal[1], ss0=tss_normal[2];
     struct puerta antes_puerta=tabla[128], antes_servicio=tabla[129];
     if ((uintptr_t)servicio_nxa_fin-(uintptr_t)servicio_nxa_inicio!=42 || servicio_nxa_inicio[25]!=0xb8) return -8;
     memcpy(servicio_entrada,servicio_nxa_inicio,42);
@@ -679,8 +673,9 @@ static int usuario_ejecutar(unsigned modo) {
     uintptr_t salida=(uintptr_t)nxk_usuario_salir;
     tabla[128]=(struct puerta){(uint16_t)salida,8,0,0xee,(uint16_t)(salida>>16)};
     tss_normal[1]=(uint32_t)pila_kernel; tss_normal[2]=16;
-    entradas_activas[indice]=(uint32_t)codigo|5;
-    entradas_activas[indice+1]=(uint32_t)(codigo+4096)|7;
+    nxk_paginacion_preparar_usuario(directorio_usuario,tabla_usuario,tabla_usuario_alta,virtual_codigo);
+    nxk_paginacion_pagina_usuario(directorio_usuario,virtual_codigo,codigo,0,1);
+    nxk_paginacion_pagina_usuario(directorio_usuario,virtual_codigo+4096,codigo+4096,1,0);
     __asm__ volatile("mov %0,%%cr3" :: "r"((uint32_t)directorio_usuario) : "memory");
     nxk_usuario_cs_guardado=0;
     usuario_base=virtual_codigo; usuario_inicio=ticks;
@@ -695,16 +690,15 @@ static int usuario_ejecutar(unsigned modo) {
     __asm__ volatile("mov %0,%%cr3" :: "r"(cr3_original) : "memory");
     usuario_activo=0;
     /* Retirar la puerta temporal y revocar permisos en la copia inactiva. */
-    entradas_activas[indice]&=~4u; entradas_activas[indice+1]&=~4u;
-    privado[0]&=~4u; privado[1]&=~4u;
+    nxk_paginacion_pagina_usuario(directorio_usuario,virtual_codigo,0,0,0);
+    nxk_paginacion_pagina_usuario(directorio_usuario,virtual_codigo+4096,0,0,0);
     tabla[128]=antes_puerta; tabla[129]=antes_servicio;
     tss_normal[1]=esp0; tss_normal[2]=ss0;
     __asm__ volatile("mov %0,%%cr3" :: "r"(0x200000u) : "memory");
     /* A/D pueden cambiar por acceso CPU; permisos y marcos no deben cambiar. */
     if (cr3_regreso!=directorio_usuario ||
-        ((p[codigo/4096]^antes_codigo)&~0x60u) ||
-        ((p[codigo/4096+1]^antes_pila)&~0x60u) ||
-        ((d[codigo>>22]^antes_directorio)&~0x60u)) return -5;
+        ((nxk_paginacion_entrada(NXK_RAIZ_KERNEL,codigo)^antes_codigo)&~UINT64_C(0x60)) ||
+        ((nxk_paginacion_entrada(NXK_RAIZ_KERNEL,codigo+4096)^antes_pila)&~UINT64_C(0x60))) return -5;
     historial[siguiente_resultado]=(struct nxk_usuario_resultado){
         ++secuencia_resultado,resultado,fallo_ocurrido,fallo_vector,fallo_error,fallo_eip,fallo_direccion,fallo_pila};
     siguiente_resultado=(siguiente_resultado+1)%8;

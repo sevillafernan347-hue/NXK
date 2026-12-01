@@ -1,12 +1,65 @@
-/* Paginacion x86 inicial, puente C. Identidad 0..1 GiB, solo supervisor.
+/* Paginacion x86, puente C. Identidad 0..1 GiB, solo supervisor.
  * Tablas en RAM reservada bajo 8 MiB: no se entregan por el gestor fisico.
- * No hay espacios por proceso ni NX en este modo de paginacion. */
+ * PAE conserva paginas pequenas en la zona que admite mapas privados. */
 #include "paginas.h"
 #include "paginacion.h"
 #if defined(__i386__)
 extern unsigned char __sololectura_fin[];
-static int activa;
+static int activa,pae_nx;
 static uint32_t guardas;
+enum { DIRECTORIO_PAE=0x201000, TABLAS_PAE=0x202000, TABLAS_CLASICAS=0x201000 };
+
+static uint32_t cpuid(uint32_t hoja,uint32_t *caracteristicas) {
+    uint32_t ebx,ecx;
+    __asm__ volatile("cpuid":"+a"(hoja),"=b"(ebx),"=c"(ecx),"=d"(*caracteristicas));
+    return hoja;
+}
+
+static int cpu_admite_nx(void) {
+    uint32_t original,cambio,edx;
+    __asm__ volatile("pushfl; popl %0; movl %0,%1; xorl $0x200000,%1; pushl %1; popfl; "
+                     "pushfl; popl %1; pushl %0; popfl"
+                     :"=&r"(original),"=&r"(cambio)::"cc");
+    if (!((original^cambio)&0x200000u) || cpuid(0,&edx)<1) return 0;
+    cpuid(1,&edx);
+    if ((edx&0x60u)!=0x60u || cpuid(0x80000000u,&edx)<0x80000001u) return 0;
+    cpuid(0x80000001u,&edx);
+    return (edx&0x100000u)!=0;
+}
+
+static uint64_t leer_entrada(uint32_t tabla,unsigned i) {
+    const volatile uint32_t *palabras=(const void *)(uintptr_t)tabla;
+    if (!pae_nx) return palabras[i];
+    return (uint64_t)palabras[i*2+1]<<32 | palabras[i*2];
+}
+
+static void escribir_entrada(uint32_t tabla,unsigned i,uint64_t entrada) {
+    volatile uint32_t *palabras=(void *)(uintptr_t)tabla;
+    if (!pae_nx) { palabras[i]=(uint32_t)entrada; return; }
+    /* Una CPU: retirar Present antes de cambiar la mitad alta, instalarlo
+     * de ultimo y purgar la TLB si se modifica el mapa activo. */
+    palabras[i*2]=0;
+    palabras[i*2+1]=(uint32_t)(entrada>>32);
+    palabras[i*2]=(uint32_t)entrada;
+}
+
+static uint64_t entrada_directorio(uint32_t raiz,uint32_t virtual) {
+    if (!pae_nx) return leer_entrada(raiz,virtual>>22);
+    uint32_t directorio=(uint32_t)leer_entrada(raiz,virtual>>30);
+    return (directorio&1u) ? leer_entrada(directorio&~4095u,(virtual>>21)&511u) : 0;
+}
+static unsigned indice_tabla(uint32_t virtual) {
+    return (virtual>>12)&(pae_nx ? 511u : 1023u);
+}
+uint32_t nxk_paginacion_tabla(uint32_t raiz,uint32_t virtual) {
+    uint64_t e=entrada_directorio(raiz,virtual);
+    return (e&0x81u)==1u ? (uint32_t)e&~4095u : 0;
+}
+uint64_t nxk_paginacion_entrada(uint32_t raiz,uint32_t virtual) {
+    uint32_t tabla=nxk_paginacion_tabla(raiz,virtual);
+    return tabla ? leer_entrada(tabla,indice_tabla(virtual)) : entrada_directorio(raiz,virtual);
+}
+int nxk_paginacion_nx(void) { return pae_nx; }
 /* Comprobar la union de RAM util, sin asignar ni modificar el mapa BIOS.
  * Basta un byte reservado o un hueco para rechazar la zona de tablas. */
 static int mapa_cubre_tablas(const struct nxk_region_ram *m,unsigned n) {
@@ -34,26 +87,87 @@ static int ram_tablas(void) {
     if (h[1]!=1) return 0;
     return mapa_cubre_tablas((const void *)0x5010,h[0]);
 }
+static uint32_t atributos_identidad(uint32_t direccion) {
+    return direccion>=0x10000 && direccion<(uintptr_t)__sololectura_fin ? 1u : 3u;
+}
+
+static void iniciar_clasica(void) {
+    uint32_t *directorio=(void *)NXK_RAIZ_KERNEL, *tablas=(void *)TABLAS_CLASICAS;
+    memset(directorio,0,4096);
+    for (uint32_t i=0;i<262144;++i) {
+        uint32_t a=i*4096;
+        tablas[i]=a|atributos_identidad(a);
+    }
+    tablas[0]=0; /* Detectar accesos nulos; VGA y BIOS siguen mapeados. */
+    for (unsigned i=0;i<256;++i) directorio[i]=(TABLAS_CLASICAS+i*4096)|3;
+}
+
+static void iniciar_pae(void) {
+    uint64_t *raiz=(void *)NXK_RAIZ_KERNEL, *directorio=(void *)DIRECTORIO_PAE;
+    uint64_t *tablas=(void *)TABLAS_PAE;
+    memset(raiz,0,4096);
+    raiz[0]=DIRECTORIO_PAE|1u; /* En el PDPT solo se requiere Present. */
+    for (unsigned i=0;i<512;++i) {
+        if (i<3) directorio[i]=(TABLAS_PAE+i*4096)|3u;
+        else directorio[i]=NXK_PAGINA_NX | (i<<21) | 0x83u;
+    }
+    for (uint32_t i=0;i<3*512;++i) {
+        uint32_t a=i*4096;
+        tablas[i]=a|atributos_identidad(a);
+    }
+    tablas[0]=0;
+    uint32_t bajo,alto,cr4;
+    __asm__ volatile("rdmsr":"=a"(bajo),"=d"(alto):"c"(0xc0000080u));
+    __asm__ volatile("wrmsr"::"a"(bajo|0x800u),"d"(alto),"c"(0xc0000080u):"memory");
+    __asm__ volatile("mov %%cr4,%0":"=r"(cr4));
+    __asm__ volatile("mov %0,%%cr4"::"r"(cr4|0x20u):"memory");
+}
+
 int nxk_paginacion_iniciar(void) {
     /* Nunca reconstruir tablas activas: borraria guardas y permisos. */
     if (activa) return -2;
     if (!ram_tablas()) return -1;
-    uint32_t *directorio=(void *)0x200000, *tablas=(void *)0x201000;
-    memset(directorio,0,4096);
-    for (uint32_t i=0;i<262144;++i) {
-        uint32_t a=i*4096;
-        uint32_t atributos=(a>=0x10000 && a<(uintptr_t)__sololectura_fin) ? 1 : 3;
-        tablas[i]=a|atributos;
-    }
-    tablas[0]=0; /* Detectar accesos nulos; VGA y BIOS siguen mapeados. */
-    for (unsigned i=0;i<256;++i) directorio[i]=(0x201000+i*4096)|3;
+    pae_nx=cpu_admite_nx();
+    if (pae_nx) iniciar_pae();
+    else iniciar_clasica();
     uint32_t control;
-    __asm__ volatile("mov %0,%%cr3" :: "r"(0x200000u) : "memory");
+    __asm__ volatile("mov %0,%%cr3" :: "r"(NXK_RAIZ_KERNEL) : "memory");
     __asm__ volatile("mov %%cr0,%0":"=r"(control));
     control|=0x80010000u; /* PG y WP: incluso ring0 respeta solo lectura. */
     __asm__ volatile("mov %0,%%cr0" :: "r"(control) : "memory");
     activa=1;
     return 0;
+}
+
+void nxk_paginacion_preparar_usuario(uint32_t raiz,uint32_t apoyo,uint32_t tabla,uint32_t codigo) {
+    uint32_t origen=nxk_paginacion_tabla(NXK_RAIZ_KERNEL,codigo);
+    memcpy((void *)(uintptr_t)tabla,(const void *)(uintptr_t)origen,4096);
+    memcpy((void *)(uintptr_t)raiz,(const void *)NXK_RAIZ_KERNEL,4096);
+    if (pae_nx) {
+        memcpy((void *)(uintptr_t)apoyo,(const void *)DIRECTORIO_PAE,4096);
+        escribir_entrada(apoyo,codigo>>21,tabla|7u);
+        escribir_entrada(raiz,0,apoyo|1u);
+    } else {
+        /* Copiar ambos rangos bajos conserva el comportamiento clasico.
+         * El rango que no contiene codigo queda completamente supervisor. */
+        unsigned destino=codigo>>22, otro=1u-destino;
+        memcpy((void *)(uintptr_t)apoyo,(const void *)(uintptr_t)(TABLAS_CLASICAS+otro*4096),4096);
+        escribir_entrada(raiz,destino,tabla|7u);
+        escribir_entrada(raiz,otro,apoyo|3u);
+    }
+}
+
+void nxk_paginacion_pagina_usuario(uint32_t raiz,uint32_t virtual,uint32_t fisica,
+                                  int escritura,int ejecutable) {
+    uint32_t tabla=nxk_paginacion_tabla(raiz,virtual);
+    if (!tabla || raiz==NXK_RAIZ_KERNEL || !(entrada_directorio(raiz,virtual)&4u)) return;
+    uint64_t entrada=fisica ? fisica | (escritura ? 7u : 5u)
+                            : nxk_paginacion_entrada(NXK_RAIZ_KERNEL,virtual);
+    if (fisica && pae_nx && !ejecutable) entrada|=NXK_PAGINA_NX;
+    escribir_entrada(tabla,indice_tabla(virtual),entrada);
+    uint32_t actual;
+    __asm__ volatile("mov %%cr3,%0":"=r"(actual));
+    if (actual==raiz) __asm__ volatile("invlpg (%0)"::"r"(virtual):"memory");
 }
 uint32_t nxk_paginacion_guardas(void) { return guardas; }
 static int pagina_heap(uintptr_t a) {
@@ -67,25 +181,27 @@ int nxk_paginacion_guarda(void *pagina) {
     __asm__ volatile("mov %%cr3,%0":"=r"(cr3));
     /* Las tablas bajas privadas son copias: no anunciar una guarda que
      * el directorio activo todavia no contiene. Crear guardas desde kernel. */
-    if (!pagina_heap(a) || !(cr0&0x80000000u) || cr3!=0x200000u) return -1;
-    volatile uint32_t *tabla=(void *)0x201000;
-    if (tabla[a/4096]&1) ++guardas;
-    tabla[a/4096]&=~1u;
+    if (!pagina_heap(a) || !(cr0&0x80000000u) || cr3!=NXK_RAIZ_KERNEL) return -1;
+    uint32_t tabla=nxk_paginacion_tabla(NXK_RAIZ_KERNEL,a);
+    unsigned i=indice_tabla(a);
+    uint64_t entrada=leer_entrada(tabla,i);
+    if (entrada&1u) ++guardas;
+    escribir_entrada(tabla,i,entrada&~UINT64_C(1));
     __asm__ volatile("invlpg (%0)" :: "r"(a) : "memory");
     return 0;
 }
 int nxk_paginacion_es_guarda(void *pagina) {
     uintptr_t a=(uintptr_t)pagina;
     if (!pagina_heap(a)) return 0;
-    volatile uint32_t *tabla=(void *)0x201000;
-    return (tabla[a/4096]&0xfffff001u)==a;
+    return (nxk_paginacion_entrada(NXK_RAIZ_KERNEL,a)&0xfffff001u)==a;
 }
 
 #ifdef NXK_TEST
 static uint32_t huella_tablas(void) {
     volatile const uint32_t *p=(const void *)0x200000;
     uint32_t h=2166136261u;
-    for (unsigned i=0;i<0x101000/4;++i)
+    unsigned palabras=(pae_nx ? 0x5000u : 0x101000u)/4;
+    for (unsigned i=0;i<palabras;++i)
         /* La CPU puede cambiar accessed/dirty mientras se lee el mapa. */
         h=(h^(p[i]&~0x60u))*16777619u;
     return h;
@@ -109,6 +225,14 @@ int nxk_paginacion_probar(void) {
     m[3]=(struct nxk_region_ram){0x200000,0x101000,1};
     if (!mapa_cubre_tablas(m,4)) return 6; /* Solapamiento util completo. */
     if (!activa) return 7;
+    if (pae_nx) {
+        uint32_t bajo,alto,cr4;
+        __asm__ volatile("mov %%cr4,%0":"=r"(cr4));
+        __asm__ volatile("rdmsr":"=a"(bajo),"=d"(alto):"c"(0xc0000080u));
+        if (!(cr4&0x20u) || !(bajo&0x800u) ||
+            !(nxk_paginacion_entrada(NXK_RAIZ_KERNEL,0x800000u)&NXK_PAGINA_NX) ||
+            (nxk_paginacion_entrada(NXK_RAIZ_KERNEL,0x10000u)&NXK_PAGINA_NX)) return 10;
+    }
     uint32_t antes=huella_tablas(), g=guardas, cr3, cr0;
     __asm__ volatile("mov %%cr3,%0":"=r"(cr3));
     __asm__ volatile("mov %%cr0,%0":"=r"(cr0));
@@ -121,6 +245,7 @@ int nxk_paginacion_probar(void) {
 #endif
 
 #else
+int nxk_paginacion_nx(void) { return 0; }
 uint32_t nxk_paginacion_guardas(void) { return 0; }
 int nxk_paginacion_iniciar(void) { return -64; }
 int nxk_paginacion_guarda(void *p) { (void)p; return -64; }

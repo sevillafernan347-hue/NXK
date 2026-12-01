@@ -1,16 +1,16 @@
-/* Cuatro directorios privados sin consumir heap. Cinco paginas independientes por
- * espacio: PD/PT0/PT1/codigo/pila, mas hasta cuatro paginas de datos opcionales.
+/* Cuatro mapas privados sin consumir heap. Cinco paginas independientes por
+ * espacio: tres de tablas, codigo y pila, mas cuatro datos opcionales.
  * Nunca liberar un CR3 activo. Solo codigo, pila y datos propios son usuario.
- * Sin NX (paging x86 no PAE), SMP ni concurrencia en el asignador fisico. */
+ * La publicacion de las tablas requiere una sola CPU. */
 #include "espacios.h"
 #include "paginas.h"
 #include "tareas.h"
 #include "paginacion.h"
 #include "procesos.h"
 #if defined(__i386__)
-#define KERNEL_CR3 0x200000u
+#define KERNEL_CR3 NXK_RAIZ_KERNEL
 struct espacio {
-    uint32_t generacion,id,base,tabla_baja,tabla_alta,codigo,pila;
+    uint32_t generacion,id,base,apoyo,tabla,codigo,pila;
     uint32_t datos[NXK_ESPACIO_DATOS_MAX];
 };
 static struct espacio espacios[NXK_ESPACIOS_MAX];
@@ -30,9 +30,6 @@ static int dato_ro(const struct espacio *e,unsigned i) {
 static void poner_ro(const struct espacio *e,unsigned i,int ro) {
     unsigned bit=1u<<bit_dato(e,i);
     solo_lectura=(uint16_t)((solo_lectura&~bit)|(ro ? bit : 0));
-}
-static uint32_t pte_dato(const struct espacio *e,unsigned i) {
-    return e->datos[i]|(dato_ro(e,i) ? 5u : 7u);
 }
 static uint32_t limite(const struct espacio *e) { return (cuotas>>(3*(e-espacios)))&7u; }
 static void poner_limite(const struct espacio *e,uint32_t n) {
@@ -54,16 +51,15 @@ static int contexto(void) {
 }
 /* Copiar desde el mapa kernel original: conserva guardas nuevas al activar.
  * Las paginas fisicas >=8MiB siguen accesibles por alias solo supervisor. */
+static void actualizar_dato(struct espacio *e,unsigned i) {
+    nxk_paginacion_pagina_usuario(e->base,NXK_ESPACIO_DATOS+i*4096,e->datos[i],!dato_ro(e,i),0);
+}
 static void preparar(struct espacio *e) {
-    uint32_t *d=(void *)(uintptr_t)e->base, *baja=(void *)(uintptr_t)e->tabla_baja,
-        *alta=(void *)(uintptr_t)e->tabla_alta;
-    memcpy(d,(void *)KERNEL_CR3,4096);
-    memcpy(baja,(void *)0x201000,4096); memcpy(alta,(void *)0x202000,4096);
-    for (unsigned i=0;i<1024;++i) { d[i]&=~4u; baja[i]&=~4u; alta[i]&=~4u; }
-    d[0]=e->tabla_baja|3u; d[1]=e->tabla_alta|7u;
-    alta[0]=e->codigo|5u; alta[1]=e->pila|7u;
+    nxk_paginacion_preparar_usuario(e->base,e->apoyo,e->tabla,NXK_ESPACIO_CODIGO);
+    nxk_paginacion_pagina_usuario(e->base,NXK_ESPACIO_CODIGO,e->codigo,0,1);
+    nxk_paginacion_pagina_usuario(e->base,NXK_ESPACIO_PILA,e->pila,1,0);
     for (unsigned i=0;i<NXK_ESPACIO_DATOS_MAX;++i)
-        if (e->datos[i]) alta[2+i]=pte_dato(e,i);
+        if (e->datos[i]) actualizar_dato(e,i);
 }
 int nxk_espacio_crear(const void *codigo,size_t n,uint32_t *id) {
     if (!codigo || !n || n>4096 || !id) return -1;
@@ -83,7 +79,7 @@ int nxk_espacio_crear(const void *codigo,size_t n,uint32_t *id) {
     }
     struct espacio *e=&espacios[i];
     struct espacio nuevo={.generacion=e->generacion+1,.id=((e->generacion+1)<<8)|(i+1),
-        .base=temporales[0],.tabla_baja=temporales[1],.tabla_alta=temporales[2],
+        .base=temporales[0],.apoyo=temporales[1],.tabla=temporales[2],
         .codigo=temporales[3],.pila=temporales[4]};
     memcpy((void *)(uintptr_t)nuevo.codigo,codigo,n);
     /* Sin datos opcionales aun: preparar no consulta bits RO del pool. */
@@ -111,13 +107,6 @@ int nxk_espacio_enumerar(unsigned slot,struct nxk_espacio_info *salida) {
  * puede reservar ni liberar paginas de este ID. No toca el directorio kernel. */
 static int contexto_datos(const struct espacio *e) {
     return paginado() && !nxk_tarea_actual() && (cr3()==KERNEL_CR3 || cr3()==e->base);
-}
-static void actualizar_dato(struct espacio *e,unsigned i) {
-    uint32_t virtual=NXK_ESPACIO_DATOS+i*4096;
-    uint32_t *tabla=(void *)(uintptr_t)e->tabla_alta;
-    /* Al liberar se restaura el mapa supervisor original de esta direccion. */
-    tabla[2+i]=e->datos[i] ? pte_dato(e,i) : ((uint32_t *)0x202000)[2+i]&~4u;
-    if (cr3()==e->base) __asm__ volatile("invlpg (%0)"::"r"(virtual):"memory");
 }
 __attribute__((minsize)) int nxk_espacio_cuota(uint32_t id,uint32_t *salida) {
     struct espacio *e=buscar(id); if (!e || !salida || limite(e)>NXK_ESPACIO_DATOS_MAX) return -1;
@@ -268,7 +257,7 @@ int nxk_espacio_destruir(uint32_t id) {
     /* Un observador conserva el resultado de este ID hasta consumirlo o
      * cancelar su espera, tambien si entra por la API antigua de espacios. */
     if (nxk_proceso_retenido(id)) return -5;
-    uint32_t paginas[5+NXK_ESPACIO_DATOS_MAX]={e->base,e->tabla_baja,e->tabla_alta,e->codigo,e->pila};
+    uint32_t paginas[5+NXK_ESPACIO_DATOS_MAX]={e->base,e->apoyo,e->tabla,e->codigo,e->pila};
     unsigned cantidad=5;
     for (unsigned i=0;i<NXK_ESPACIO_DATOS_MAX;++i)
         if (e->datos[i]) paginas[cantidad++]=e->datos[i];
@@ -326,12 +315,13 @@ __attribute__((minsize)) static int probar_lote_sin_ram(uint32_t id) {
 /* Inyecta una guarda posterior a crear el espacio y la restaura siempre.
  * No accede al contenido de esa pagina; solo compara PTEs. */
 __attribute__((minsize)) static int probar_guarda(uint32_t id) {
-    volatile uint32_t *pte=(void *)(0x201000u+(0x17f000u/4096)*4);
+    volatile uint32_t *tabla=(void *)(uintptr_t)nxk_paginacion_tabla(KERNEL_CR3,0x17f000u);
+    volatile uint32_t *pte=tabla+(0x17f000u/4096)*(nxk_paginacion_nx() ? 2u : 1u);
     uint32_t original=*pte; *pte=original&~1u;
     __asm__ volatile("invlpg (%0)"::"r"(0x17f000u):"memory");
     int r=nxk_espacio_activar(id);
     struct espacio *e=buscar(id);
-    if (!r && (((uint32_t *)(uintptr_t)e->tabla_baja)[0x17f000u/4096]&1u)) r=1;
+    if (!r && (nxk_paginacion_entrada(e->base,0x17f000u)&1u)) r=1;
     uint32_t guardas=nxk_paginacion_guardas();
     if (!r && (nxk_paginacion_guarda((void *)0x17e000u)!=-1 || nxk_paginacion_guardas()!=guardas)) r=1;
     if (nxk_espacio_restaurar()) r=1;
@@ -416,7 +406,8 @@ __attribute__((minsize)) static int probar_proteccion(uint32_t a,uint32_t b) {
         nxk_espacio_proteger_paginas(a,base,2,2)!=-1 ||
         nxk_espacio_activar(a)) goto limpiar;
     struct espacio *e=buscar(a);
-    if (((uint32_t *)(uintptr_t)e->tabla_alta)[3]&2u) goto limpiar;
+    uint64_t entrada=nxk_paginacion_entrada(e->base,base+4096);
+    if ((entrada&7u)!=5u || !!(entrada&NXK_PAGINA_NX)!=nxk_paginacion_nx()) goto limpiar;
     estado=0xdeadbeef;
     if (nxk_espacio_escritura(b,otra,&estado)!=-3 || estado!=0xdeadbeef ||
         nxk_espacio_proteger_paginas(b,otra,1,0)!=-3 ||
@@ -472,12 +463,15 @@ __attribute__((minsize)) int nxk_espacios_probar(void) {
     for (unsigned i=0;i<NXK_ESPACIOS_MAX;++i) {
         struct nxk_espacio_info info;
         if (nxk_espacio_consultar(ids[i],&info)) return 4;
-        uint32_t *d=(void *)(uintptr_t)info.directorio;
-        uint32_t *baja=(void *)(uintptr_t)(d[0]&~4095u), *alta=(void *)(uintptr_t)(d[1]&~4095u);
-        if ((d[0]&7)!=3 || (d[1]&7)!=7 || baja[0] ||
-            (alta[0]&~0x60u)!=(info.codigo_fisico|5u) || (alta[1]&~0x60u)!=(info.pila_fisica|7u)) return 5;
-        for (unsigned j=2;j<1024;++j) if (d[j]&4u || alta[j]&4u) return 6;
-        for (unsigned j=0;j<1024;++j) if (baja[j]&4u) return 7;
+        uint64_t codigo=nxk_paginacion_entrada(info.directorio,NXK_ESPACIO_CODIGO);
+        uint64_t pila=nxk_paginacion_entrada(info.directorio,NXK_ESPACIO_PILA);
+        if (nxk_paginacion_entrada(info.directorio,0) ||
+            (codigo&~UINT64_C(0x60))!=(info.codigo_fisico|5u) ||
+            (pila&~UINT64_C(0x60))!=((nxk_paginacion_nx() ? NXK_PAGINA_NX : 0) | info.pila_fisica | 7u)) return 5;
+        for (uint32_t v=NXK_ESPACIO_DATOS;v<0x800000u;v+=4096)
+            if (nxk_paginacion_entrada(info.directorio,v)&4u) return 6;
+        for (uint32_t v=0;v<NXK_ESPACIO_CODIGO;v+=4096)
+            if (nxk_paginacion_entrada(info.directorio,v)&4u) return 7;
         for (unsigned j=1;j<4096;++j) if (((unsigned char *)(uintptr_t)info.codigo_fisico)[j]) return 8;
         for (unsigned j=0;j<4096;++j) if (((unsigned char *)(uintptr_t)info.pila_fisica)[j]) return 9;
     }

@@ -1,6 +1,6 @@
 # Distribucion fisica x86 de NXK
 
-Revisada para v0.0.29. Limites de region, no medicion de consumo del sistema.
+Revisada para v0.0.45. Límites de región, no medición de consumo del sistema.
 El extremo derecho de cada intervalo es exclusivo.
 
 | Region | Inicio | Fin | Uso |
@@ -13,7 +13,8 @@ El extremo derecho de cada intervalo es exclusivo.
 | VGA grafico optativo | 0xa0000 | 0xafa00 | Framebuffer320x200, solo supervisor |
 | Heap de laboratorio | 0x100000 | 0x180000 | Incremental512KiB, pilas y buffers kernel |
 | Aplicacion NXE1 | 0x180000 | 0x1a0000 | Laboratorio ring0, hasta128KiB |
-| Directorio/tablas kernel | 0x200000 | 0x301000 | Identidad supervisor hasta1GiB |
+| Tablas kernel clásicas | 0x200000 | 0x301000 | Identidad supervisor hasta 1 GiB, modo clásico |
+| Tablas kernel PAE | 0x200000 | 0x205000 | PDPT, directorio y tres tablas de hojas. Páginas grandes desde 6 MiB |
 | PE32 de laboratorio | 0x400000 | 0x420000 | Hasta128KiB en mapa kernel |
 | Metadatos de paginas | 0x600000 | 0x610000 | Dos mapas de bits, RAM verificada |
 | Paginas asignables | 0x800000 | hasta0x40000000 | Solo RAM util E820, limite1GiB |
@@ -26,11 +27,11 @@ amplia el cargador BIOS ni se cambian las direcciones de aplicaciones.
 
 Cada proceso usa otro CR3: codigo virtual400000 RO, pila401000 RW y hasta
 cuatro paginas de datos402000..406000, con respaldos fisicos propios desde8MiB.
-Directorio, tablas baja/alta, codigo y pila ocupan cinco paginas independientes;
-ninguna direccion fisica se calcula sumando a otra. Se mantienen los mismos
-limites de region; las cuatro direcciones extra por slot suman64B de variables.
-Los datos pueden ser RO/RW; el resto de alias permanece supervisor. Su direccion
-virtual400000 no comparte el PE del mapa kernel. No hay NX en x86 sin PAE.
+Las tres páginas de tablas, código y pila son cinco reservas independientes.
+Con PAE son PDPT, directorio y tabla de hojas privada. En modo clásico son
+directorio y las dos tablas bajas. Los datos pueden ser RO/RW. Pila y datos
+son NX con PAE. El resto de alias permanece supervisor. La dirección
+virtual 0x400000 de CPL3 no comparte el PE del mapa kernel.
 
 Este mapa describe el prototipo actual. El arranque BIOS aun presupone memoria
 convencional suficiente; las pruebas QEMU no certifican un equipo fisico. La

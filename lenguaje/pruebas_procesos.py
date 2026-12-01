@@ -36,7 +36,8 @@ archivos={'proceso.nxe':(carpeta/'proceso.nxe').read_bytes(),'regs.nxe':app(c),
 datos=crear(archivos);disco=carpeta/'procesos.img';disco.write_bytes(datos)
 arranque=raiz/'build/x86/nxk.img';original=arranque.read_bytes();log=carpeta/'consola.log'
 with log.open('wb',buffering=0) as salida:
-    p=subprocess.Popen([str(raiz/'tools/qemu/qemu-system-i386.exe'),'-machine','pc','-accel','tcg','-cpu','qemu32','-m','32M',
+    cpu=os.environ.get('NXK_PRUEBA_CPU','qemu32')
+    p=subprocess.Popen([str(raiz/'tools/qemu/qemu-system-i386.exe'),'-machine','pc','-accel','tcg','-cpu',cpu,'-m','32M',
         '-drive',f'file={arranque.as_posix()},format=raw,if=ide,index=0,snapshot=on',
         '-drive',f'file={disco.as_posix()},format=raw,if=ide,index=1,snapshot=on',
         '-display','none','-serial','stdio','-monitor','none','-no-reboot'],cwd=raiz,
