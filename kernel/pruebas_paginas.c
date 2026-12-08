@@ -13,10 +13,12 @@ int nxk_probar_paginas_preinicio(void) {
     uint32_t pagina=0x800000;
 #if defined(__i386__)
     return diagnostico_error(-3) || nxk_paginas_diagnostico(0)!=-1 ||
-        nxk_paginas_liberar_lista(&pagina,1)!=-3;
+        nxk_paginas_liberar_lista(&pagina,1)!=-3 ||
+        nxk_paginas_reservar_lista(&pagina,1)!=-3 || pagina!=0x800000;
 #else
     return diagnostico_error(-64) || nxk_paginas_diagnostico(0)!=-64 ||
-        nxk_paginas_liberar_lista(&pagina,1)!=-64 || nxk_paginas_liberar_lista(0,0)!=-64;
+        nxk_paginas_liberar_lista(&pagina,1)!=-64 || nxk_paginas_liberar_lista(0,0)!=-64 ||
+        nxk_paginas_reservar_lista(&pagina,1)!=-64 || pagina!=0x800000;
 #endif
 }
 #if defined(__i386__)
@@ -73,11 +75,19 @@ __attribute__((minsize)) static int probar_lista(void) {
     if (nxk_paginas_liberar_lista(lista,29) ||
         diagnostico_igual(antes.total,antes.libres,antes.prestadas,antes.excluidas,
                           antes.mayor_bloque,antes.bloques_libres)) return 10;
+    /* El rechazo conserva incluso el primer elemento del vector de salida. */
+    memset(lista,0xa5,sizeof(lista));
+    if (nxk_paginas_reservar_lista(0,1)!=-1 || nxk_paginas_reservar_lista(lista,0)!=-1 ||
+        nxk_paginas_reservar_lista(lista,33)!=-1 || nxk_paginas_reservar_lista(lista,UINT32_MAX)!=-1)
+        return 15;
+    for (unsigned i=0;i<32;++i) if (lista[i]!=0xa5a5a5a5) return 16;
     /* Limite de 32 miembros. La propia lista esta en la primera pagina que
      * se borra: leerla de nuevo tras borrar produciria direcciones incorrectas. */
+    if (nxk_paginas_reservar_lista(paginas,32)) return 11;
     for (unsigned i=0;i<32;++i) {
-        paginas[i]=(uint32_t)(uintptr_t)nxk_pagina_reservar();
-        if (!paginas[i]) return 11;
+        if (!paginas[i] || (i && paginas[i]<=paginas[i-1])) return 17;
+        for (unsigned j=0;j<4096;++j)
+            if (((const unsigned char *)(uintptr_t)paginas[i])[j]) return 18;
         memset((void *)(uintptr_t)paginas[i],0x7b,4096);
     }
     uint32_t *interna=(void *)(uintptr_t)(paginas[0]+64);
@@ -195,6 +205,9 @@ __attribute__((minsize)) int nxk_probar_paginas(void) {
     /* La corrida que termina exactamente en 1 GiB tambien debe contarse.
      * Solo se consultan bits: no se accede a RAM inexistente en QEMU de 32 MiB. */
     if (nxk_paginas_iniciar(bordes,2) || diagnostico_igual(1,1,0,0,1,1)) return 51;
+    uint32_t salida[2]={123,456};
+    if (nxk_paginas_reservar_lista(salida,2)!=-4 || salida[0]!=123 || salida[1]!=456 ||
+        diagnostico_igual(1,1,0,0,1,1)) return 57;
     if (nxk_paginas_reservar_region(0x3ffff000,4096) ||
         diagnostico_igual(1,0,0,1,0,0)) return 52;
     /* Restaurar el mapa real; agotar y liberar todas sus paginas sin escribirlas. */

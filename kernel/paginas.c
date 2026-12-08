@@ -95,20 +95,55 @@ int nxk_paginas_bios(void) {
     return -64;
 #endif
 }
+#if defined(__i386__)
+static uint32_t siguiente_libre(uint32_t p) {
+    while (p<CANTIDAD && !bit(disponibles,p)) ++p;
+    return p;
+}
+static void prestar(uint32_t p) {
+    marcar(disponibles,p,0);
+    marcar(entregadas,p,1);
+    memset((void *)(uintptr_t)(p*4096),0,4096);
+}
+#endif
 void *nxk_pagina_reservar(void) {
 #if defined(__i386__)
     if (!iniciado || !libres) return 0;
-    for (uint32_t p=pista;p<CANTIDAD;++p) {
-        if (!bit(disponibles,p)) continue;
-        marcar(disponibles,p,0); marcar(entregadas,p,1);
-        --libres; ++entregas_activas; pista=p+1;
-        void *pagina=(void *)(uintptr_t)(p*4096);
-        /* No filtrar a un nuevo usuario los bytes del anterior. */
-        memset(pagina,0,4096);
-        return pagina;
+    uint32_t p=siguiente_libre(pista);
+    if (p<CANTIDAD) {
+        prestar(p);
+        --libres;
+        ++entregas_activas;
+        pista=p+1;
+        return (void *)(uintptr_t)(p*4096);
     }
 #endif
     return 0;
+}
+int nxk_paginas_reservar_lista(uint32_t *salida,uint32_t cantidad) {
+#if defined(__i386__)
+    if (!iniciado) return -3;
+    if (!salida || !cantidad || cantidad>NXK_PAGINAS_LISTA_MAX) return -1;
+    if (cantidad>libres) return -4;
+    uint32_t indices[NXK_PAGINAS_LISTA_MAX],siguiente=pista;
+    /* Encontrar el conjunto completo antes de tocar bytes, mapas o salida. */
+    for (uint32_t i=0;i<cantidad;++i) {
+        uint32_t p=siguiente_libre(siguiente);
+        if (p==CANTIDAD) return -4;
+        indices[i]=p;
+        siguiente=p+1;
+    }
+    for (uint32_t i=0;i<cantidad;++i) {
+        prestar(indices[i]);
+        salida[i]=indices[i]*4096;
+    }
+    pista=siguiente;
+    libres-=cantidad;
+    entregas_activas+=cantidad;
+    return 0;
+#else
+    (void)salida; (void)cantidad; return -64;
+#endif
 }
 int nxk_pagina_liberar(void *direccion) {
 #if defined(__i386__)
@@ -199,10 +234,10 @@ uint32_t nxk_paginas_libres(void) { return libres; }
 int nxk_paginas_liberar_lista(const uint32_t *paginas,uint32_t cantidad) {
 #if defined(__i386__)
     if (!iniciado) return -3;
-    if (!paginas || !cantidad || cantidad>32) return -1;
+    if (!paginas || !cantidad || cantidad>NXK_PAGINAS_LISTA_MAX) return -1;
     /* La entrada puede estar en una de las paginas que vamos a borrar.
      * Conservar todas las direcciones antes de validar o liberar ninguna. */
-    uint32_t lista[32];
+    uint32_t lista[NXK_PAGINAS_LISTA_MAX];
     memcpy(lista,paginas,cantidad*sizeof(*paginas));
     for (uint32_t i=0;i<cantidad;++i) {
         uint32_t a=lista[i];
