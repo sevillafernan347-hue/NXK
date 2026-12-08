@@ -139,7 +139,14 @@ int nxk_paginacion_iniciar(void) {
     return 0;
 }
 
+#ifdef NXK_TEST
+/* Cuenta construcciones completas únicamente en la imagen de pruebas. */
+uint32_t nxk_prueba_preparaciones;
+#endif
 void nxk_paginacion_preparar_usuario(uint32_t raiz,uint32_t apoyo,uint32_t tabla,uint32_t codigo) {
+#ifdef NXK_TEST
+    ++nxk_prueba_preparaciones;
+#endif
     uint32_t origen=nxk_paginacion_tabla(NXK_RAIZ_KERNEL,codigo);
     memcpy((void *)(uintptr_t)tabla,(const void *)(uintptr_t)origen,4096);
     memcpy((void *)(uintptr_t)raiz,(const void *)NXK_RAIZ_KERNEL,4096);
@@ -148,12 +155,9 @@ void nxk_paginacion_preparar_usuario(uint32_t raiz,uint32_t apoyo,uint32_t tabla
         escribir_entrada(apoyo,codigo>>21,tabla|7u);
         escribir_entrada(raiz,0,apoyo|1u);
     } else {
-        /* Copiar ambos rangos bajos conserva el comportamiento clasico.
-         * El rango que no contiene codigo queda completamente supervisor. */
-        unsigned destino=codigo>>22, otro=1u-destino;
-        memcpy((void *)(uintptr_t)apoyo,(const void *)(uintptr_t)(TABLAS_CLASICAS+otro*4096),4096);
-        escribir_entrada(raiz,destino,tabla|7u);
-        escribir_entrada(raiz,otro,apoyo|3u);
+        /* El directorio ya apunta a tablas supervisoras compartidas. Solo
+         * se sustituye la tabla que contiene la ventana de esta aplicación. */
+        escribir_entrada(raiz,codigo>>22,tabla|7u);
     }
 }
 
@@ -179,8 +183,8 @@ int nxk_paginacion_guarda(void *pagina) {
     uint32_t cr0,cr3;
     __asm__ volatile("mov %%cr0,%0":"=r"(cr0));
     __asm__ volatile("mov %%cr3,%0":"=r"(cr3));
-    /* Las tablas bajas privadas son copias: no anunciar una guarda que
-     * el directorio activo todavia no contiene. Crear guardas desde kernel. */
+    /* Las guardas se instalan desde la raíz kernel. Los procesos gestionados
+     * comparten esta tabla; sus traducciones se renuevan al cambiar de CR3. */
     if (!pagina_heap(a) || !(cr0&0x80000000u) || cr3!=NXK_RAIZ_KERNEL) return -1;
     uint32_t tabla=nxk_paginacion_tabla(NXK_RAIZ_KERNEL,a);
     unsigned i=indice_tabla(a);

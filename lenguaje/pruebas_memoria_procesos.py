@@ -245,15 +245,17 @@ def main():
         m.comando('ejecutar usuario nextry.nxe', b'No se pudo cargar o ejecutar NXE2.')
         m.comando('usuario estado', b'normal, salida 1')  # Reserva no soportada.
         memoria = m.comando('mem')
+        assert b'Paginacion x86: PAE con NX.' in memoria or b'Paginacion x86: clasica.' in memoria
+        paginas_base = 5 if b'Paginacion x86: PAE con NX.' in memoria else 4
         libres = paginas_libres(m)
 
         for _ in range(2):
             id = m.cargar('limites.nxe')
-            assert paginas_libres(m) == libres - 5
+            assert paginas_libres(m) == libres - paginas_base
             m.paso(id, 1)
-            assert paginas_libres(m) == libres - 9
+            assert paginas_libres(m) == libres - paginas_base - 4
             m.paso(id, 3, 42)
-            assert paginas_libres(m) == libres - 5
+            assert paginas_libres(m) == libres - paginas_base
             m.liberar(id)
             assert m.comando('mem') == memoria
 
@@ -263,10 +265,10 @@ def main():
         for id, valor in ((a, 101), (b, 202)):
             m.enviar(id, valor)
             m.paso(id, 1)
-        assert paginas_libres(m) == libres - 12
+        assert paginas_libres(m) == libres - 2 * (paginas_base + 1)
         for id in (a, b):
             m.paso(id, 3, 42)
-        assert paginas_libres(m) == libres - 12  # Terminar retiene el diagnostico.
+        assert paginas_libres(m) == libres - 2 * (paginas_base + 1)  # Terminar retiene el diagnostico.
         for id in (a, b):
             m.liberar(id)
         assert m.comando('mem') == memoria
@@ -276,9 +278,9 @@ def main():
         for n in range(1, 4):
             m.paso(id, 1)
             assert m.info(id)['preempciones'] == n
-            assert paginas_libres(m) == libres - 9
+            assert paginas_libres(m) == libres - paginas_base - 4
         m.cancelar(id)
-        assert paginas_libres(m) == libres - 9
+        assert paginas_libres(m) == libres - paginas_base - 4
         m.liberar(id)
         assert m.comando('mem') == memoria
 

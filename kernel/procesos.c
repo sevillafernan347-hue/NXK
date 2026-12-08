@@ -740,7 +740,7 @@ __attribute__((minsize)) int nxk_procesos_probar(void) {
         nxk_procesos_ejecutar(1025)!=-1) return 2;
     static const unsigned char salir[]={0xb8,42,0,0,0,0xcd,0x80};
     for (unsigned i=0;i<4;++i) if (nxk_proceso_crear(salir,sizeof(salir),&ids[i])) return 3;
-    if (nxk_paginas_libres()!=libres-20 || nxk_proceso_crear(salir,sizeof(salir),&salida)!=-2 || salida!=0xdeadbeef) return 4;
+    if (nxk_paginas_libres()!=libres-4*nxk_espacio_paginas_base() || nxk_proceso_crear(salir,sizeof(salir),&salida)!=-2 || salida!=0xdeadbeef) return 4;
     for (unsigned i=0;i<4;++i) if (!nxk_proceso_gestionado(ids[i]) ||
         nxk_proceso_enumerar(i,&info) || info.id!=ids[i] || info.estado!=NXK_PROCESO_LISTO ||
         info.permisos!=NXK_PERMISOS_TODOS) return 5;
@@ -832,7 +832,7 @@ __attribute__((minsize)) int nxk_procesos_probar(void) {
         nxk_proceso_consultar(ids[0],&info) || info.estado!=NXK_PROCESO_DORMIDO || info.dormidas!=1 ||
         nxk_proceso_cancelar(ids[0]) || nxk_proceso_consultar(ids[0],&info) ||
         info.estado!=NXK_PROCESO_CANCELADO || info.despertar || info.turnos!=1 ||
-        nxk_paginas_libres()!=libres-5 || nxk_procesos_ejecutar(4) ||
+        nxk_paginas_libres()!=libres-nxk_espacio_paginas_base() || nxk_procesos_ejecutar(4) ||
         nxk_proceso_liberar(ids[0]) || nxk_paginas_libres()!=libres) return 18;
     if (nxk_procesos_demo()) return 11;
     size_t heap=nxk_heap_used();

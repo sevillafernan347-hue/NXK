@@ -9,15 +9,18 @@
 #define NXK_ESPACIO_DATOS 0x402000u
 #define NXK_ESPACIO_DATOS_MAX 4u
 struct nxk_espacio_info { uint32_t id, directorio, codigo_fisico, pila_fisica, paginas_datos, cuota_datos; };
+/* Coste físico de un espacio gestionado sin datos: 4 páginas en clásico,
+ * 5 con PAE y 0 en arquitecturas donde no hay espacios gestionados. */
+unsigned nxk_espacio_paginas_base(void);
 /* Cuota inicial4 por generacion, solo reducciones0..4; no retira paginas.
  * 0 exito,-1 ID/contrato,-2 inferior al uso,-3 contexto,-5 ampliacion.
  * Solo CR3 kernel o propio, fuera de tarea/IRQ. Consulta conserva salida
- * al fallar;0 es una cuota valida. No incluye las cinco paginas base. */
+ * al fallar;0 es una cuota valida. No incluye las paginas base. */
 int nxk_espacio_limitar_datos(uint32_t id,uint32_t cuota);
 int nxk_espacio_cuota(uint32_t id,uint32_t *salida);
 /* Crear: 1..4096 bytes, codigo RO, pila RW en cero; salida intacta al fallar.
- * Las cinco paginas fisicas base pueden estar separadas. Un fallo devuelve
- * todas las temporales y no publica el slot ni consume una generacion.
+ * Las páginas físicas pueden estar separadas. Un fallo conserva las reservas,
+ * el slot y su generación.
  * 0 exito; -1 contrato/ID; -2 tabla llena/activo al destruir;
  * -3 contexto no permitido; -4 memoria fisica insuficiente. */
 int nxk_espacio_crear(const void *codigo,size_t longitud,uint32_t *id);
@@ -60,7 +63,7 @@ int nxk_espacio_validar_rango(uint32_t id,uint32_t virtual,size_t longitud,int e
  * hasta 0x406000 inclusive, incluso si no hay datos reservados. */
 int nxk_espacio_leer(uint32_t id,uint32_t virtual,void *destino,size_t longitud);
 int nxk_espacio_escribir(uint32_t id,uint32_t virtual,const void *origen,size_t longitud);
-/* Activa desde kernel u otro espacio propio, refresca mapas kernel y CR3.
+/* Activa desde kernel u otro espacio gestionado. Comparte las guardas del kernel.
  * NO cambia registros CPU, TSS ni pila de retorno de un proceso. */
 int nxk_espacio_activar(uint32_t id);
 int nxk_espacio_restaurar(void);
@@ -70,6 +73,7 @@ int nxk_espacio_restaurar(void);
 int nxk_espacio_destruir(uint32_t id);
 int nxk_espacios_demo(void);
 #ifdef NXK_TEST
-int nxk_espacios_probar(void);
+void nxk_prueba_medida_mapas(uint32_t paginas,uint32_t preparaciones);
+int nxk_espacios_probar(void *pagina_guarda);
 #endif
 #endif

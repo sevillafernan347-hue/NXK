@@ -127,6 +127,12 @@ static void number(size_t n) {
     do { b[i++] = '0' + n % 10; n /= 10; } while (n);
     while (i) put(b[--i]);
 }
+#if defined(NXK_TEST) && defined(__i386__)
+void nxk_prueba_medida_mapas(uint32_t paginas,uint32_t preparaciones) {
+    print("NXK: MAPAS 4 ESPACIOS 32 TURNOS: paginas="); number(paginas);
+    print(" reconstrucciones="); number(preparaciones); put('\n');
+}
+#endif
 /* Imprimir una copia: la consola no puede modificar el historial interno. */
 /* IDs decimales completos, sin signo ni overflow. */
 static int leer_valor(const char *s,uint32_t *valor) {
@@ -556,7 +562,11 @@ void kernel_main(void) {
     }
     print("NXK: PAGINAS OK\n");
 #if defined(__i386__)
-    int fallo_espacios=nxk_espacios_probar();
+    /* El último bloque reservado en esta prueba termina en el límite del heap.
+     * Su última página completa se dedica a comprobar la guarda compartida. */
+    if (disponible<8192) { print("NXK: FALTA PAGINA DE PRUEBA\n"); nxk_es_detener(); }
+    void *pagina_guarda=(void *)(((uintptr_t)(ultimo+disponible)&~(uintptr_t)4095)-4096);
+    int fallo_espacios=nxk_espacios_probar(pagina_guarda);
     if (fallo_espacios) { print("NXK: ESPACIOS FAIL "); number((unsigned)fallo_espacios); put('\n'); out8(0xf4,0x11); nxk_es_detener(); }
     print("NXK: ESPACIOS PRIVADOS OK\n");
 #endif

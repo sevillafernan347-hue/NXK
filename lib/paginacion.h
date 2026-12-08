@@ -8,14 +8,15 @@
 int nxk_paginacion_iniciar(void);
 #ifdef NXK_TEST
 int nxk_paginacion_probar(void);
+extern uint32_t nxk_prueba_preparaciones;
 #endif
 /* Marca una pagina del heap como ausente. Solo CR3 kernel; no libera reserva. */
 int nxk_paginacion_guarda(void *pagina);
 int nxk_paginacion_es_guarda(void *pagina);
 uint32_t nxk_paginacion_guardas(void);
 int nxk_paginacion_nx(void);
-/* Direcciones alineadas de tres paginas kernel. Una tabla privada cubre
- * la pagina de codigo y todo el rango contiguo de pila/datos de usuario. */
+/* Raíz y tabla privadas alineadas. PAE requiere además una página de apoyo
+ * para su directorio. En modo clásico se ignora apoyo (puede ser cero). */
 void nxk_paginacion_preparar_usuario(uint32_t raiz,uint32_t apoyo,uint32_t tabla,uint32_t codigo);
 /* Con fisica=0 recupera la entrada supervisor. Los datos siempre llevan NX
  * cuando se admite, incluso si escritura es falso. */

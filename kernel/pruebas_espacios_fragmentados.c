@@ -15,20 +15,21 @@ static int en_cero(uint32_t fisica,unsigned desde) {
         if (((const unsigned char *)(uintptr_t)fisica)[i]) return 0;
     return 1;
 }
-/* Comprobar las cinco direcciones antes de usarlas como punteros: deben ser
- * exactamente las cinco paginas aisladas que se dejaron disponibles. */
+/* Cada respaldo debe pertenecer al conjunto aislado que cedió la prueba.
+ * Solo PAE posee una página física adicional para su directorio. */
 static int paginas_esperadas(const struct nxk_espacio_info *info,const uint32_t *huecos) {
+    unsigned base=nxk_espacio_paginas_base();
     const uint32_t *raiz=(const void *)(uintptr_t)info->directorio;
     int pertenece=0;
-    for (unsigned i=0;i<5;++i) pertenece|=info->directorio==huecos[i];
+    for (unsigned i=0;i<base;++i) pertenece|=info->directorio==huecos[i];
     if (!pertenece) return 0;
     int nx=nxk_paginacion_nx();
     uint32_t alta=nxk_paginacion_tabla(info->directorio,NXK_ESPACIO_CODIGO);
-    uint32_t fisicas[5]={info->directorio,raiz[0]&~4095u,alta,
-                        info->codigo_fisico,info->pila_fisica};
-    for (unsigned i=0;i<5;++i) {
+    uint32_t fisicas[5]={info->directorio,alta,info->codigo_fisico,info->pila_fisica};
+    if (nx) fisicas[4]=raiz[0]&~4095u;
+    for (unsigned i=0;i<base;++i) {
         pertenece=0;
-        for (unsigned j=0;j<5;++j) pertenece|=fisicas[i]==huecos[j];
+        for (unsigned j=0;j<base;++j) pertenece|=fisicas[i]==huecos[j];
         if (!pertenece) return 0;
         for (unsigned j=0;j<i;++j)
             if (fisicas[i]==fisicas[j] || fisicas[i]+4096==fisicas[j] ||
@@ -57,7 +58,8 @@ __attribute__((minsize)) int nxk_espacios_fragmentados_probar(void) {
     /* La matriz de 32 MiB ejecuta el agotamiento; las mayores evitan otro
      * barrido con borrado de hasta 1 GiB. No se sustituye el mapa BIOS. */
     if (inicial.libres>8192) return 0;
-    if (inicial.libres<12) return 2;
+    unsigned base=nxk_espacio_paginas_base();
+    if (inicial.libres<2*(base+1)) return 2;
     for (unsigned i=0;i<NXK_ESPACIOS_MAX;++i)
         if (nxk_espacio_enumerar(i,&info)!=-2) return 3;
     size_t heap=nxk_heap_used();
@@ -70,7 +72,7 @@ __attribute__((minsize)) int nxk_espacios_fragmentados_probar(void) {
     if (nxk_espacio_destruir(id)) goto limpiar;
     id=0;
     /* Conservar una pagina entre huecos impide que puedan formar un bloque. */
-    for (unsigned i=0;i<6;++i) {
+    for (unsigned i=0;i<=base;++i) {
         huecos[i]=(uint32_t)(uintptr_t)nxk_pagina_reservar();
         guardas[i]=(uint32_t)(uintptr_t)nxk_pagina_reservar();
         if (!huecos[i] || !guardas[i]) goto limpiar;
@@ -80,7 +82,7 @@ __attribute__((minsize)) int nxk_espacios_fragmentados_probar(void) {
         *(uint32_t *)pagina=cabeza; cabeza=(uint32_t)(uintptr_t)pagina;
     }
     fallo=5;
-    for (unsigned i=0;i<5;++i) {
+    for (unsigned i=0;i<base;++i) {
         if (nxk_paginas_diagnostico(&antes) || antes.libres!=i ||
             antes.mayor_bloque!=(i ? 1u : 0u) || antes.bloques_libres!=i) goto limpiar;
         uint32_t salida=0xdeadbeef;
@@ -93,8 +95,8 @@ __attribute__((minsize)) int nxk_espacios_fragmentados_probar(void) {
         liberados|=1u<<i;
     }
     fallo=6;
-    if (nxk_paginas_diagnostico(&antes) || antes.libres!=5 ||
-        antes.mayor_bloque!=1 || antes.bloques_libres!=5 ||
+    if (nxk_paginas_diagnostico(&antes) || antes.libres!=base ||
+        antes.mayor_bloque!=1 || antes.bloques_libres!=base ||
         nxk_espacio_crear(&codigo,1,&id) || id!=referencia+256 || nxk_paginas_libres() ||
         nxk_espacio_consultar(id,&info) || !paginas_esperadas(&info,huecos)) goto limpiar;
     fallo=7;
@@ -108,17 +110,17 @@ __attribute__((minsize)) int nxk_espacios_fragmentados_probar(void) {
     if (nxk_espacio_restaurar() || nxk_espacio_leer(id,NXK_ESPACIO_PILA+4092,&leido,4) ||
         leido!=0x88776655) goto limpiar;
     fallo=8;
-    if (nxk_pagina_liberar((void *)(uintptr_t)huecos[5])) goto limpiar;
-    liberados|=1u<<5;
+    if (nxk_pagina_liberar((void *)(uintptr_t)huecos[base])) goto limpiar;
+    liberados|=1u<<base;
     if (nxk_espacio_reservar_pagina(id,&dato) || dato!=NXK_ESPACIO_DATOS ||
-        nxk_paginas_libres() || !en_cero(huecos[5],0) ||
+        nxk_paginas_libres() || !en_cero(huecos[base],0) ||
         nxk_espacio_escribir(id,dato,&valor,4) || nxk_espacio_proteger_paginas(id,dato,1,0) ||
         nxk_espacio_escribir(id,dato,&leido,4)!=-2 || nxk_espacio_limitar_datos(id,1)) goto limpiar;
     /* Refrescar dos veces debe conservar la PTE RO y su direccion fisica. */
     for (unsigned i=0;i<2;++i) {
         if (nxk_espacio_activar(id)) goto limpiar;
         uint64_t entrada=nxk_paginacion_entrada(info.directorio,dato);
-        uint64_t esperada=(nxk_paginacion_nx() ? NXK_PAGINA_NX : 0) | huecos[5] | 5u;
+        uint64_t esperada=(nxk_paginacion_nx() ? NXK_PAGINA_NX : 0) | huecos[base] | 5u;
         if ((entrada&~UINT64_C(0x60))!=esperada ||
             *(volatile uint32_t *)dato!=valor || nxk_espacio_restaurar()) goto limpiar;
     }
@@ -126,9 +128,9 @@ __attribute__((minsize)) int nxk_espacios_fragmentados_probar(void) {
     referencia=id;
     if (nxk_espacio_destruir(id)) goto limpiar;
     id=0;
-    for (unsigned i=0;i<6;++i) if (!en_cero(huecos[i],0)) goto limpiar;
-    if (nxk_paginas_diagnostico(&despues) || despues.libres!=6 ||
-        despues.mayor_bloque!=1 || despues.bloques_libres!=6 ||
+    for (unsigned i=0;i<=base;++i) if (!en_cero(huecos[i],0)) goto limpiar;
+    if (nxk_paginas_diagnostico(&despues) || despues.libres!=base+1 ||
+        despues.mayor_bloque!=1 || despues.bloques_libres!=base+1 ||
         nxk_espacio_crear(&codigo,1,&id) || id!=referencia+256 ||
         nxk_espacio_consultar(id,&info) || info.paginas_datos || info.cuota_datos!=4 ||
         !paginas_esperadas(&info,huecos) || nxk_espacio_consultar(referencia,&info)!=-1) goto limpiar;
@@ -136,7 +138,7 @@ __attribute__((minsize)) int nxk_espacios_fragmentados_probar(void) {
 limpiar:
     if (nxk_espacio_restaurar()) return 10;
     if (id && nxk_espacio_destruir(id)) fallo=11;
-    for (unsigned i=0;i<6;++i) {
+    for (unsigned i=0;i<=base;++i) {
         if (huecos[i] && !(liberados&(1u<<i)) &&
             nxk_pagina_liberar((void *)(uintptr_t)huecos[i])) fallo=12;
         if (guardas[i] && nxk_pagina_liberar((void *)(uintptr_t)guardas[i])) fallo=12;
