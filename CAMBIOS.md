@@ -3,6 +3,14 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.46 · Memoria de procesos entre turnos (rama local)
+
+- Las reservas físicas dispersas se publican como un lote completo.
+- Los procesos conservan su mapa privado y ven las guardas del heap del kernel.
+- En x86 clásico, cuatro procesos ocupan 16 páginas básicas. Con PAE ocupan 20.
+- El arranque comprueba el intervalo E820 de las tablas del modo elegido.
+- [Mediciones y pruebas](ENTREGA-MEMORIA-TURNOS.md).
+
 ## v0.0.45 · Paginación PAE y protección NX
 
 - El arranque x86 detecta PAE, MSR y NX. Con soporte activa esas

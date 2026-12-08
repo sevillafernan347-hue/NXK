@@ -367,7 +367,13 @@ void kernel_main(void) {
     if (nxk_paginacion_guarda((void *)0x100000)!=-1 ||
         nxk_paginacion_es_guarda((void *)0x100000)) nxk_es_detener();
 #endif
-    if (nxk_paginacion_iniciar()) { print("NXK: PAGINACION FAIL\n"); nxk_es_detener(); }
+    if (nxk_paginacion_iniciar()) {
+        print("NXK: PAGINACION FAIL\n");
+#ifdef NXK_TEST
+        out8(0xf4,0x11);
+#endif
+        nxk_es_detener();
+    }
     print(nxk_paginacion_nx() ? "NXK: PAGINACION PAE NX\n" : "NXK: PAGINACION CLASICA\n");
     print("NXK: PAGINACION Y WP OK\n");
 #ifdef NXK_TEST

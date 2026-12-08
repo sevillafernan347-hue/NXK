@@ -110,6 +110,14 @@ __attribute__((minsize)) int nxk_probar_paginas(void) {
     if (nxk_paginas_iniciar(mapa,3) || nxk_paginas_total()!=1023) return 1;
     if (nxk_paginas_diagnostico(0)!=-1 ||
         diagnostico_igual(1023,1023,0,0,1023,1)) return 38;
+    /* El vector no puede ocupar la página que el lote tendría que reservar
+     * ni los metadatos que mantienen los mapas de bits. */
+    *(volatile uint32_t *)(uintptr_t)0x801000u=0xa55aa55au;
+    int alias=nxk_paginas_reservar_lista((void *)(uintptr_t)0x801000u,1);
+    if (alias!=-1) return 58;
+    if (*(volatile uint32_t *)(uintptr_t)0x801000u!=0xa55aa55au) return 59;
+    if (nxk_paginas_reservar_lista((void *)(uintptr_t)0x600000u,1)!=-1) return 60;
+    if (diagnostico_igual(1023,1023,0,0,1023,1)) return 61;
     void *a=nxk_pagina_reservar(), *b=nxk_pagina_reservar();
     if ((uintptr_t)a!=0x801000 || (uintptr_t)b!=0x802000) return 2;
     if (diagnostico_igual(1023,1021,2,0,1021,1)) return 39;

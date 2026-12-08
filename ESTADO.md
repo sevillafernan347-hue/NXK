@@ -1,12 +1,12 @@
 # Estado de NXK
 
-Versión actual: 0.0.45. Cuatro procesos CPL3 con memoria privada, preempcion,
+Versión de desarrollo 0.0.46. Cuatro procesos CPL3 con memoria privada, preempcion,
 esperas, mensajes, resultados, permisos y listas de archivos por proceso.
 Datos privados con proteccion RO/RW por pagina y validacion de buffers.
 Filtro saliente de mensajes por IDs completos y experimento grafico MINI NXK.
 Diagnostico kernel de fragmentacion fisica y coherencia de mapas/contadores.
-Tablas, codigo y pila con respaldos fisicos independientes. Creacion con
-rollback y destruccion con validacion completa antes de liberar paginas.
+Cada proceso conserva sus tablas entre turnos. El asignador reserva de una
+vez las páginas dispersas del espacio o sus datos y valida la lista al destruirlo.
 ATA: lectura e identificacion solo publican al cerrar BSY/DRQ, con errores
 diferenciados y pruebas de fallos usando el controlador real con puertos simulados.
 Diagnostico ATA independiente por unidad: fases, resultado, registros y sondeos;
@@ -36,8 +36,10 @@ los registros extendidos. Las lecturas completas de NXFS en procesos
 gestionados pueden ceder igual que las lecturas por tramos.
 Consulta ENTREGA-SEGURIDAD-CPL3.md.
 El arranque x86 elige PAE con NX cuando el procesador lo permite.
-La pila y los datos de CPL3 llevan NX. Cada espacio conserva sus cinco
-páginas básicas y las de datos opcionales. Consulta ENTREGA-PAGINACION-NX.md.
+La pila y los datos de CPL3 llevan NX en ese modo. Cada espacio ocupa cuatro
+páginas básicas en modo clásico y cinco con PAE, más los datos opcionales.
+El arranque valida la RAM de las tablas que instalará. Consulta
+[la entrega de memoria](ENTREGA-MEMORIA-TURNOS.md).
 Siguientes hitos en PENDIENTES-KERNEL.md.
 
 Auditoria de procedencia: matriz alfanumerica de MINI NXK redibujada para el

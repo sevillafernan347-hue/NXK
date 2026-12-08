@@ -125,11 +125,18 @@ int nxk_paginas_reservar_lista(uint32_t *salida,uint32_t cantidad) {
     if (!iniciado) return -3;
     if (!salida || !cantidad || cantidad>NXK_PAGINAS_LISTA_MAX) return -1;
     if (cantidad>libres) return -4;
+    uintptr_t inicio=(uintptr_t)salida;
+    uintptr_t bytes=(uintptr_t)cantidad*sizeof(*salida);
+    if (inicio>UINTPTR_MAX-bytes) return -1;
+    uintptr_t fin=inicio+bytes;
+    if (inicio<0x610000u && fin>0x600000u) return -1;
     uint32_t indices[NXK_PAGINAS_LISTA_MAX],siguiente=pista;
     /* Encontrar el conjunto completo antes de tocar bytes, mapas o salida. */
     for (uint32_t i=0;i<cantidad;++i) {
         uint32_t p=siguiente_libre(siguiente);
         if (p==CANTIDAD) return -4;
+        uintptr_t pagina=(uintptr_t)p*4096u;
+        if (inicio<pagina+4096u && fin>pagina) return -1;
         indices[i]=p;
         siguiente=p+1;
     }

@@ -1,7 +1,12 @@
 # NXK y NEXTRY
 
-Versión **0.0.45** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.46** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+Los procesos x86 conservan sus tablas entre turnos. Cada proceso usa cuatro
+páginas físicas de base en modo clásico y cinco con PAE. La reserva de datos
+y la creación de procesos buscan el lote completo antes de ocupar RAM.
+Consulta [las mediciones y pruebas de arranque](ENTREGA-MEMORIA-TURNOS.md).
 
 En x86 con PAE y NX, la CPU bloquea la ejecución desde la pila y las
 páginas de datos de una aplicación. `mem` muestra el modo de paginación
@@ -69,8 +74,7 @@ automaticamente con `test.ps1 -Architecture x86`.
 Consulta [alcance y evidencias](ENTREGA-ATA-ESTADOS.md).
 
 Los espacios privados pueden usar paginas fisicas separadas para sus tablas,
-codigo y pila. Crear ya no necesita cinco paginas consecutivas; un intento
-sin memoria devuelve las temporales. Consulta [la entrega](ENTREGA-ESPACIOS-FRAGMENTADOS.md).
+codigo y pila. La creación admite memoria física fragmentada. Consulta [la entrega](ENTREGA-ESPACIOS-FRAGMENTADOS.md).
 
 El gestor fisico incluye una API kernel de diagnostico: paginas libres,
 prestadas y excluidas, mayor bloque continuo y comprobacion de coherencia.

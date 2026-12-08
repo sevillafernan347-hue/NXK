@@ -7,7 +7,10 @@
 extern unsigned char __sololectura_fin[];
 static int activa,pae_nx;
 static uint32_t guardas;
-enum { DIRECTORIO_PAE=0x201000, TABLAS_PAE=0x202000, TABLAS_CLASICAS=0x201000 };
+enum { DIRECTORIO_PAE=0x201000, TABLAS_PAE=0x202000, TABLAS_CLASICAS=0x201000,
+       CANTIDAD_TABLAS_PAE=3, CANTIDAD_TABLAS_CLASICAS=256,
+       FIN_PAE=TABLAS_PAE+CANTIDAD_TABLAS_PAE*4096,
+       FIN_CLASICA=TABLAS_CLASICAS+CANTIDAD_TABLAS_CLASICAS*4096 };
 
 static uint32_t cpuid(uint32_t hoja,uint32_t *caracteristicas) {
     uint32_t ebx,ecx;
@@ -62,17 +65,17 @@ uint64_t nxk_paginacion_entrada(uint32_t raiz,uint32_t virtual) {
 int nxk_paginacion_nx(void) { return pae_nx; }
 /* Comprobar la union de RAM util, sin asignar ni modificar el mapa BIOS.
  * Basta un byte reservado o un hueco para rechazar la zona de tablas. */
-static int mapa_cubre_tablas(const struct nxk_region_ram *m,unsigned n) {
+static int mapa_cubre_tablas(const struct nxk_region_ram *m,unsigned n,uint32_t fin_tablas) {
     if (!m || !n || n>32) return 0;
     for (unsigned i=0;i<n;++i) {
         uint64_t a=m[i].base,longitud=m[i].longitud;
         if (longitud>UINT64_MAX-a) return 0;
-        if (longitud && m[i].tipo!=1 && a<0x301000 && a+longitud>0x200000) return 0;
+        if (longitud && m[i].tipo!=1 && a<fin_tablas && a+longitud>NXK_RAIZ_KERNEL) return 0;
     }
-    uint64_t cubierto=0x200000;
+    uint64_t cubierto=NXK_RAIZ_KERNEL;
     /* Cada vuelta extiende el prefijo por al menos una region nueva.
      * Los datos pueden llegar desordenados o partidos dentro de una pagina. */
-    for (unsigned vuelta=0;vuelta<n && cubierto<0x301000;++vuelta) {
+    for (unsigned vuelta=0;vuelta<n && cubierto<fin_tablas;++vuelta) {
         uint64_t anterior=cubierto;
         for (unsigned i=0;i<n;++i) {
             uint64_t a=m[i].base,fin=a+m[i].longitud;
@@ -80,12 +83,12 @@ static int mapa_cubre_tablas(const struct nxk_region_ram *m,unsigned n) {
         }
         if (cubierto==anterior) return 0;
     }
-    return cubierto>=0x301000;
+    return cubierto>=fin_tablas;
 }
-static int ram_tablas(void) {
+static int ram_tablas(uint32_t fin_tablas) {
     volatile const uint16_t *h=(const void *)0x5000;
     if (h[1]!=1) return 0;
-    return mapa_cubre_tablas((const void *)0x5010,h[0]);
+    return mapa_cubre_tablas((const void *)0x5010,h[0],fin_tablas);
 }
 static uint32_t atributos_identidad(uint32_t direccion) {
     return direccion>=0x10000 && direccion<(uintptr_t)__sololectura_fin ? 1u : 3u;
@@ -94,12 +97,12 @@ static uint32_t atributos_identidad(uint32_t direccion) {
 static void iniciar_clasica(void) {
     uint32_t *directorio=(void *)NXK_RAIZ_KERNEL, *tablas=(void *)TABLAS_CLASICAS;
     memset(directorio,0,4096);
-    for (uint32_t i=0;i<262144;++i) {
+    for (uint32_t i=0;i<CANTIDAD_TABLAS_CLASICAS*1024u;++i) {
         uint32_t a=i*4096;
         tablas[i]=a|atributos_identidad(a);
     }
     tablas[0]=0; /* Detectar accesos nulos; VGA y BIOS siguen mapeados. */
-    for (unsigned i=0;i<256;++i) directorio[i]=(TABLAS_CLASICAS+i*4096)|3;
+    for (unsigned i=0;i<CANTIDAD_TABLAS_CLASICAS;++i) directorio[i]=(TABLAS_CLASICAS+i*4096)|3;
 }
 
 static void iniciar_pae(void) {
@@ -108,10 +111,10 @@ static void iniciar_pae(void) {
     memset(raiz,0,4096);
     raiz[0]=DIRECTORIO_PAE|1u; /* En el PDPT solo se requiere Present. */
     for (unsigned i=0;i<512;++i) {
-        if (i<3) directorio[i]=(TABLAS_PAE+i*4096)|3u;
+        if (i<CANTIDAD_TABLAS_PAE) directorio[i]=(TABLAS_PAE+i*4096)|3u;
         else directorio[i]=NXK_PAGINA_NX | (i<<21) | 0x83u;
     }
-    for (uint32_t i=0;i<3*512;++i) {
+    for (uint32_t i=0;i<CANTIDAD_TABLAS_PAE*512u;++i) {
         uint32_t a=i*4096;
         tablas[i]=a|atributos_identidad(a);
     }
@@ -126,8 +129,9 @@ static void iniciar_pae(void) {
 int nxk_paginacion_iniciar(void) {
     /* Nunca reconstruir tablas activas: borraria guardas y permisos. */
     if (activa) return -2;
-    if (!ram_tablas()) return -1;
-    pae_nx=cpu_admite_nx();
+    int usar_pae=cpu_admite_nx();
+    if (!ram_tablas(usar_pae ? FIN_PAE : FIN_CLASICA)) return -1;
+    pae_nx=usar_pae;
     if (pae_nx) iniciar_pae();
     else iniciar_clasica();
     uint32_t control;
@@ -204,7 +208,7 @@ int nxk_paginacion_es_guarda(void *pagina) {
 static uint32_t huella_tablas(void) {
     volatile const uint32_t *p=(const void *)0x200000;
     uint32_t h=2166136261u;
-    unsigned palabras=(pae_nx ? 0x5000u : 0x101000u)/4;
+    unsigned palabras=((pae_nx ? FIN_PAE : FIN_CLASICA)-NXK_RAIZ_KERNEL)/4;
     for (unsigned i=0;i<palabras;++i)
         /* La CPU puede cambiar accessed/dirty mientras se lee el mapa. */
         h=(h^(p[i]&~0x60u))*16777619u;
@@ -215,19 +219,28 @@ int nxk_paginacion_probar(void) {
         {0x280123,0x80edd,1}, {0x200000,0x123,1},
         {0x200123,0x80000,1}, {0x200800,0,2}
     };
-    if (!mapa_cubre_tablas(m,4) || mapa_cubre_tablas(0,4) ||
-        mapa_cubre_tablas(m,0) || mapa_cubre_tablas(m,33)) return 1;
+    if (!mapa_cubre_tablas(m,4,FIN_CLASICA) || mapa_cubre_tablas(0,4,FIN_CLASICA) ||
+        mapa_cubre_tablas(m,0,FIN_CLASICA) || mapa_cubre_tablas(m,33,FIN_CLASICA)) return 1;
     m[2].base++; m[2].longitud--;
-    if (mapa_cubre_tablas(m,4)) return 2; /* Hueco de un byte. */
+    if (mapa_cubre_tablas(m,4,FIN_CLASICA)) return 2; /* Hueco de un byte. */
     m[2].base--; m[2].longitud++;
     m[3].longitud=1;
-    if (mapa_cubre_tablas(m,4)) return 3; /* Reserva de un byte prevalece. */
+    if (mapa_cubre_tablas(m,4,FIN_CLASICA)) return 3; /* Reserva de un byte prevalece. */
     m[3]=(struct nxk_region_ram){0x301000,4096,2};
-    if (!mapa_cubre_tablas(m,4)) return 4; /* Reserva fuera del limite. */
+    if (!mapa_cubre_tablas(m,4,FIN_CLASICA)) return 4; /* Reserva fuera del limite. */
     m[3]=(struct nxk_region_ram){UINT64_MAX,1,1};
-    if (mapa_cubre_tablas(m,4)) return 5;
+    if (mapa_cubre_tablas(m,4,FIN_CLASICA)) return 5;
     m[3]=(struct nxk_region_ram){0x200000,0x101000,1};
-    if (!mapa_cubre_tablas(m,4)) return 6; /* Solapamiento util completo. */
+    if (!mapa_cubre_tablas(m,4,FIN_CLASICA)) return 6; /* Solapamiento util completo. */
+    /* Una reserva externa a PAE puede estar dentro del mapa clásico. */
+    m[3]=(struct nxk_region_ram){FIN_PAE,1,2};
+    if (!mapa_cubre_tablas(m,4,FIN_PAE) || mapa_cubre_tablas(m,4,FIN_CLASICA)) return 11;
+    --m[3].base;
+    if (mapa_cubre_tablas(m,4,FIN_PAE)) return 12;
+    m[0]=(struct nxk_region_ram){NXK_RAIZ_KERNEL,FIN_PAE-NXK_RAIZ_KERNEL,1};
+    if (!mapa_cubre_tablas(m,1,FIN_PAE) || mapa_cubre_tablas(m,1,FIN_CLASICA)) return 13;
+    --m[0].longitud;
+    if (mapa_cubre_tablas(m,1,FIN_PAE)) return 14;
     if (!activa) return 7;
     if (pae_nx) {
         uint32_t bajo,alto,cr4;

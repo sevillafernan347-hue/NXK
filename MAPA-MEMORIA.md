@@ -1,6 +1,6 @@
 # Distribucion fisica x86 de NXK
 
-Revisada para v0.0.45. Límites de región, no medición de consumo del sistema.
+Revisada para v0.0.46. Límites de región, no medición de consumo del sistema.
 El extremo derecho de cada intervalo es exclusivo.
 
 | Region | Inicio | Fin | Uso |
@@ -27,9 +27,12 @@ amplia el cargador BIOS ni se cambian las direcciones de aplicaciones.
 
 Cada proceso usa otro CR3: codigo virtual400000 RO, pila401000 RW y hasta
 cuatro paginas de datos402000..406000, con respaldos fisicos propios desde8MiB.
-Las tres páginas de tablas, código y pila son cinco reservas independientes.
-Con PAE son PDPT, directorio y tabla de hojas privada. En modo clásico son
-directorio y las dos tablas bajas. Los datos pueden ser RO/RW. Pila y datos
+En modo clásico el proceso reserva directorio, tabla de usuario, código y
+pila. Con PAE reserva además el PDPT. Las tablas que cubren las guardas del
+heap son supervisoras y se comparten. El kernel prepara el mapa privado al
+crear el espacio y actualiza las hojas al modificar datos o permisos.
+Durante el arranque, E820 debe cubrir el intervalo de tablas correspondiente
+al modo elegido en la tabla anterior. Los datos pueden ser RO/RW. Pila y datos
 son NX con PAE. El resto de alias permanece supervisor. La dirección
 virtual 0x400000 de CPL3 no comparte el PE del mapa kernel.
 

@@ -100,6 +100,10 @@ $results += [PSCustomObject]@{ architecture=$Architecture; memoryMiB=$size; cpu=
 $process.Dispose()
 }
 }
+if ($Architecture -eq 'x86' -and $MemoryMatrix) {
+    & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_e820_paginacion.py" --modo $X86Paging
+    if ($LASTEXITCODE -ne 0) { throw 'Fallo al comprobar los limites E820 de las tablas.' }
+}
 $results | ConvertTo-Json | Set-Content -Encoding UTF8 "$buildDir\memory-test-results.json"
 Write-Host "Verificado: arranque $Architecture, ejecucion C y heap basico. No es una prueba de toda la RAM ni de hardware fisico."
 & "$root\build.ps1" -FuenteUsuario $FuenteUsuario -FuenteApp $FuenteApp -Architecture $Architecture
