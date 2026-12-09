@@ -1,0 +1,24 @@
+"""Compila el lector NXFS real y prueba un volumen NXFS2 con datos extensos."""
+from pathlib import Path
+import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from crear_volumen import crear
+
+raiz = Path(__file__).resolve().parents[1]
+salida = raiz / 'build/nxfs-host'
+salida.mkdir(parents=True, exist_ok=True)
+fixture = salida / 'prueba-extensa.img'
+contenido = bytes(i % 251 for i in range(70000))
+imagen = crear({'grande': contenido, 'vacio': b'', 'corto': b'NXFS2'})
+assert int.from_bytes(imagen[4:8], 'little') == 2
+fixture.write_bytes(imagen)
+exe = salida / 'volumen_extenso.exe'
+subprocess.run([
+    str(raiz / 'tools/zig/zig.exe'), 'cc', '-O2', '-UNDEBUG', '-Wall', '-Wextra', '-Werror',
+    '-DNXK_VOLUMEN_PRUEBA_HOST',
+    '-I', str(raiz / 'lib'), str(raiz / 'pruebas/volumen_extenso.c'),
+    str(raiz / 'kernel/volumen.c'), '-o', str(exe),
+], cwd=raiz, check=True)
+subprocess.run([str(exe), str(fixture)], cwd=raiz, check=True, timeout=30)

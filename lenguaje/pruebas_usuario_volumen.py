@@ -23,13 +23,13 @@ try:
                 '-drive',f'file={disco.as_posix()},format=raw,if=ide,index=1,snapshot=on','-snapshot',
                 '-display','none','-serial','stdio','-monitor','none','-no-reboot'],cwd=raiz,
                 stdin=subprocess.PIPE,stdout=salida,stderr=salida)
-            def esperar(texto,n=1):
-                fin=time.monotonic()+15
+            def esperar(texto,n=1,plazo=15):
+                fin=time.monotonic()+plazo
                 while time.monotonic()<fin:
                     if log.read_bytes().count(texto)>=n:return
                     if p.poll() is not None:raise RuntimeError('QEMU termino')
                     time.sleep(.03)
-                raise RuntimeError(log.read_text(errors='replace'))
+                raise RuntimeError(log.read_bytes()[-2000:].decode(errors='replace'))
             def enviar(texto):
                 for v in texto:p.stdin.write(bytes([v]));p.stdin.flush();time.sleep(.003)
             try:
@@ -84,4 +84,34 @@ try:
                 print('USUARIO NXFS '+nombre+': correcto.')
             finally:p.terminate();p.wait(timeout=5)
         if disco.read_bytes()!=datos:raise RuntimeError('La imagen base cambio')
+
+    # Un proceso CPL3 puede leer NXFS2 por tramos a lo largo de muchos turnos.
+    fuente=carpeta/'usuario_extenso.nxf'
+    fuente.write_text('funcion inicio\n    mostrar_archivo "leeme.txt"\nfin\n',encoding='utf-8')
+    aplicacion=carpeta/'usuario_extenso.nxe'
+    subprocess.run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',
+        str(raiz/'compilar-usuario.ps1'),'-Fuente',str(fuente),'-Salida',str(aplicacion)],
+        cwd=raiz,env=entorno,check=True,capture_output=True)
+    patron_extenso=bytes(33+(i*37+i//251)%90 for i in range(10000))
+    datos=crear({'programa.nxe':aplicacion.read_bytes(),'leeme.txt':patron_extenso})
+    disco=carpeta/'nxfs2-proceso.img';disco.write_bytes(datos);log=carpeta/'nxfs2-proceso.log'
+    with log.open('wb',buffering=0) as salida:
+        p=subprocess.Popen([str(raiz/'tools/qemu/qemu-system-i386.exe'),'-machine','pc','-accel','tcg',
+            '-cpu','qemu32','-m','32M','-drive','file=build/x86/nxk.img,format=raw,if=ide,index=0',
+            '-drive',f'file={disco.as_posix()},format=raw,if=ide,index=1,snapshot=on','-snapshot',
+            '-display','none','-serial','stdio','-monitor','none','-no-reboot'],cwd=raiz,
+            stdin=subprocess.PIPE,stdout=salida,stderr=salida)
+        try:
+            esperar(b'nxk> ')
+            enviar(b'volumen montar\n');esperar(b'Volumen NXFS montado')
+            enviar(b'proceso cargar programa.nxe\n');esperar(b'Proceso ID ')
+            import re
+            ids=re.findall(rb'Proceso ID (\d+)',log.read_bytes())
+            if not ids:raise RuntimeError('No se obtuvo el ID del proceso NXE2')
+            enviar(b'proceso ejecutar 1024\n')
+            esperar(patron_extenso,plazo=90)
+            esperar(b'Procesos sin pendientes.',plazo=90)
+            print('NXFS2 CPL3: archivo de 10000 bytes leido por turnos.')
+        finally:p.terminate();p.wait(timeout=5)
+    if disco.read_bytes()!=datos:raise RuntimeError('La imagen NXFS2 cambio durante la lectura')
 finally:subprocess.run(construir,cwd=raiz,env=entorno,check=True,capture_output=True)

@@ -17,6 +17,8 @@ if ($Architecture -eq 'x86') {
     if ($LASTEXITCODE -ne 0) { throw 'Fallo de las pruebas host de estados ATA.' }
     & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_volumen_secuencial.py"
     if ($LASTEXITCODE -ne 0) { throw 'Fallo de las pruebas host de tramos NXFS.' }
+    & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_volumen_extenso.py"
+    if ($LASTEXITCODE -ne 0) { throw 'Fallo de las pruebas host del formato NXFS2 extenso.' }
 }
 & "$root\build.ps1" -Test -FuenteUsuario $FuenteUsuario -FuenteApp $FuenteApp -Architecture $Architecture
 $buildDir = if ($Architecture -eq 'x86') { "$root\build\x86" } else { "$root\build" }
