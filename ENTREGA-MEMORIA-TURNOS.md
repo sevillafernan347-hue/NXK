@@ -97,9 +97,16 @@ salida serial queda en:
 build/vbox-v046-check/serial.log
 ```
 
-Esta prueba verifica un arranque en una configuración de VirtualBox. La matriz
-de memoria de cuatro tamaños y los perfiles Atom N270/Pentium III se ejecutaron
-en QEMU. Falta probar VirtualBox con PAE desactivado y hacer pruebas físicas.
+Una segunda VM arrancó en paginación clásica. Para activarla, la VM ocultó a
+NXK las hojas CPUID extendidas que anuncian NX; VirtualBox mantuvo PAE visible.
+La salida confirmó `NXK: PAGINACION CLASICA`, cuatro espacios y 32 turnos, con
+16 páginas y cero reconstrucciones. Su registro queda en
+`build/vbox-v046-classic-mask/serial.log`. Ambas VM temporales se apagaron y
+desregistraron después de guardar su salida.
+
+La matriz de memoria de cuatro tamaños y los perfiles Atom N270/Pentium III se
+ejecutaron en QEMU. Falta probar VirtualBox con PAE ausente de CPUID y hacer
+pruebas físicas.
 
 Las pruebas internas cubren reservas de hasta 32 páginas, argumentos
 inválidos, agotamiento, memoria fragmentada, conservación del resultado al

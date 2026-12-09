@@ -5,9 +5,9 @@ Estado de la rama de desarrollo v0.0.46.
 | Área | Estado comprobado | Siguiente evidencia necesaria |
 | --- | --- | --- |
 | Memoria, procesos y planificación | Páginas físicas, espacios CPL3, permisos RO/RW, NX, preempción y mapas persistentes entre turnos | Regiones privadas de tamaño variable, más recursos por proceso y sincronización probada antes de SMP |
-| Sistemas de archivos y controladores | RAMFS, NXFS1 verificado, ATA PIO cooperativo y enumeración PCI; arranque de una configuración VirtualBox | NXFS para archivos grandes, directorios y varios volúmenes. Controladores adicionales y ampliar la matriz VirtualBox |
-| Seguridad, estabilidad y originalidad | Aislamiento CPL3, límites de segmento, permisos por página y procedencia documentada; pruebas x86 en QEMU y un arranque VirtualBox | Más pruebas negativas, cargas largas, fuzzing y prueba física en ASUS |
-| Rendimiento y optimización | QEMU cuantifica reservas y preparación de mapas; arranque PAE validado en VirtualBox | Perfiles de planificador y E/S. Medir latencia y memoria antes de optimizar |
+| Sistemas de archivos y controladores | RAMFS, NXFS1 verificado, ATA PIO cooperativo y enumeración PCI; arranques PAE/NX y clásico en VirtualBox | NXFS para archivos grandes, directorios y varios volúmenes. Controladores adicionales y ampliar la matriz VirtualBox |
+| Seguridad, estabilidad y originalidad | Aislamiento CPL3, límites de segmento, permisos por página y procedencia documentada; pruebas x86 en QEMU y dos arranques VirtualBox | Más pruebas negativas, cargas largas, fuzzing y prueba física en ASUS |
+| Rendimiento y optimización | QEMU cuantifica reservas y preparación de mapas; ambos mapas de procesos arrancan en VirtualBox | Perfiles de planificador y E/S. Medir latencia y memoria antes de optimizar |
 
 Los espacios privados conservan su mapa durante los cambios de turno.
 Antes de habilitar otra CPU se necesitan exclusión mutua para el asignador,
@@ -42,18 +42,18 @@ cooperativo.
 | 2 | Archivos y controladores | NXFS de siguiente versión con archivos mayores de 4 KiB, lectura verificada por tramos y una imagen WAD de prueba. |
 | 3 | Seguridad y estabilidad | ABI de servicios CPL3 versionada, verificación de límites de archivos y aislamiento de errores durante cargas grandes. |
 | 4 | Video y rendimiento | Modo VGA 13h con escritura de píxeles acotada, entrada de teclado con eventos y temporizador de cuadros medido. |
-| 5 | Compatibilidad | Ampliar la matriz VirtualBox a PAE habilitado/deshabilitado y registrar BIOS, IDE, VGA y CPU x86 por versión. Después, ejecutar una aplicación gráfica propia antes de adaptar un juego. |
+| 5 | Compatibilidad | Probar VirtualBox con PAE realmente ausente de CPUID, además de PAE/NX y NX oculto; registrar BIOS, IDE, VGA y CPU x86 por versión. Después, ejecutar una aplicación gráfica propia antes de adaptar un juego. |
 
 NXK ya usa modo VGA 13h para MINI NXK, pero solo ofrece una interfaz fija.
-La rama pasó un arranque en VirtualBox 7.2.22 con BIOS, IDE PIIX4, una CPU,
-64 MiB y PAE habilitado; la salida está en
-`build/vbox-v046-check/serial.log`. La matriz de memoria y los perfiles Atom
-N270/Pentium III se ejecutaron en QEMU. Falta probar VirtualBox con PAE
-deshabilitado y probar el equipo ASUS físico. DOOM 1993 todavía no se puede
-ejecutar: hace falta una adaptación de su código y ABI para NXE2, además de
-memoria, entrada, gráficos y acceso al WAD. No se incorporará código
-propietario o extraído del juego. Se puede validar el cargador futuro con un
-WAD libre que permita su uso.
+La rama pasó dos arranques en VirtualBox 7.2.22 con BIOS, IDE PIIX4, una CPU y
+64 MiB: PAE/NX en `build/vbox-v046-check/serial.log` y paginación clásica con
+NX oculto en CPUID en `build/vbox-v046-classic-mask/serial.log`. La segunda
+prueba aún expone PAE; falta probarlo ausente de CPUID y probar el equipo ASUS
+físico. La matriz de memoria y los perfiles Atom N270/Pentium III se ejecutaron
+en QEMU. DOOM 1993 todavía no se puede ejecutar: hace falta una adaptación de
+su código y ABI para NXE2, además de memoria, entrada, gráficos y acceso al
+WAD. No se incorporará código propietario o extraído del juego. Se puede
+validar el cargador futuro con un WAD libre que permita su uso.
 
 Cada entrega debe incluir pruebas negativas y conservar aplicaciones anteriores.
 No se habilita una capacidad solo por agregar su nombre al listado.
