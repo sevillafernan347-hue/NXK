@@ -246,8 +246,8 @@ void nxk_es_mostrar_archivo(const char *nombre) {
         if (n>256) nxk_es_fallo(0);
         if (!n) break;
         if (escribir(datos,n)!=n) nxk_es_fallo(0);
+        if (posicion>0xffffffffu-n) nxk_es_fallo(0);
         posicion+=n;
-        if (posicion>4096) nxk_es_fallo(0);
     }
     if (escribir("\n",1)!=1) nxk_es_fallo(0);
 }
