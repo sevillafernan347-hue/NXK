@@ -3,6 +3,16 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.47 · Lectura de archivos NXFS2 extensos
+
+- Se agrega NXFS2 con huellas por sector; NXFS1 conserva su formato y límite.
+- El montaje valida los límites del disco y rechaza intervalos solapados.
+- Las lecturas parciales, diferidas y `visitar` usan ventanas acotadas de 4 KiB.
+- Se corrige un ocultamiento de variable que podía copiar más bytes que la capacidad pedida en lecturas diferidas entre sectores.
+- El generador conserva NXFS1 en imágenes pequeñas y selecciona NXFS2 si algún archivo supera 4 KiB; limita la imagen a 128 MiB.
+- Pruebas host cubren 70.000 bytes, tabla de varios sectores, límites y corrupción; QEMU cubre una app CPL3 que lee 10.000 bytes.
+- [Formato, resultados y pendientes](ENTREGA-NXFS-EXTENSO.md).
+
 ## v0.0.46 · Memoria de procesos entre turnos (rama local)
 
 - Las reservas físicas dispersas se publican como un lote completo.

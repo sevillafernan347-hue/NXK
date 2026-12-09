@@ -1,12 +1,17 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.46** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.47** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
 
 Los procesos x86 conservan sus tablas entre turnos. Cada proceso usa cuatro
 páginas físicas de base en modo clásico y cinco con PAE. La reserva de datos
 y la creación de procesos buscan el lote completo antes de ocupar RAM.
 Consulta [las mediciones y pruebas de arranque](ENTREGA-MEMORIA-TURNOS.md).
+
+NXFS2 admite archivos mayores de 4 KiB y los verifica por sectores usando
+ventanas de 4 KiB. Las aplicaciones cargadas como procesos CPL3 pueden leerlos
+en varios turnos; NXFS1 conserva su formato anterior. Consulta
+[el formato, las pruebas y sus límites](ENTREGA-NXFS-EXTENSO.md).
 
 En x86 con PAE y NX, la CPU bloquea la ejecución desde la pila y las
 páginas de datos de una aplicación. `mem` muestra el modo de paginación

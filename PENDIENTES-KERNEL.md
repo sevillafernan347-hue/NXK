@@ -1,12 +1,12 @@
 # Trabajo restante del kernel
 
-Estado de la rama de desarrollo v0.0.46.
+Estado de la rama de desarrollo v0.0.47.
 
 | Área | Estado comprobado | Siguiente evidencia necesaria |
 | --- | --- | --- |
 | Memoria, procesos y planificación | Páginas físicas, espacios CPL3, permisos RO/RW, NX, preempción y mapas persistentes entre turnos | Regiones privadas de tamaño variable, más recursos por proceso y sincronización probada antes de SMP |
-| Sistemas de archivos y controladores | RAMFS, NXFS1 verificado, ATA PIO cooperativo y enumeración PCI; arranques PAE/NX y clásico en VirtualBox | NXFS para archivos grandes, directorios y varios volúmenes. Controladores adicionales y ampliar la matriz VirtualBox |
-| Seguridad, estabilidad y originalidad | Aislamiento CPL3, límites de segmento, permisos por página y procedencia documentada; pruebas x86 en QEMU y dos arranques VirtualBox | Más pruebas negativas, cargas largas, fuzzing y prueba física en ASUS |
+| Sistemas de archivos y controladores | RAMFS, NXFS1 y NXFS2 de solo lectura; NXFS2 verifica por sector y procesa archivos mayores de 4 KiB en ventanas acotadas; ATA PIO cooperativo y PCI | Directorios, varios volúmenes, escritura NXFS y más controladores; ampliar la matriz VirtualBox |
+| Seguridad, estabilidad y originalidad | Aislamiento CPL3, límites de segmento, permisos por página y comprobación de rangos, solapamientos, relleno y huellas; fallos ATA host en tabla/datos y regresiones QEMU | Fuzzing de tablas y cabeceras, fallos ATA en cada fase, prueba física en ASUS y auditoría de procedencia continua |
 | Rendimiento y optimización | QEMU cuantifica reservas y preparación de mapas; ambos mapas de procesos arrancan en VirtualBox | Perfiles de planificador y E/S. Medir latencia y memoria antes de optimizar |
 
 Los espacios privados conservan su mapa durante los cambios de turno.
@@ -39,7 +39,7 @@ cooperativo.
 | Prioridad | Área | Hito que desbloquea el siguiente paso |
 | --- | --- | --- |
 | 1 | Memoria y procesos | Ejecutables y regiones privadas con longitud variable, permisos por página y límites medidos en 32 MiB. El espacio actual limita el código a 4 KiB y los datos a 16 KiB. |
-| 2 | Archivos y controladores | NXFS de siguiente versión con archivos mayores de 4 KiB, lectura verificada por tramos y una imagen WAD de prueba. |
+| 2 | Archivos y controladores | NXFS2 ya lee archivos mayores de 4 KiB. Falta una imagen WAD libre de prueba y ampliar la memoria privada para cargar datos grandes. |
 | 3 | Seguridad y estabilidad | ABI de servicios CPL3 versionada, verificación de límites de archivos y aislamiento de errores durante cargas grandes. |
 | 4 | Video y rendimiento | Modo VGA 13h con escritura de píxeles acotada, entrada de teclado con eventos y temporizador de cuadros medido. |
 | 5 | Compatibilidad | Probar VirtualBox con PAE realmente ausente de CPUID, además de PAE/NX y NX oculto; registrar BIOS, IDE, VGA y CPU x86 por versión. Después, ejecutar una aplicación gráfica propia antes de adaptar un juego. |
@@ -54,6 +54,10 @@ en QEMU. DOOM 1993 todavía no se puede ejecutar: hace falta una adaptación de
 su código y ABI para NXE2, además de memoria, entrada, gráficos y acceso al
 WAD. No se incorporará código propietario o extraído del juego. Se puede
 validar el cargador futuro con un WAD libre que permita su uso.
+
+NXFS2 se probó con archivos sintéticos; falta leer un volumen grande en
+VirtualBox y en la ASUS física. FNV1a detecta daños accidentales, pero no
+autentica el volumen frente a cambios deliberados.
 
 Cada entrega debe incluir pruebas negativas y conservar aplicaciones anteriores.
 No se habilita una capacidad solo por agregar su nombre al listado.

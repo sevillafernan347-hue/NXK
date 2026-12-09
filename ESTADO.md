@@ -1,6 +1,6 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.46. Cuatro procesos CPL3 con memoria privada, preempcion,
+Versión de desarrollo 0.0.47. Cuatro procesos CPL3 con memoria privada, preempcion,
 esperas, mensajes, resultados, permisos y listas de archivos por proceso.
 Datos privados con proteccion RO/RW por pagina y validacion de buffers.
 Filtro saliente de mensajes por IDs completos y experimento grafico MINI NXK.
@@ -17,7 +17,7 @@ El canal IDE primario se puede reiniciar desde la consola. NXFS invalida
 su catálogo cuando el canal se reinicia. Ver ENTREGA-REINICIO-ATA.md.
 IDENTIFY comprueba reposo antes de emitir. NXFS exige cabeceras canonicas.
 Mostrar contenido NXFS reutiliza un buffer y verifica antes de emitir bytes.
-Modo usuario muestra archivos NXFS de 4 KiB mediante tramos verificados.
+Modo usuario y procesos CPL3 muestran archivos NXFS mediante tramos verificados.
 La consulta de archivos visibles indica origen y longitud sin usar ATA.
 NXFS distingue un volumen montado sin archivos de un volumen desmontado.
 El desmontaje invalida el catalogo y los datos que esperaban la siguiente lectura.
@@ -28,6 +28,13 @@ La consola permite avanzar a mano, consultar y cancelar la tarea.
 Las lecturas NXFS de procesos gestionados también avanzan entre turnos.
 El kernel protege las páginas de destino y comprueba la huella completa
 antes de entregar bytes. Consulta ENTREGA-LECTURA-DIFERIDA.md.
+NXFS2 amplía la lectura de disco por encima de 4 KiB con una tabla de huellas
+por sector y ventanas acotadas de 4 KiB. NXFS1 mantiene su límite histórico.
+El creador limita las imágenes NXFS2 a 128 MiB; el controlador sigue siendo
+de solo lectura. Se verificó un archivo host de 70.000 bytes y una aplicación
+CPL3 en QEMU con 10.000 bytes. La demo directa `usuario nextry` conserva su
+límite temporal de 100 ticks; usa procesos para lecturas largas. Ver
+ENTREGA-NXFS-EXTENSO.md.
 El controlador ATA conserva las fases de la lectura entre turnos de
 procesos. `discos estado` identifica un sector pendiente o descartado.
 Consulta ENTREGA-ATA-COOPERATIVA.md.
