@@ -81,6 +81,26 @@ de salida de la imagen instrumentada. Cada arranque aceptado completa las
 pruebas internas. También se comprueban mapas fragmentados, un hueco de
 un byte, rangos solapados y desbordamiento de una entrada BIOS.
 
+NXK también arrancó en VirtualBox 7.2.22 sobre el host Windows 11, con BIOS,
+IDE PIIX4, un procesador virtual, 64 MiB y PAE habilitado. El disco de pruebas
+se convirtió temporalmente a VDI. La consola serial confirmó PAE/NX,
+
+```text
+NXK: MAPAS 4 ESPACIOS 32 TURNOS: paginas=20 reconstrucciones=0
+NXK: BOOT PASS
+```
+
+Después de comprobar la salida, se apagó y desregistró la VM temporal. La
+salida serial queda en:
+
+```text
+build/vbox-v046-check/serial.log
+```
+
+Esta prueba verifica un arranque en una configuración de VirtualBox. La matriz
+de memoria de cuatro tamaños y los perfiles Atom N270/Pentium III se ejecutaron
+en QEMU. Falta probar VirtualBox con PAE desactivado y hacer pruebas físicas.
+
 Las pruebas internas cubren reservas de hasta 32 páginas, argumentos
 inválidos, agotamiento, memoria fragmentada, conservación del resultado al
 fallar, reutilización en cero y liberación de todos los recursos. La prueba
