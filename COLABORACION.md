@@ -26,6 +26,10 @@ de build de dos sesiones. La biblioteca queda fuera de Git.
 
 ## Protocolo de comunicacion
 
+Al cerrar cada bloque de desarrollo del mantenedor, publicar los commits
+probados en su rama de GitHub y comprobar que el commit remoto coincide con
+el local. La integración en `main` sigue su revisión habitual.
+
 1. Leer el estado actual y anotar tarea, archivos previstos y commit base en el
    documento de entrega de la propia rama, antes de empezar.
 2. Trabajar en los archivos de la tarea. Si hace falta cambiar una interfaz compartida,

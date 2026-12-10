@@ -1,7 +1,10 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.47** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.48** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+Un proceso NXE2 leyó 70.000 bytes en QEMU con 32 MiB de RAM. La consola
+leyó el mismo tamaño en VirtualBox con 64 MiB. [Pruebas de NXFS2](ENTREGA-NXFS-LECTURA-CONTIGUA.md).
 
 Los procesos x86 conservan sus tablas entre turnos. Cada proceso usa cuatro
 páginas físicas de base en modo clásico y cinco con PAE. La reserva de datos

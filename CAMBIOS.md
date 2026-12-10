@@ -3,6 +3,13 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.48 · Lectura contigua de NXFS2
+
+El proceso reutiliza el último sector verificado al pedir el tramo siguiente.
+La consola agrega el salto de línea al final del archivo. La verificación
+explícita vuelve a comprobar todo el índice del disco, incluido su relleno.
+[Mediciones y pruebas](ENTREGA-NXFS-LECTURA-CONTIGUA.md).
+
 ## v0.0.47 · Lectura de archivos NXFS2 extensos
 
 - Se agrega NXFS2 con huellas por sector; NXFS1 conserva su formato y límite.

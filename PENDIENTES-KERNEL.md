@@ -1,6 +1,6 @@
 # Trabajo restante del kernel
 
-Estado de la rama de desarrollo v0.0.47.
+Estado de la rama de desarrollo v0.0.48.
 
 | Área | Estado comprobado | Siguiente evidencia necesaria |
 | --- | --- | --- |
@@ -55,9 +55,9 @@ su código y ABI para NXE2, además de memoria, entrada, gráficos y acceso al
 WAD. No se incorporará código propietario o extraído del juego. Se puede
 validar el cargador futuro con un WAD libre que permita su uso.
 
-NXFS2 se probó con archivos sintéticos; falta leer un volumen grande en
-VirtualBox y en la ASUS física. FNV1a detecta daños accidentales, pero no
-autentica el volumen frente a cambios deliberados.
+VirtualBox con IDE PIIX4 montó NXFS2 y su consola devolvió 70.000 bytes
+exactos. En QEMU se comprobó la lectura desde un proceso. Quedan pendientes
+la ASUS física y las regiones de datos de tamaño variable para NXE2.
 
 Cada entrega debe incluir pruebas negativas y conservar aplicaciones anteriores.
 No se habilita una capacidad solo por agregar su nombre al listado.
