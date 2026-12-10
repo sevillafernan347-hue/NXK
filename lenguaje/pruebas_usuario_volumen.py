@@ -92,7 +92,7 @@ try:
     subprocess.run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',
         str(raiz/'compilar-usuario.ps1'),'-Fuente',str(fuente),'-Salida',str(aplicacion)],
         cwd=raiz,env=entorno,check=True,capture_output=True)
-    patron_extenso=bytes(33+(i*37+i//251)%90 for i in range(10000))
+    patron_extenso=bytes(33+(i*37+i//251)%90 for i in range(70000))
     datos=crear({'programa.nxe':aplicacion.read_bytes(),'leeme.txt':patron_extenso})
     disco=carpeta/'nxfs2-proceso.img';disco.write_bytes(datos);log=carpeta/'nxfs2-proceso.log'
     with log.open('wb',buffering=0) as salida:
@@ -104,14 +104,28 @@ try:
         try:
             esperar(b'nxk> ')
             enviar(b'volumen montar\n');esperar(b'Volumen NXFS montado')
-            enviar(b'proceso cargar programa.nxe\n');esperar(b'Proceso ID ')
-            import re
-            ids=re.findall(rb'Proceso ID (\d+)',log.read_bytes())
-            if not ids:raise RuntimeError('No se obtuvo el ID del proceso NXE2')
-            enviar(b'proceso ejecutar 1024\n')
-            esperar(patron_extenso,plazo=90)
-            esperar(b'Procesos sin pendientes.',plazo=90)
-            print('NXFS2 CPL3: archivo de 10000 bytes leido por turnos.')
+            enviar(b'proceso cargar programa.nxe\n');esperar(b'nxk> ',3)
+            assert b'Proceso ID ' in log.read_bytes()
+            # Separar la salida del programa de los mensajes de cada turno.
+            orden=b'proceso ejecutar 128\n'
+            mensajes=(b'Presupuesto agotado; quedan lecturas de disco pendientes.\n',
+                      b'Presupuesto agotado; quedan procesos listos.\n',
+                      b'Procesos sin pendientes.\n')
+            recibido=bytearray()
+            for lote in range(1,129):
+                inicio=log.stat().st_size
+                enviar(orden);esperar(b'nxk> ',3+lote)
+                bloque=log.read_bytes()[inicio:].replace(b'\r\n',b'\n')
+                assert bloque.startswith(orden) and bloque.endswith(b'nxk> '), bloque[-160:]
+                salida_app=bloque[len(orden):-5]
+                fin=next((m for m in mensajes if salida_app.endswith(m)),None)
+                assert fin is not None, salida_app[-160:]
+                recibido.extend(salida_app[:-len(fin)])
+                if fin==mensajes[-1]: break
+            else: raise RuntimeError('El proceso no terminó en 128 presupuestos')
+            assert recibido==patron_extenso+b'\n' and lote>1
+            enviar(b'proceso listar\n');esperar(b'normal, salida 0')
+            print(f'NXFS2 CPL3: 70000 bytes exactos, salida 0, {lote} presupuestos.')
         finally:p.terminate();p.wait(timeout=5)
     if disco.read_bytes()!=datos:raise RuntimeError('La imagen NXFS2 cambio durante la lectura')
 finally:subprocess.run(construir,cwd=raiz,env=entorno,check=True,capture_output=True)

@@ -14,11 +14,17 @@ contenido = bytes(i % 251 for i in range(70000))
 imagen = crear({'grande': contenido, 'vacio': b'', 'corto': b'NXFS2'})
 assert int.from_bytes(imagen[4:8], 'little') == 2
 fixture.write_bytes(imagen)
-exe = salida / 'volumen_extenso.exe'
-subprocess.run([
+fuentes = [
+    str(raiz / 'pruebas/volumen_extenso.c'),
+    str(raiz / 'kernel/volumen.c'),
+]
+comun = [
     str(raiz / 'tools/zig/zig.exe'), 'cc', '-O2', '-UNDEBUG', '-Wall', '-Wextra', '-Werror',
     '-DNXK_VOLUMEN_PRUEBA_HOST',
-    '-I', str(raiz / 'lib'), str(raiz / 'pruebas/volumen_extenso.c'),
-    str(raiz / 'kernel/volumen.c'), '-o', str(exe),
-], cwd=raiz, check=True)
-subprocess.run([str(exe), str(fixture)], cwd=raiz, check=True, timeout=30)
+    '-I', str(raiz / 'lib'),
+]
+# UBSan con trampas termina el proceso ante el primer error, sin DLL adicional.
+exe = salida / 'volumen_extenso_ubsan.exe'
+subprocess.run(comun + ['-fsanitize=undefined', '-fsanitize-trap=undefined']
+               + fuentes + ['-o', str(exe)], cwd=raiz, check=True)
+subprocess.run([str(exe), str(fixture)], cwd=raiz, check=True, timeout=45)

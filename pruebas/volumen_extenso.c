@@ -13,6 +13,7 @@ static unsigned char disco[MAX_SECTORES][TAMANO_SECTOR];
 static unsigned char reservas[2][4096];
 static uint32_t sectores,revision=10,generacion;
 static unsigned cantidad_reservas,sectores_leidos;
+static unsigned lecturas_por_lba[MAX_SECTORES];
 static int lectura_pendiente_unica;
 static uint32_t fallar_lba=UINT32_MAX;
 static uint32_t bytes_visitados;
@@ -32,6 +33,7 @@ uint32_t nxk_ata_generacion_canal(void) { return generacion; }
 int nxk_ata_leer_sector(unsigned unidad,uint32_t lba,void *destino) {
     assert(unidad==1 && lba<sectores);
     ++sectores_leidos;
+    ++lecturas_por_lba[lba];
     if (lba==fallar_lba) return -3;
     memcpy(destino,disco[lba],TAMANO_SECTOR);
     return 0;
@@ -118,6 +120,119 @@ static void probar_lectura_diferida(uint32_t longitud) {
     }
 }
 
+static void verificar_catalogo_mutado(void) {
+    int n=nxk_volumen_estado();
+    assert(n>=0 && n<=8);
+    for (int i=0;i<n;++i) {
+        assert(nxk_volumen_nombre((unsigned)i));
+        int r=nxk_volumen_verificar((unsigned)i);
+        assert(r==0 || r==NXK_VOLUMEN_ERROR_ATA || r==NXK_VOLUMEN_HUELLA_INVALIDA);
+    }
+}
+
+/* Cuenta solo los accesos a datos. El índice se comprueba por separado. */
+static void probar_serie_completa(uint32_t base) {
+    struct nxk_volumen_lectura archivo;
+    unsigned char tramo[258];
+    assert(!nxk_volumen_montar() && !nxk_volumen_lectura_preparar("grande",&archivo));
+    memset(lecturas_por_lba,0,sizeof(lecturas_por_lba));
+    for (uint32_t pos=0;pos<archivo.longitud;) {
+        uint32_t cantidad=archivo.longitud-pos;
+        if (cantidad>256) cantidad=256;
+        memset(tramo,0xa5,sizeof(tramo));
+        int r;
+        unsigned pasos=0;
+        do {
+            assert(++pasos<=8);
+            r=nxk_volumen_lectura_paso(82,&archivo,pos,256,tramo+1);
+        } while (r==NXK_VOLUMEN_LECTURA_PENDIENTE);
+        assert(r==(int)cantidad && tramo[0]==0xa5 && tramo[cantidad+1]==0xa5);
+        comprobar_bytes(tramo+1,pos,cantidad);
+        pos+=cantidad;
+    }
+    unsigned n=(archivo.longitud+511u)/512u;
+    for (unsigned i=0;i<n;++i) assert(lecturas_por_lba[base+i]==1);
+    printf("NXFS2 SERIE OK: %u sectores de datos, una lectura ATA por sector.\n",n);
+}
+
+/* Un sector confirmado pertenece a un lector, su archivo y su revisión. */
+static int leer_hasta_fin_del_paso(unsigned id,const struct nxk_volumen_lectura *a,
+                                  unsigned pos,unsigned char *salida) {
+    for (unsigned paso=0;paso<8;++paso) {
+        int r=nxk_volumen_lectura_paso(id,a,pos,16,salida);
+        if (r!=NXK_VOLUMEN_LECTURA_PENDIENTE) return r;
+    }
+    assert(0 && "lectura pendiente sin progreso");
+    return -1;
+}
+
+static void probar_vigencia_sector(uint32_t base) {
+    struct nxk_volumen_lectura archivo;
+    unsigned char salida[16];
+    assert(!nxk_volumen_montar() && !nxk_volumen_lectura_preparar("grande",&archivo));
+    assert(leer_hasta_fin_del_paso(82,&archivo,0,salida)==16);
+    fallar_lba=base;
+    assert(leer_hasta_fin_del_paso(82,&archivo,16,salida)==16);
+    comprobar_bytes(salida,16,16);
+    memset(salida,0xa5,sizeof(salida));
+    assert(leer_hasta_fin_del_paso(83,&archivo,32,salida)==-1);
+    for (unsigned i=0;i<sizeof(salida);++i) assert(salida[i]==0xa5);
+    fallar_lba=UINT32_MAX;
+    assert(leer_hasta_fin_del_paso(82,&archivo,32,salida)==16);
+    ++revision;
+    memset(salida,0xa5,sizeof(salida));
+    assert(leer_hasta_fin_del_paso(82,&archivo,48,salida)==-1);
+    for (unsigned i=0;i<sizeof(salida);++i) assert(salida[i]==0xa5);
+    assert(!nxk_volumen_lectura_preparar("grande",&archivo));
+    assert(leer_hasta_fin_del_paso(82,&archivo,48,salida)==16);
+    nxk_volumen_lectura_olvidar(82);
+    fallar_lba=base;
+    assert(leer_hasta_fin_del_paso(82,&archivo,64,salida)==-1);
+    fallar_lba=UINT32_MAX;
+}
+
+static uint32_t siguiente_aleatorio(uint32_t *estado) {
+    uint32_t x=*estado;
+    x^=x<<13; x^=x>>17; x^=x<<5;
+    *estado=x;
+    return x;
+}
+
+/* Recorre todos los cambios de un bit y combinaciones reproducibles del encabezado. */
+static void probar_mutaciones_cabecera(void) {
+    unsigned char original[TAMANO_SECTOR];
+    memcpy(original,disco[0],sizeof(original));
+    unsigned aceptadas=0;
+    for (unsigned i=0;i<TAMANO_SECTOR*8u;++i) {
+        memcpy(disco[0],original,sizeof(original));
+        unsigned desplazamiento=i/8u;
+        disco[0][desplazamiento]^=(unsigned char)(1u<<(i%8u));
+        if (desplazamiento<508u) sellar_cabecera();
+        int r=nxk_volumen_montar();
+        if (!r) { ++aceptadas; verificar_catalogo_mutado(); }
+        else assert(r>=-5 && r<=-2);
+    }
+
+    uint32_t aleatorio=0x4e584653u;
+    for (unsigned caso=0;caso<1024;++caso) {
+        memcpy(disco[0],original,sizeof(original));
+        unsigned cambios=1u+siguiente_aleatorio(&aleatorio)%4u;
+        for (unsigned i=0;i<cambios;++i) {
+            uint32_t x=siguiente_aleatorio(&aleatorio);
+            unsigned desplazamiento=x%508u;
+            disco[0][desplazamiento]=(unsigned char)(x>>16);
+        }
+        sellar_cabecera();
+        int r=nxk_volumen_montar();
+        if (!r) { ++aceptadas; verificar_catalogo_mutado(); }
+        else assert(r>=-5 && r<=-2);
+    }
+    assert(aceptadas && aceptadas<5120);
+    memcpy(disco[0],original,sizeof(original));
+    assert(!nxk_volumen_montar());
+    printf("NXFS2 MUTACIONES OK: 4096 bits y 1024 combinaciones, %u cabeceras montables.\n",aceptadas);
+}
+
 int main(int argc,char **argv) {
     assert(argc==2);
     FILE *f=fopen(argv[1],"rb");
@@ -186,6 +301,8 @@ int main(int argc,char **argv) {
     assert(hash_visitado==hash_esperado);
 
     probar_lectura_diferida(longitud);
+    probar_serie_completa(grande_lba);
+    probar_vigencia_sector(grande_lba);
 
     /* Archivo vacio: tamaño cero, sin lectura de datos ni escritura de salida. */
     assert(!nxk_volumen_tamano("vacio",&longitud) && !longitud);
@@ -204,6 +321,10 @@ int main(int argc,char **argv) {
     memset(salida,0xa5,sizeof(salida));
     assert(nxk_volumen_leer_parte("grande",salida,sizeof(salida),0)==NXK_VOLUMEN_HUELLA_INVALIDA);
     for (unsigned i=0;i<sizeof(salida);++i) assert(salida[i]==0xa5);
+    disco[tabla_lba+1][36]^=1;
+    assert(!nxk_volumen_verificar(0));
+    disco[tabla_lba+1][36]^=1;
+    assert(nxk_volumen_verificar(0)==NXK_VOLUMEN_HUELLA_INVALIDA);
     disco[tabla_lba+1][36]^=1;
 
     /* Tabla alterada: el lector falla antes de publicar bytes al llamador. */
@@ -239,6 +360,8 @@ int main(int argc,char **argv) {
     for (unsigned i=0;i<sizeof(diferido);++i) assert(diferido[i]==0xa5);
     nxk_volumen_lectura_olvidar(777);
     disco[grande_lba][0]^=1;
+
+    probar_mutaciones_cabecera();
 
     puts("NXFS2 HOST OK: 70 KB, tabla de varios sectores, lectura secuencial y diferida, archivo vacio, solapamiento y corrupcion sin copia.");
     return 0;
