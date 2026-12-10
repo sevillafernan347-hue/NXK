@@ -32,7 +32,7 @@ static struct {
 static struct {
     uint32_t id,lba,revision,avance,huella,siguiente,version,fase,
              tabla_avance,tabla_huella,tabla_lba_cache,posicion,cantidad,
-             primer_sector,sectores_solicitados,sector_actual,tabla_lba_actual;
+             primer_sector,sectores_solicitados,sector_actual,ultimo_sector_verificado;
     const struct entrada *archivo;
     int tabla_cache_valida,solicitud_activa;
     unsigned char sector_tabla[512],sector_datos[2][512];
@@ -368,6 +368,7 @@ static void lector_iniciar(uint32_t id,const struct entrada *e,
     lector.version=e->version;
     lector.archivo=e;
     lector.siguiente=posicion;
+    lector.ultimo_sector_verificado=UINT32_MAX;
     lector.solicitud_activa=0;
     lector.tabla_cache_valida=0;
     if (e->version==NXFS1) {
@@ -448,14 +449,19 @@ static int lectura_v2_paso(uint32_t id,const struct entrada *e,
     }
     if (lector.fase==2) lector.fase=3;
     if (lector.fase==3) {
-        unsigned char *sector=lector.sector_datos[lector.sector_actual];
-        int r=nxk_ata_lectura_paso(1,e->lba+indice,sector);
-        if (r==NXK_ATA_LECTURA_PENDIENTE) return NXK_VOLUMEN_LECTURA_PENDIENTE;
-        if (r<0) { nxk_volumen_lectura_olvidar(id); return -1; }
-        uint32_t inicio=indice*512u,bytes_sector=e->longitud-inicio;
-        if (bytes_sector>512) bytes_sector=512;
-        uint32_t esperado=u32(lector.sector_tabla+(indice%128u)*4u);
-        if (huella(sector,bytes_sector)!=esperado) { nxk_volumen_lectura_olvidar(id); return -1; }
+        /* Dos sectores vecinos nunca comparten ranura. Una petición que cruza
+         * el límite puede conservar ambos hasta completar la copia. */
+        if (lector.ultimo_sector_verificado!=indice) {
+            unsigned char *sector=lector.sector_datos[indice%2u];
+            int r=nxk_ata_lectura_paso(1,e->lba+indice,sector);
+            if (r==NXK_ATA_LECTURA_PENDIENTE) return NXK_VOLUMEN_LECTURA_PENDIENTE;
+            if (r<0) { nxk_volumen_lectura_olvidar(id); return -1; }
+            uint32_t bytes_sector=e->longitud-indice*512u;
+            if (bytes_sector>512) bytes_sector=512;
+            uint32_t esperado=u32(lector.sector_tabla+(indice%128u)*4u);
+            if (huella(sector,bytes_sector)!=esperado) { nxk_volumen_lectura_olvidar(id); return -1; }
+            lector.ultimo_sector_verificado=indice;
+        }
         ++lector.sector_actual;
         if (lector.sector_actual<lector.sectores_solicitados) {
             lector.fase=2;
@@ -466,7 +472,8 @@ static int lectura_v2_paso(uint32_t id,const struct entrada *e,
             uint32_t inicio_sector=i ? 0u : desde;
             uint32_t disponibles=512u-inicio_sector,restantes=n-copiados;
             uint32_t parte=disponibles<restantes ? disponibles : restantes;
-            memcpy((unsigned char *)salida+copiados,lector.sector_datos[i]+inicio_sector,parte);
+            uint32_t ranura=(lector.primer_sector+i)%2u;
+            memcpy((unsigned char *)salida+copiados,lector.sector_datos[ranura]+inicio_sector,parte);
             copiados+=parte;
         }
         lector.siguiente=posicion+n;
@@ -571,6 +578,8 @@ static int verificar(const struct entrada *a) {
 int nxk_volumen_verificar(unsigned indice) {
     comprobar_generacion();
     if (indice>=cantidad) return NXK_VOLUMEN_SIN_ENTRADA;
+    /* Una verificación explícita vuelve a leer el índice y su relleno. */
+    tabla_verificada=0;
     return verificar(&archivos[indice]);
 }
 
@@ -589,7 +598,7 @@ static int cargar_ventana_v2(const struct entrada *a,uint32_t inicio,uint32_t lo
         uint32_t disponibles=a->longitud-sector_inicio;
         if (disponibles>512) disponibles=512;
         uint32_t hasta=fin<sector_inicio+disponibles ? fin-sector_inicio : disponibles;
-        memcpy(destino+sector_inicio+desde-inicio,datos+desde,hasta-desde);
+        memcpy(destino+(sector_inicio+desde-inicio),datos+desde,hasta-desde);
     }
     return 0;
 }
@@ -608,7 +617,7 @@ static int leer_rango_v2(const struct entrada *a,void *destino,size_t capacidad,
     if (serie==a && serie_extensa && revision!=UINT32_MAX && revision==revision_serie &&
         desplazamiento==siguiente && desplazamiento>=serie_inicio &&
         desplazamiento+copiar<=serie_fin) {
-        memcpy(destino,temporal+desplazamiento-serie_inicio,copiar);
+        memcpy(destino,temporal+(desplazamiento-serie_inicio),copiar);
         siguiente=desplazamiento+(uint32_t)copiar;
         if (completo || siguiente==longitud) { serie=0; serie_extensa=0; }
         return (int)copiar;

@@ -282,7 +282,11 @@ void nxk_es_renombrar_archivo(const char *nombre,const char *nuevo) {
 }
 static void mostrar_bytes(const unsigned char *datos,size_t n) {
     for (size_t i=0;i<n;++i) put((char)datos[i]);
-    put('\n');
+}
+static int mostrar_volumen(const char *nombre) {
+    int r=nxk_volumen_visitar(nombre,mostrar_bytes);
+    if (!r) put('\n'); /* Un solo terminador aunque el archivo use varias ventanas. */
+    return r;
 }
 #if defined(__i386__)
 static void mostrar_progreso_nxfs(void) {
@@ -305,11 +309,12 @@ void nxk_es_mostrar_archivo(const char *nombre) {
     unsigned char datos[256];
     int n=nxk_archivo_leer(nombre,datos,sizeof(datos));
     if (n==-2) {
-        if (nxk_volumen_visitar(nombre,mostrar_bytes)) nxk_es_fallo(0);
+        if (mostrar_volumen(nombre)) nxk_es_fallo(0);
         return;
     }
     if (n<0) nxk_es_fallo(0);
     mostrar_bytes(datos,(size_t)n);
+    put('\n');
 }
 void nxk_es_borrar_archivo(const char *nombre) {
     if (nxk_archivo_borrar(nombre)) nxk_es_fallo(0);
@@ -728,7 +733,7 @@ void kernel_main(void) {
             }
 #endif
             else if (prefijo(line,"volumen leer ")) {
-                if (nxk_volumen_visitar(line+13,mostrar_bytes))
+                if (mostrar_volumen(line+13))
                     print("No se pudo leer o verificar el archivo.\n");
             }
             else if (nxk_equal(line,"espacios")) {
