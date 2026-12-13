@@ -1,9 +1,11 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.49. Cuatro procesos CPL3 con memoria privada, preempcion,
+Versión de desarrollo 0.0.50. Cuatro procesos CPL3 con memoria privada, preempcion,
 esperas, mensajes, resultados, permisos y listas de archivos por proceso.
 Datos privados con proteccion RO/RW por pagina y validacion de buffers.
 Perfil opcional de 24 páginas (96 KiB), ver ENTREGA-DATOS-AMPLIOS.md.
+Canales IPC internos con cola FIFO, autorización y revocación por objeto.
+Ver ENTREGA-IPC-CANALES.md.
 Filtro saliente de mensajes por IDs completos y experimento grafico MINI NXK.
 Diagnostico kernel de fragmentacion fisica y coherencia de mapas/contadores.
 Cada proceso conserva sus tablas entre turnos. El asignador reserva de una

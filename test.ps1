@@ -78,6 +78,7 @@ if ($Architecture -eq 'x86') {
     if (!$log.Contains('NXK: DEPENDENCIAS PROCESO OK')) { throw 'Fallo de espera de resultados y retencion de procesos.' }
     if (!$log.Contains('NXK: PREEMPCION CPL3 OK')) { throw 'Fallo del temporizador de procesos.' }
     if (!$log.Contains('NXK: PROCESOS COOPERATIVOS OK')) { throw 'Fallo de reanudacion de procesos.' }
+    if (!$log.Contains('NXK: CANALES IPC OK')) { throw "Fallo de canales IPC: $log" }
     if (!$log.Contains('NXK: EJECUCION PRIVADA OK')) { throw 'Fallo de ejecucion en espacios privados.' }
     $paginasCuatroEspacios = if ($modo -eq 'Pae') { 20 } else { 16 }
     if (!$log.Contains("NXK: MAPAS 4 ESPACIOS 32 TURNOS: paginas=$paginasCuatroEspacios reconstrucciones=0")) {

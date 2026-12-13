@@ -20,6 +20,7 @@
 #include "pci.h"
 #include "espacios.h"
 #include "procesos.h"
+#include "canales.h"
 #ifdef NXK_INTERFAZ
 #include "interfaz.h"
 #endif
@@ -467,6 +468,9 @@ void kernel_main(void) {
     int procesos=nxk_procesos_probar();
     if (procesos) { print("NXK: PROCESOS FAIL "); number((unsigned)procesos); put('\n'); out8(0xf4,0x11); nxk_es_detener(); }
     print("NXK: PROCESOS COOPERATIVOS OK\n");
+    int canales=nxk_canales_probar();
+    if (canales) { print("NXK: CANALES IPC FAIL "); number((unsigned)canales); put('\n'); out8(0xf4,0x11); nxk_es_detener(); }
+    print("NXK: CANALES IPC OK\n");
     if (nxk_preempcion_probar()) { print("NXK: PREEMPCION FAIL\n"); out8(0xf4,0x11); nxk_es_detener(); }
     print("NXK: PREEMPCION CPL3 OK\n");
     if (nxk_proceso_dormir_probar()) { print("NXK: DORMIR PROCESO FAIL\n"); out8(0xf4,0x11); nxk_es_detener(); }
@@ -617,7 +621,7 @@ void kernel_main(void) {
             put('\n'); line[length] = 0;
             if (nxk_equal(line, "help")) print("help | version | mem | tiempo | semaforos | mutex | tareas | usuario | usuario fallos | archivos | discos | discos estado | espacios | pci | pci red | pci almacenamiento | halt\nejecutar hola.nxe | ejecutar hola.exe\nproceso resumen | proceso dependencias | proceso dormir | proceso preempcion | proceso demo | proceso cargar nombre.nxe | proceso cargar-amplio nombre.nxe | proceso listar | proceso paso ID\nproceso ejecutar | proceso liberar ID\nproceso enviar ID VALOR | proceso cancelar ID\nproceso permisos ID MASCARA\nproceso memoria ID LIMITE\nproceso proteger ID BASE CANTIDAD ESCRITURA\nproceso destinos ID [ID1,ID2]\nproceso archivos ID [nombre1,nombre2]\nusuario espacios | usuario listar | usuario cargar archivo.nxe | usuario turno ID | usuario liberar ID\nusuario estado | usuario historial | usuario nulo | usuario bucle | usuario texto | usuario nextry\nejecutar usuario nombre.nxe\nvolumen montar | volumen estado | volumen desmontar | volumen listar | volumen leer nombre\n"
 #if defined(__i386__)
-                "volumen verificar | discos reiniciar\nvolumen iniciar nombre | volumen paso | volumen progreso | volumen cancelar\nproceso ejecutar N (1..1024)\n"
+                "volumen verificar | discos reiniciar\nproceso canales\nvolumen iniciar nombre | volumen paso | volumen progreso | volumen cancelar\nproceso ejecutar N (1..1024)\n"
 #endif
                 "escribir nombre texto | agregar nombre texto\nleer nombre | archivo info nombre | borrar nombre | renombrar nombre nuevo\ncopiar origen destino (a RAM, sin reemplazar)\npersistencia guardar | persistencia cargar (reemplaza RAM)\nmutex recuperar | tareas resumen | tareas estadisticas | tareas bloqueos | tareas resultados | tareas mensajes | tareas flujo | tareas ocho | tareas preparar | tareas listar | tareas paso\ntareas ejecutar | tareas cancelar ID | tareas limpiar\n");
             else if (nxk_equal(line, "ejecutar hola.nxe")) {
@@ -836,6 +840,14 @@ void kernel_main(void) {
             else if (nxk_equal(line,"proceso preempcion")) {
                 print(nxk_preempcion_demo() ? "No se pudo verificar preempcion.\n" : "Preempcion: bucle suspendido, otro proceso completo y registros conservados.\n");
             }
+#if defined(__i386__)
+            else if (nxk_equal(line,"proceso canales")) {
+                int r=nxk_canales_probar();
+                if (r==-2) print("Libera los procesos antes de probar canales.\n");
+                else if (r) print("No se pudo verificar canales IPC.\n");
+                else print("Canales IPC: cola, permisos y ciclo de vida verificados.\n");
+            }
+#endif
             else if (nxk_equal(line,"proceso demo")) {
                 print(nxk_procesos_demo() ? "No se pudo verificar procesos.\n" : "Procesos cooperativos: registros y punto de ejecucion conservados.\n");
             }
