@@ -14,8 +14,15 @@
   Si faltan herramientas, indicarlo; nunca declarar pruebas que no se ejecutaron.
 - No subir herramientas, libros, credenciales, discos generados ni claves.
 - No prometer porcentajes comparados con Windows ni compatibilidad fisica sin pruebas.
-- El usuario pidio trabajar en NXK sin asistentes ni IA externas.
-  REVISION-GEMINI.md conserva el historial anterior.
+- El propietario autoriza el desarrollo coordinado mediante Codex, Gemini y
+  DeepSeek. Codex es responsable del núcleo y de la integración. Gemini trabaja
+  en almacenamiento y controladores. DeepSeek entrega investigación y pruebas
+  propuestas. Cada tarea usa una copia y rama separadas.
+- Compartir solo archivos públicos necesarios y el commit base. El puente es
+  local y el traslado de paquetes y entregas es manual, sin APIs de pago.
+- Antes de integrar un aporte externo, revisar procedencia y cambios, ejecutar
+  pruebas positivas, negativas y de regresión y obtener autorización del propietario.
+  Publicar las ramas probadas y conservar la revisión habitual de main.
 
 - Para el intercambio manual autorizado por el propietario, ver EQUIPOS/README.md.
   Consultar entregas asignadas antes de editar. Los informes externos requieren

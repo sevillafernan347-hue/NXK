@@ -15,13 +15,17 @@ posterior al kernel requiere otro cambio y aprobacion del usuario.
 Para el puente local entre Codex, Gemini y DeepSeek, consulta la
 [guía de EQUIPOS](EQUIPOS/README.md). Los archivos generados se intercambian manualmente.
 
-## Reparto inicial
+## Responsabilidades
 
-| Responsable | Trabajo | Rama sugerida |
+| Responsable | Trabajo | Rama |
 | --- | --- | --- |
-| Principal | Arranque, mapa RAM, gestor de paginas e integracion | principal/memoria |
-| Cuenta 2 | Ampliar NEXTRY: propuestas y funciones con parametros | lenguaje/parametros |
-| Cuenta 3 | Revisar pruebas y documentacion; informar fallos encontrados | revision/calidad |
+| Codex | Núcleo x86 y x64, memoria, procesos, IPC, NEXTRY e integración | kernel/… |
+| Gemini | Controladores, persistencia y pruebas de NXFS2 | equipo/gemini-almacenamiento |
+| DeepSeek | Investigación y revisión técnica por entregas | Paquetes locales del puente |
+
+Consulta [la asignación por tarea](EQUIPOS/TAREAS.md) y
+[los contratos compartidos](EQUIPOS/CONTRATOS.md). El propietario traslada las
+entregas manualmente y autoriza la integración de cada aporte revisado.
 
 Cada sesion debe clonar en una carpeta distinta. Las dependencias de `tools`
 se instalan en esa copia segun HERRAMIENTAS.md. No reutilizar la misma carpeta

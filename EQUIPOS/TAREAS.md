@@ -11,3 +11,10 @@
 [tareas.json](tareas.json) fija el commit base, los archivos y la aceptación de
 cada paquete. Actualiza el SHA y verifica las rutas antes de preparar una tarea
 sobre otra versión. Los equipos consultan sus entregas antes de editar.
+
+## Seguimiento
+
+- NXK-002 se trabaja desde `equipo/gemini-almacenamiento`.
+- Para NXK-003, pedir a DeepSeek que revise el diseño de handles y esperas
+  sobre las firmas reales. El paquete inicial usa `d8e6448`. Si la próxima
+  propuesta modifica un canal existente, fijar un commit que ya lo incluya.
