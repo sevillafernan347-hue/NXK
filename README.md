@@ -1,7 +1,10 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.52** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.53** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+El comando `persistencia resolver` comprueba guardados NXPD1 inciertos.
+[Contrato y pruebas](ENTREGA-PERSISTENCIA-CONFIRMACION.md).
 
 NXFS2 conserva las lecturas sanas si falla un sector de precarga.
 [Revisión y pruebas](ENTREGA-NXFS-INTEGRIDAD.md).

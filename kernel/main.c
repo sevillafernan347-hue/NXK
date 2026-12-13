@@ -628,7 +628,11 @@ void kernel_main(void) {
 #if defined(__i386__)
                 "volumen verificar | discos reiniciar\nproceso canales\nvolumen iniciar nombre | volumen paso | volumen progreso | volumen cancelar\nproceso ejecutar N (1..1024)\n"
 #endif
-                "escribir nombre texto | agregar nombre texto\nleer nombre | archivo info nombre | borrar nombre | renombrar nombre nuevo\ncopiar origen destino (a RAM, sin reemplazar)\npersistencia guardar | persistencia cargar (reemplaza RAM)\nmutex recuperar | tareas resumen | tareas estadisticas | tareas bloqueos | tareas resultados | tareas mensajes | tareas flujo | tareas ocho | tareas preparar | tareas listar | tareas paso\ntareas ejecutar | tareas cancelar ID | tareas limpiar\n");
+                "escribir nombre texto | agregar nombre texto\nleer nombre | archivo info nombre | borrar nombre | renombrar nombre nuevo\ncopiar origen destino (a RAM, sin reemplazar)\npersistencia guardar | persistencia cargar (reemplaza RAM)"
+#if defined(__i386__)
+                " | persistencia resolver"
+#endif
+                "\nmutex recuperar | tareas resumen | tareas estadisticas | tareas bloqueos | tareas resultados | tareas mensajes | tareas flujo | tareas ocho | tareas preparar | tareas listar | tareas paso\ntareas ejecutar | tareas cancelar ID | tareas limpiar\n");
             else if (nxk_equal(line, "ejecutar hola.nxe")) {
                 if (nxk_nxe_demo() != 0) print("No se pudo ejecutar el archivo NXE.\n");
             }
@@ -680,11 +684,27 @@ void kernel_main(void) {
             else if (prefijo(line,"ejecutar usuario ")) {
                 print(nxk_usuario_ejecutar_archivo(line+17) ? "No se pudo cargar o ejecutar NXE2.\n" : "Aplicacion NXE2 termino; consola recuperada.\n");
             }
+#if defined(__i386__)
+            else if (nxk_equal(line,"persistencia resolver")) {
+                int r=nxk_persistencia_resolver();
+                if (!r) print("Guardado confirmado en disco.\n");
+                else if (r==NXK_PERSISTENCIA_ANTERIOR)
+                    print("El disco conserva el estado anterior al guardado.\n");
+                else if (r==NXK_PERSISTENCIA_SIN_PENDIENTE) print("No hay un guardado pendiente.\n");
+                else if (r==NXK_PERSISTENCIA_INCIERTA)
+                    print("Confirmacion pendiente; revise el disco e intente resolver de nuevo.\n");
+                else { print("Persistencia fallo; codigo "); number((unsigned)(-r)); put('\n'); }
+            }
+#endif
             else if (nxk_equal(line,"persistencia guardar") || nxk_equal(line,"persistencia cargar")) {
                 int guardar=nxk_equal(line,"persistencia guardar");
                 int r=guardar ? nxk_persistencia_guardar() : nxk_persistencia_cargar();
                 if (!r) print(guardar ? "Instantanea guardada en disco.\n" : "Instantanea recuperada; RAM reemplazada.\n");
                 else if (r==1) print("Disco de datos sin instantanea.\n");
+#if defined(__i386__)
+                else if (r==NXK_PERSISTENCIA_INCIERTA)
+                    print("Confirmacion pendiente; use persistencia resolver.\n");
+#endif
                 else { print("Persistencia fallo; codigo "); number((unsigned)(-r)); put('\n'); }
             }
             else if (nxk_equal(line, "volumen montar")) {

@@ -7,6 +7,7 @@ y los cambios individuales en el [historial de commits](https://github.com/sevil
 
 | Versión | Cambio | Detalles |
 | --- | --- | --- |
+| v0.0.53 (rama de desarrollo) | Resolución de confirmaciones inciertas en NXPD1 | [Contrato y pruebas](ENTREGA-PERSISTENCIA-CONFIRMACION.md) |
 | v0.0.52 (rama de desarrollo) | Aislamiento de fallos en la precarga NXFS2 y visita corta en una pasada | [Revisión y pruebas](ENTREGA-NXFS-INTEGRIDAD.md) |
 | v0.0.51 (rama de desarrollo) | Canales IPC no bloqueantes para aplicaciones NXE2 | [Contrato y pruebas](ENTREGA-IPC-USUARIO.md) |
 | v0.0.50 (rama de desarrollo) | Canales internos con permisos por objeto | [Diseño y pruebas](ENTREGA-IPC-CANALES.md) |

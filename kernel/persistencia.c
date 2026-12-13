@@ -5,11 +5,17 @@
 #include "archivos.h"
 #include "ata.h"
 #include "tareas.h"
-#if defined(__i386__)
+#if defined(__i386__) || defined(NXK_PERSISTENCIA_PRUEBA_HOST)
 static unsigned char datos[2][4096];
 static struct nxk_archivo_imagen imagen[8];
 static uint32_t generaciones[2];
 static int validos[2];
+/* Una cabecera emitida puede llegar al medio aunque ATA indique un error.
+ * Conservamos las identidades de ambas instantáneas mientras lo resolvemos. */
+static struct {
+    uint32_t anterior,huella_anterior,nueva,huella_nueva;
+    unsigned banco;
+} pendiente;
 static uint32_t u32(const unsigned char *p) { return p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24; }
 static void poner(unsigned char *p,uint32_t n) { for (unsigned i=0;i<4;++i) p[i]=(unsigned char)(n>>(i*8)); }
 static uint32_t huella(const unsigned char *p,unsigned n) { uint32_t h=2166136261u; while(n--) h=(h^*p++)*16777619u; return h; }
@@ -64,8 +70,34 @@ static int inspeccionar(int *actual) {
     if (validos[1] && (*actual<0 || generaciones[1]>generaciones[0])) *actual=1;
     return *actual<0 && vacios!=2 ? -3 : 0;
 }
+static int resultado_confirmacion(int actual) {
+    if (actual>=0) {
+        uint32_t h=huella(datos[actual],4096);
+        if ((unsigned)actual==pendiente.banco && generaciones[actual]==pendiente.nueva &&
+            h==pendiente.huella_nueva) return 0;
+        if ((unsigned)actual!=pendiente.banco && generaciones[actual]==pendiente.anterior &&
+            h==pendiente.huella_anterior) return NXK_PERSISTENCIA_ANTERIOR;
+    } else if (!pendiente.anterior) {
+        return NXK_PERSISTENCIA_ANTERIOR;
+    }
+    return NXK_PERSISTENCIA_INCIERTA;
+}
+int nxk_persistencia_resolver(void) {
+    if (nxk_tarea_actual()) return -7;
+    if (!pendiente.nueva) return NXK_PERSISTENCIA_SIN_PENDIENTE;
+    int actual;
+    if (inspeccionar(&actual) || resultado_confirmacion(actual)<0)
+        return NXK_PERSISTENCIA_INCIERTA;
+    /* Una lectura puede devolver bytes de la caché. Exigir una nueva
+     * barrera antes de atribuir durabilidad a la instantánea observada. */
+    if (nxk_ata_sincronizar(1) || inspeccionar(&actual)) return NXK_PERSISTENCIA_INCIERTA;
+    int r=resultado_confirmacion(actual);
+    if (r>=0) pendiente.nueva=0;
+    return r;
+}
 int nxk_persistencia_guardar(void) {
     if (nxk_tarea_actual()) return -7;
+    if (pendiente.nueva) return NXK_PERSISTENCIA_INCIERTA;
     int actual,r=inspeccionar(&actual); if (r) return r;
     uint32_t gen=actual<0 ? 0 : generaciones[actual];
     if (gen==UINT32_MAX) return -5; /* No volver a una generacion vieja. */
@@ -84,15 +116,23 @@ int nxk_persistencia_guardar(void) {
     if (nxk_ata_sincronizar(1)) return -4;
     unsigned char h[512]; memset(h,0,512);
     poner(h,0x5350584e); poner(h+4,1); poner(h+8,gen+1); poner(h+12,n);
-    poner(h+16,huella(datos[banco],4096)); poner(h+508,huella(h,508));
-    if (nxk_ata_escribir_sector(1,1+9*banco,h) || nxk_ata_sincronizar(1)) return -4;
-    /* Error despues del commit puede ser resultado incierto; releer decide. */
+    pendiente.anterior=gen;
+    pendiente.huella_anterior=actual<0 ? 0 : huella(datos[actual],4096);
+    pendiente.nueva=gen+1;
+    pendiente.huella_nueva=huella(datos[banco],4096);
+    pendiente.banco=banco;
+    poner(h+16,pendiente.huella_nueva); poner(h+508,huella(h,508));
+    if (nxk_ata_escribir_sector(1,1+9*banco,h) || nxk_ata_sincronizar(1))
+        return NXK_PERSISTENCIA_INCIERTA;
     int comprobado;
-    r=inspeccionar(&comprobado);
-    return r || comprobado!=(int)banco || generaciones[banco]!=gen+1 ? -4 : 0;
+    if (inspeccionar(&comprobado) || resultado_confirmacion(comprobado))
+        return NXK_PERSISTENCIA_INCIERTA;
+    pendiente.nueva=0;
+    return 0;
 }
 int nxk_persistencia_cargar(void) {
     if (nxk_tarea_actual()) return -7;
+    if (pendiente.nueva) return NXK_PERSISTENCIA_INCIERTA;
     int actual,r=inspeccionar(&actual); if (r) return r;
     if (actual<0) return 1;
     memset(imagen,0,sizeof(imagen));
@@ -106,4 +146,5 @@ int nxk_persistencia_cargar(void) {
 #else
 int nxk_persistencia_guardar(void) { return -64; }
 int nxk_persistencia_cargar(void) { return -64; }
+int nxk_persistencia_resolver(void) { return -64; }
 #endif
