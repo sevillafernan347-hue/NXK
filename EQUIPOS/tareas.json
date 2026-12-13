@@ -1,0 +1,66 @@
+{
+  "NXK-001": {
+    "base": "d8e644800e65cc7e15cf5db07b6e66b5c71dcc36",
+    "destinatario": "CODEX",
+    "problema": "Aumentar memoria privada por proceso para conservar recursos NXFS2 en CPL3.",
+    "archivos": [
+      "kernel/espacios.c",
+      "kernel/procesos.c",
+      "lib/espacios.h"
+    ],
+    "interfaces": "Espacios privados y servicios INT 0x81 existentes.",
+    "restricciones": "BIOS x86 de 32 bits. Implementación propia y fuentes públicas. Mantener contratos existentes y usar una rama separada.",
+    "aceptacion": "Arranque BIOS x86 clásico y PAE. Aislamiento, cuota monotónica y devolución de RAM."
+  },
+  "NXK-002": {
+    "base": "d8e644800e65cc7e15cf5db07b6e66b5c71dcc36",
+    "destinatario": "GEMINI",
+    "problema": "Diseñar escritura persistente NXFS2 con publicación segura y recuperación ante interrupciones.",
+    "archivos": [
+      "kernel/volumen.c",
+      "kernel/ata.c",
+      "lib/volumen.h"
+    ],
+    "interfaces": "Lectura y verificación NXFS2. El almacenamiento RAM ya cuenta con persistencia separada.",
+    "restricciones": "BIOS x86 de 32 bits. Implementación propia y fuentes públicas. Mantener contratos existentes y usar una rama separada.",
+    "aceptacion": "Propuesta de formato e invariantes, límites comprobados y pruebas en imágenes desechables."
+  },
+  "NXK-003": {
+    "base": "d8e644800e65cc7e15cf5db07b6e66b5c71dcc36",
+    "destinatario": "CODEX",
+    "problema": "Diseñar canales IPC con permisos por objeto y vida útil explícita.",
+    "archivos": [
+      "kernel/procesos.c",
+      "lib/procesos.h",
+      "lenguaje/pruebas_dependencias.py"
+    ],
+    "interfaces": "Mensajes por ID de proceso y espera con plazo. Los IDs incluyen generación.",
+    "restricciones": "BIOS x86 de 32 bits. Implementación propia y fuentes públicas. Mantener contratos existentes y usar una rama separada.",
+    "aceptacion": "Propuesta que cubra cierre, revocación, capacidad y reuso de IDs. Preservar IPC actual."
+  },
+  "NXK-004": {
+    "base": "d8e644800e65cc7e15cf5db07b6e66b5c71dcc36",
+    "destinatario": "GEMINI",
+    "problema": "Ampliar pruebas de integridad y recuperación NXFS2 sobre imágenes desechables.",
+    "archivos": [
+      "kernel/volumen.c",
+      "lenguaje/pruebas_volumen_extenso.py",
+      "lenguaje/crear_volumen.py"
+    ],
+    "interfaces": "NXFS2 valida metadatos y huella de archivo. La prueba host simula sectores.",
+    "restricciones": "BIOS x86 de 32 bits. Implementación propia y fuentes públicas. Mantener contratos existentes y usar una rama separada.",
+    "aceptacion": "Distinguir corrupción de metadatos, error de lectura y huella inválida. Casos reproducibles."
+  },
+  "NXK-005": {
+    "base": "d8e644800e65cc7e15cf5db07b6e66b5c71dcc36",
+    "destinatario": "CODEX",
+    "problema": "Integrar únicamente entregas revisadas y ejecutar las regresiones de x86.",
+    "archivos": [
+      "kernel/procesos.c",
+      "lenguaje/pruebas_dependencias.py"
+    ],
+    "interfaces": "Matriz QEMU de test.ps1, paginación clásica y PAE.",
+    "restricciones": "BIOS x86 de 32 bits. Implementación propia y fuentes públicas. Mantener contratos existentes y usar una rama separada.",
+    "aceptacion": "Commit base y pruebas documentados. Aprobación del propietario antes de integrar a main."
+  }
+}

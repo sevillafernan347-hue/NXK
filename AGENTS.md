@@ -16,3 +16,7 @@
 - No prometer porcentajes comparados con Windows ni compatibilidad fisica sin pruebas.
 - El usuario pidio trabajar en NXK sin asistentes ni IA externas.
   REVISION-GEMINI.md conserva el historial anterior.
+
+- Para el intercambio manual autorizado por el propietario, ver EQUIPOS/README.md.
+  Consultar entregas asignadas antes de editar. Los informes externos requieren
+  revisión, pruebas y aprobación del propietario para integrarse.

@@ -12,6 +12,9 @@ que solo agregue esa carpeta. `main` requiere pull request y no recibe cambios
 directos. La cuenta principal revisa y decide si acepta el aporte; la integracion
 posterior al kernel requiere otro cambio y aprobacion del usuario.
 
+Para el puente local entre Codex, Gemini y DeepSeek, consulta la
+[guía de EQUIPOS](EQUIPOS/README.md). Los archivos generados se intercambian manualmente.
+
 ## Reparto inicial
 
 | Responsable | Trabajo | Rama sugerida |
