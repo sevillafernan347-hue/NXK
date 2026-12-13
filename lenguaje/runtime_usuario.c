@@ -1,6 +1,7 @@
 /* Runtime propio CPL3. Salida por INT 0x81; finalizacion por INT 0x80.
  * Sin puertos ni informacion del heap kernel. No usa punteros de API ring0. */
 #include "nxk_es.h"
+#include "espacio_datos.h"
 static uint32_t escribir(const void *p,uint32_t n) {
     uint32_t r=1;
     __asm__ volatile("int $0x81":"+a"(r):"b"(p),"c"(n):"memory","cc");
@@ -104,7 +105,7 @@ void nxk_es_limitar_memoria(uint32_t cuota) {
 uint32_t nxk_es_cuota_memoria(void) {
     uint32_t r=22;
     __asm__ volatile("int $0x81":"+a"(r)::"memory","cc");
-    if (r>4) nxk_es_fallo(0);
+    if (r>NXK_ESPACIO_DATOS_AMPLIO) nxk_es_fallo(0);
     return r;
 }
 /* La tabla se copia a la pila propia; no prestar cadenas de la app al PCB.
@@ -141,14 +142,14 @@ void nxk_es_limitar_destinos(uint32_t cantidad,uint32_t a,uint32_t b,uint32_t c,
 uint32_t nxk_es_reservar_pagina(void) {
     uint32_t r=18;
     __asm__ volatile("int $0x81":"+a"(r)::"memory","cc");
-    if (r && (r<UINT32_C(0x402000) || r>=UINT32_C(0x406000) || (r&4095u))) nxk_es_fallo(0);
+    if (r && (r<NXK_ESPACIO_DATOS || r>=NXK_ESPACIO_DATOS_FIN || (r&4095u))) nxk_es_fallo(0);
     return r;
 }
 uint32_t nxk_es_reservar_paginas(uint32_t cantidad) {
     uint32_t r=23;
     __asm__ volatile("int $0x81":"+a"(r):"b"(cantidad):"memory","cc");
-    if (r && (!cantidad || cantidad>4 || (r&4095u) || r<0x402000u ||
-        r>0x406000u-cantidad*4096u)) nxk_es_fallo(0);
+    if (r && (!cantidad || cantidad>NXK_ESPACIO_DATOS_AMPLIO || (r&4095u) || r<NXK_ESPACIO_DATOS ||
+        r>NXK_ESPACIO_DATOS_FIN-cantidad*4096u)) nxk_es_fallo(0);
     return r;
 }
 uint32_t nxk_es_liberar_paginas(uint32_t direccion,uint32_t cantidad) {
@@ -181,7 +182,7 @@ uint32_t nxk_es_escritura_pagina(uint32_t direccion) {
  * Se comprueba alineacion e intervalo completo. Si ya fue liberada, la CPU
  * provoca fallo de pagina que termina solo esta aplicacion. */
 static void comprobar_entero(uint32_t direccion) {
-    if (direccion<UINT32_C(0x402000) || direccion>UINT32_C(0x405ffc) || (direccion&3u)) nxk_es_fallo(0);
+    if (direccion<NXK_ESPACIO_DATOS || direccion>NXK_ESPACIO_DATOS_FIN-sizeof(uint32_t) || (direccion&3u)) nxk_es_fallo(0);
 }
 uint32_t nxk_es_leer_entero(uint32_t direccion) {
     comprobar_entero(direccion);

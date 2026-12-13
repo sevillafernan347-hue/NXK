@@ -615,7 +615,7 @@ void kernel_main(void) {
         }
         if (ch == '\r' || ch == '\n') {
             put('\n'); line[length] = 0;
-            if (nxk_equal(line, "help")) print("help | version | mem | tiempo | semaforos | mutex | tareas | usuario | usuario fallos | archivos | discos | discos estado | espacios | pci | pci red | pci almacenamiento | halt\nejecutar hola.nxe | ejecutar hola.exe\nproceso resumen | proceso dependencias | proceso dormir | proceso preempcion | proceso demo | proceso cargar nombre.nxe | proceso listar | proceso paso ID\nproceso ejecutar | proceso liberar ID\nproceso enviar ID VALOR | proceso cancelar ID\nproceso permisos ID MASCARA\nproceso memoria ID LIMITE\nproceso proteger ID BASE CANTIDAD ESCRITURA\nproceso destinos ID [ID1,ID2]\nproceso archivos ID [nombre1,nombre2]\nusuario espacios | usuario listar | usuario cargar archivo.nxe | usuario turno ID | usuario liberar ID\nusuario estado | usuario historial | usuario nulo | usuario bucle | usuario texto | usuario nextry\nejecutar usuario nombre.nxe\nvolumen montar | volumen estado | volumen desmontar | volumen listar | volumen leer nombre\n"
+            if (nxk_equal(line, "help")) print("help | version | mem | tiempo | semaforos | mutex | tareas | usuario | usuario fallos | archivos | discos | discos estado | espacios | pci | pci red | pci almacenamiento | halt\nejecutar hola.nxe | ejecutar hola.exe\nproceso resumen | proceso dependencias | proceso dormir | proceso preempcion | proceso demo | proceso cargar nombre.nxe | proceso cargar-amplio nombre.nxe | proceso listar | proceso paso ID\nproceso ejecutar | proceso liberar ID\nproceso enviar ID VALOR | proceso cancelar ID\nproceso permisos ID MASCARA\nproceso memoria ID LIMITE\nproceso proteger ID BASE CANTIDAD ESCRITURA\nproceso destinos ID [ID1,ID2]\nproceso archivos ID [nombre1,nombre2]\nusuario espacios | usuario listar | usuario cargar archivo.nxe | usuario turno ID | usuario liberar ID\nusuario estado | usuario historial | usuario nulo | usuario bucle | usuario texto | usuario nextry\nejecutar usuario nombre.nxe\nvolumen montar | volumen estado | volumen desmontar | volumen listar | volumen leer nombre\n"
 #if defined(__i386__)
                 "volumen verificar | discos reiniciar\nvolumen iniciar nombre | volumen paso | volumen progreso | volumen cancelar\nproceso ejecutar N (1..1024)\n"
 #endif
@@ -839,9 +839,12 @@ void kernel_main(void) {
             else if (nxk_equal(line,"proceso demo")) {
                 print(nxk_procesos_demo() ? "No se pudo verificar procesos.\n" : "Procesos cooperativos: registros y punto de ejecucion conservados.\n");
             }
-            else if (prefijo(line,"proceso cargar ")) {
+            else if (prefijo(line,"proceso cargar ") || prefijo(line,"proceso cargar-amplio ")) {
                 uint32_t id;
-                if (nxk_proceso_cargar_archivo(line+15,&id)) print("No se pudo cargar proceso.\n");
+                int amplio=prefijo(line,"proceso cargar-amplio ");
+                const char *nombre=line+(amplio ? sizeof("proceso cargar-amplio ")-1 : sizeof("proceso cargar ")-1);
+                unsigned capacidad=amplio ? NXK_ESPACIO_DATOS_AMPLIO : NXK_ESPACIO_DATOS_MAX;
+                if (nxk_proceso_cargar_archivo_con_capacidad(nombre,capacidad,&id)) print("No se pudo cargar proceso.\n");
                 else { print("Proceso ID "); number(id); put('\n'); }
             }
             else if (nxk_equal(line,"proceso listar")) {

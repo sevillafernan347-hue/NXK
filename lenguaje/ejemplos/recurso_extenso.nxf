@@ -1,0 +1,28 @@
+# Cargar mediante «proceso cargar-amplio». El recurso de ejemplo tiene 70.000
+# bytes. Se conserva completo para recorrerlo después de terminar la lectura.
+funcion inicio
+    entero longitud = 70000
+    entero paginas = (longitud + 4095) / 4096
+    entero base = reservar_paginas(paginas)
+    afirmar base != 0
+    entero posicion = 0
+    mientras posicion < longitud
+        entero tramo = longitud - posicion
+        si tramo > 256
+            tramo = 256
+        fin
+        afirmar leer_archivo_en("recurso.bin", base + posicion, tramo, posicion) == tramo
+        posicion = posicion + tramo
+    fin
+    afirmar proteger_paginas(base, paginas, 0) == 0
+    ceder
+    # Resumen de todas las palabras de 32 bits en su orden original.
+    entero resumen = 0
+    posicion = 0
+    mientras posicion < longitud
+        resumen = resumen * 31 + leer_entero(base + posicion)
+        posicion = posicion + 4
+    fin
+    afirmar liberar_paginas(base, paginas) == 0
+    finalizar resumen
+fin

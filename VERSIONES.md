@@ -7,6 +7,7 @@ y los cambios individuales en el [historial de commits](https://github.com/sevil
 
 | Versión | Cambio | Detalles |
 | --- | --- | --- |
+| v0.0.49 (rama de desarrollo) | Perfil NXE2 de 96 KiB de datos privados | [Diseño y pruebas](ENTREGA-DATOS-AMPLIOS.md) |
 | v0.0.48 (rama de desarrollo) | Lectura contigua desde procesos y consola | [Mediciones en host, QEMU y VirtualBox](ENTREGA-NXFS-LECTURA-CONTIGUA.md) |
 | [v0.0.47 (rama)](https://github.com/sevillafernan347-hue/NXK/tree/kernel/nxfs-stream-v047) | Lectura NXFS2 de archivos extensos | [Formato, resultados y pendientes](ENTREGA-NXFS-EXTENSO.md) |
 | v0.0.46 (desarrollo local) | Reservas físicas dispersas, mapas de proceso persistentes y límites E820 | [Guía y pruebas](ENTREGA-MEMORIA-TURNOS.md) |

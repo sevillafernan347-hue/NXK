@@ -106,9 +106,12 @@ int nxk_proceso_crear(const void *codigo,size_t n,uint32_t *id) {
     *id=nuevo; return 0;
 }
 int nxk_proceso_cargar_archivo(const char *nombre,uint32_t *id) {
+    return nxk_proceso_cargar_archivo_con_capacidad(nombre,NXK_ESPACIO_DATOS_MAX,id);
+}
+int nxk_proceso_cargar_archivo_con_capacidad(const char *nombre,unsigned capacidad,uint32_t *id) {
     if (!nombre || !id) return -1;
     if (ocupado || !contexto_kernel()) return -3;
-    uint32_t nuevo; int r=nxk_usuario_preparar_archivo(nombre,&nuevo); if (r) return r;
+    uint32_t nuevo; int r=nxk_usuario_preparar_archivo_con_capacidad(nombre,capacidad,&nuevo); if (r) return r;
     r=asociar(nuevo);
     if (r) { nxk_espacio_destruir(nuevo); return r; }
     *id=nuevo; return 0;
@@ -852,6 +855,9 @@ int nxk_proceso_restringir(uint32_t id,uint32_t m) { (void)id;(void)m;return -64
 int nxk_proceso_restringir_actual(uint32_t id,uint32_t m) { (void)id;(void)m;return -64; }
 int nxk_procesos_resumen(struct nxk_procesos_resumen *s) { (void)s;return -64; }
 int nxk_proceso_crear(const void *c,size_t n,uint32_t *id) { (void)c;(void)n;(void)id;return -64; }
+int nxk_proceso_cargar_archivo_con_capacidad(const char *nombre,unsigned capacidad,uint32_t *id) {
+    (void)nombre;(void)capacidad;(void)id;return -64;
+}
 int nxk_proceso_cargar_archivo(const char *n,uint32_t *id) { (void)n;(void)id;return -64; }
 int nxk_proceso_consultar(uint32_t id,struct nxk_proceso_info *s) { (void)id;(void)s;return -64; }
 int nxk_proceso_enumerar(unsigned i,struct nxk_proceso_info *s) { (void)i;(void)s;return -64; }

@@ -79,6 +79,7 @@ int nxk_procesos_resumen(struct nxk_procesos_resumen *salida);
  * Rechazos: -1 contrato/ID, -2 estado/pool, -3 contexto; memoria/motor negativos. */
 int nxk_proceso_crear(const void *codigo,size_t longitud,uint32_t *id);
 int nxk_proceso_cargar_archivo(const char *nombre,uint32_t *id);
+int nxk_proceso_cargar_archivo_con_capacidad(const char *nombre,unsigned capacidad,uint32_t *id);
 int nxk_proceso_consultar(uint32_t id,struct nxk_proceso_info *salida);
 /* -2 si el slot esta libre. Errores nunca modifican salida. */
 int nxk_proceso_enumerar(unsigned slot,struct nxk_proceso_info *salida);
