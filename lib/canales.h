@@ -13,6 +13,10 @@ int nxk_canal_enviar(uint32_t emisor,uint32_t id,uint32_t valor);
 int nxk_canal_recibir(uint32_t dueno,uint32_t id,struct nxk_proceso_mensaje *mensaje);
 int nxk_canal_cerrar(uint32_t dueno,uint32_t id);
 #if defined(__i386__)
+/* Solo el despacho INT 0x81 llama con el actor del marco activo.
+ * La salida es un registro kernel, nunca un puntero directo de usuario. */
+uint32_t nxk_canal_operar_actual(uint32_t actor,uint32_t op,uint32_t canal,
+                                 uint32_t argumento,uint32_t permiso,struct nxk_proceso_mensaje *salida);
 int nxk_canales_probar(void);
 #endif
 #endif

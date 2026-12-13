@@ -2,6 +2,7 @@
  * Sin puertos ni informacion del heap kernel. No usa punteros de API ring0. */
 #include "nxk_es.h"
 #include "espacio_datos.h"
+#include "canal_abi.h"
 static uint32_t escribir(const void *p,uint32_t n) {
     uint32_t r=1;
     __asm__ volatile("int $0x81":"+a"(r):"b"(p),"c"(n):"memory","cc");
@@ -13,6 +14,26 @@ static uint32_t escribir(const void *p,uint32_t n) {
 static uint32_t resultado_buffer(uint32_t resultado) {
     if (resultado==UINT32_C(0xfffffffe)) nxk_es_fallo(0);
     return resultado;
+}
+static uint32_t operar_canal(uint32_t op,uint32_t id,uint32_t argumento,uint32_t permiso) {
+    uint32_t r=NXK_SERVICIO_CANAL;
+    __asm__ volatile("int $0x81":"+a"(r):"b"(op),"c"(id),"d"(argumento),"S"(permiso):"memory","cc");
+    return resultado_buffer(r);
+}
+uint32_t nxk_es_crear_canal(void) {
+    return operar_canal(NXK_CANAL_CREAR,0,0,0);
+}
+uint32_t nxk_es_autorizar_canal(uint32_t canal,uint32_t emisor,uint32_t permitir) {
+    return operar_canal(NXK_CANAL_AUTORIZAR,canal,emisor,permitir);
+}
+uint32_t nxk_es_enviar_canal(uint32_t canal,uint32_t valor) {
+    return operar_canal(NXK_CANAL_ENVIAR,canal,valor,0);
+}
+uint32_t nxk_es_recibir_canal(uint32_t canal,uint32_t direccion) {
+    return operar_canal(NXK_CANAL_RECIBIR,canal,direccion,0);
+}
+uint32_t nxk_es_cerrar_canal(uint32_t canal) {
+    return operar_canal(NXK_CANAL_CERRAR,canal,0,0);
 }
 uint32_t nxk_es_mostrar_memoria(uint32_t direccion,uint32_t cantidad) {
     return resultado_buffer(escribir((const void *)(uintptr_t)direccion,cantidad));

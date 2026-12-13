@@ -415,3 +415,23 @@ archivos desde datos RO sigue permitido. Escribir directamente en RO produce
 un fallo de pagina que termina la aplicacion. RO no impide ejecutar: NX sigue
 pendiente. Rutas sin soporte fallan explicitamente. Ejemplo comentado:
 `ejemplos/proteccion_memoria.nxf`.
+
+## Canales IPC privados (v0.0.51)
+
+Disponibles en procesos NXE2 gestionados. Son expresiones de tipo entero:
+
+- `crear_canal()` devuelve un ID, o cero al agotar el cupo de un canal por proceso.
+- `autorizar_canal(canal, emisor, permiso)` concede envío al ID completo de
+  un proceso con `1` y lo revoca con `0`. Solo el propietario puede autorizar.
+- `enviar_canal(canal, valor)` encola un entero si el emisor está autorizado.
+- `recibir_canal(canal, direccion)` copia ID de origen y valor, dos enteros
+  consecutivos, en un rango propio escribible. Solo el propietario recibe.
+- `cerrar_canal(canal)` invalida el canal y descarta su cola. Solo el propietario
+  puede cerrar.
+
+Las operaciones salvo crear devuelven `0` al completar, `1` si la operación
+no puede progresar, `0xffffffff` por ID o argumentos inválidos y
+`0xfffffffb` por permisos. Las colas son FIFO de cuatro mensajes.
+Revocar no borra los mensajes ya aceptados. Para pasar el ID a otro proceso
+se puede usar `enviar_mensaje`. Consulta [el contrato](../ENTREGA-IPC-USUARIO.md)
+y [el ejemplo de recepción](ejemplos/canal_receptor.nxf).

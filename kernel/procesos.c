@@ -3,6 +3,7 @@
  * El PIT suspende procesos; el kernel y sus tareas conservan cooperacion. */
 #include "procesos.h"
 #include "canales.h"
+#include "canal_abi.h"
 #include "paginas.h"
 #include "paginacion.h"
 #include "tareas.h"
@@ -213,9 +214,8 @@ static struct canal *canal_buscar(uint32_t id) {
     struct canal *c=&canales[slot];
     return c->generacion==(id>>8) && canal_vivo(c) ? c : 0;
 }
-int nxk_canal_crear(uint32_t dueno,uint32_t *id) {
+static int canal_crear(uint32_t dueno,uint32_t *id) {
     if (!id) return -1;
-    if (ocupado || !contexto_kernel()) return -3;
     struct proceso *p=referencia(dueno);
     if (!p) return -1;
     if (terminal(p)) return -2;
@@ -229,9 +229,8 @@ int nxk_canal_crear(uint32_t dueno,uint32_t *id) {
     }
     return -2;
 }
-int nxk_canal_autorizar(uint32_t dueno,uint32_t id,uint32_t emisor,int permitir) {
+static int canal_autorizar(uint32_t dueno,uint32_t id,uint32_t emisor,int permitir) {
     if ((permitir!=0 && permitir!=1) || !destino_valido(emisor)) return -1;
-    if (ocupado || !contexto_kernel()) return -3;
     struct canal *c=canal_buscar(id);
     if (!c) return -1;
     if (c->dueno!=dueno) return -5;
@@ -246,8 +245,7 @@ int nxk_canal_autorizar(uint32_t dueno,uint32_t id,uint32_t emisor,int permitir)
     }
     return 0;
 }
-int nxk_canal_enviar(uint32_t emisor,uint32_t id,uint32_t valor) {
-    if (ocupado || !contexto_kernel()) return -3;
+static int canal_enviar(uint32_t emisor,uint32_t id,uint32_t valor) {
     struct canal *c=canal_buscar(id);
     struct proceso *p=referencia(emisor);
     if (!c || !p) return -1;
@@ -261,9 +259,8 @@ int nxk_canal_enviar(uint32_t emisor,uint32_t id,uint32_t valor) {
     ++c->cantidad;
     return 0;
 }
-int nxk_canal_recibir(uint32_t dueno,uint32_t id,struct nxk_proceso_mensaje *mensaje) {
+static int canal_recibir(uint32_t dueno,uint32_t id,struct nxk_proceso_mensaje *mensaje) {
     if (!mensaje) return -1;
-    if (ocupado || !contexto_kernel()) return -3;
     struct canal *c=canal_buscar(id);
     if (!c) return -1;
     if (c->dueno!=dueno) return -5;
@@ -274,13 +271,62 @@ int nxk_canal_recibir(uint32_t dueno,uint32_t id,struct nxk_proceso_mensaje *men
     --c->cantidad;
     return 0;
 }
-int nxk_canal_cerrar(uint32_t dueno,uint32_t id) {
-    if (ocupado || !contexto_kernel()) return -3;
+static int canal_cerrar(uint32_t dueno,uint32_t id) {
     struct canal *c=canal_buscar(id);
     if (!c) return -1;
     if (c->dueno!=dueno) return -5;
     limpiar_canal(c);
     return 0;
+}
+int nxk_canal_crear(uint32_t dueno,uint32_t *id) {
+    if (!id) return -1;
+    if (ocupado || !contexto_kernel()) return -3;
+    return canal_crear(dueno,id);
+}
+int nxk_canal_autorizar(uint32_t dueno,uint32_t id,uint32_t emisor,int permitir) {
+    if ((permitir!=0 && permitir!=1) || !destino_valido(emisor)) return -1;
+    if (ocupado || !contexto_kernel()) return -3;
+    return canal_autorizar(dueno,id,emisor,permitir);
+}
+int nxk_canal_enviar(uint32_t emisor,uint32_t id,uint32_t valor) {
+    if (ocupado || !contexto_kernel()) return -3;
+    return canal_enviar(emisor,id,valor);
+}
+int nxk_canal_recibir(uint32_t dueno,uint32_t id,struct nxk_proceso_mensaje *mensaje) {
+    if (!mensaje) return -1;
+    if (ocupado || !contexto_kernel()) return -3;
+    return canal_recibir(dueno,id,mensaje);
+}
+int nxk_canal_cerrar(uint32_t dueno,uint32_t id) {
+    if (ocupado || !contexto_kernel()) return -3;
+    return canal_cerrar(dueno,id);
+}
+uint32_t nxk_canal_operar_actual(uint32_t actor,uint32_t op,uint32_t canal,
+                                 uint32_t argumento,uint32_t permiso,struct nxk_proceso_mensaje *salida) {
+    struct proceso *p=referencia(actor);
+    if (!ocupado || !p || p->info.estado!=NXK_PROCESO_EJECUTANDO) return UINT32_MAX;
+    int r;
+    switch (op) {
+        case NXK_CANAL_CREAR: {
+            /* La cuota por propietario evita que una aplicación agote la tabla. */
+            for (unsigned i=0;i<NXK_CANALES_MAX;++i)
+                if (canales[i].dueno==actor) return 0;
+            uint32_t id;
+            return canal_crear(actor,&id) ? 0 : id;
+        }
+        case NXK_CANAL_AUTORIZAR:
+            if (permiso>1) return UINT32_MAX;
+            r=canal_autorizar(actor,canal,argumento,(int)permiso); break;
+        case NXK_CANAL_ENVIAR:
+            r=canal_enviar(actor,canal,argumento); break;
+        case NXK_CANAL_RECIBIR:
+            r=canal_recibir(actor,canal,salida); break;
+        case NXK_CANAL_CERRAR:
+            r=canal_cerrar(actor,canal); break;
+        default: return UINT32_MAX;
+    }
+    /* -2 se reserva en el ABI para las rutas que no ofrecen el servicio. */
+    return r==-2 ? 1u : (uint32_t)r;
 }
 __attribute__((minsize)) static int limitar_destinos(struct proceso *p,const uint32_t *destinos,uint32_t cantidad) {
     if (cantidad>NXK_PROCESO_DESTINOS_MAX || (!destinos && cantidad) || !politica_destinos_valida(p)) return -1;

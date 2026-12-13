@@ -12,6 +12,8 @@
 #include "paginacion.h"
 #include "tareas.h"
 #include "procesos.h"
+#include "canales.h"
+#include "canal_abi.h"
 #if defined(__i386__)
 struct __attribute__((packed)) puerta {
     uint16_t bajo, selector;
@@ -320,6 +322,15 @@ static void usuario_servicio(uint32_t *c) {
             memcpy(destinos,(const void *)(uintptr_t)p,n*sizeof(uint32_t));
         }
         c[11]=(uint32_t)nxk_proceso_limitar_destinos_actual(usuario_id_activo,n ? destinos : 0,n);
+        return;
+    }
+    if (servicio==NXK_SERVICIO_CANAL && contexto_reanudable) {
+        struct nxk_proceso_mensaje mensaje;
+        /* ECX identifica el canal. EDX apunta al registro solo al recibir. */
+        int recibir=p==NXK_CANAL_RECIBIR;
+        if (recibir && !usuario_rango(c[9],sizeof(mensaje),1)) return;
+        c[11]=nxk_canal_operar_actual(usuario_id_activo,p,n,c[9],c[5],&mensaje);
+        if (recibir && !c[11]) memcpy((void *)(uintptr_t)c[9],&mensaje,sizeof(mensaje));
         return;
     }
     if ((servicio==14 || servicio==15) && contexto_reanudable) {

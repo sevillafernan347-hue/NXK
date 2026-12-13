@@ -1,7 +1,10 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.50** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.51** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+Las aplicaciones NEXTRY NXE2 pueden crear y usar canales IPC.
+[Contrato y ejemplos](ENTREGA-IPC-USUARIO.md).
 
 El comando `proceso canales` comprueba las colas internas con permisos por objeto.
 [Diseño y alcance](ENTREGA-IPC-CANALES.md).

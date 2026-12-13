@@ -7,6 +7,7 @@ y los cambios individuales en el [historial de commits](https://github.com/sevil
 
 | Versión | Cambio | Detalles |
 | --- | --- | --- |
+| v0.0.51 (rama de desarrollo) | Canales IPC no bloqueantes para aplicaciones NXE2 | [Contrato y pruebas](ENTREGA-IPC-USUARIO.md) |
 | v0.0.50 (rama de desarrollo) | Canales internos con permisos por objeto | [Diseño y pruebas](ENTREGA-IPC-CANALES.md) |
 | v0.0.49 (rama de desarrollo) | Perfil NXE2 de 96 KiB de datos privados | [Diseño y pruebas](ENTREGA-DATOS-AMPLIOS.md) |
 | v0.0.48 (rama de desarrollo) | Lectura contigua desde procesos y consola | [Mediciones en host, QEMU y VirtualBox](ENTREGA-NXFS-LECTURA-CONTIGUA.md) |

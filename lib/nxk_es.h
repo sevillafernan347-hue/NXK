@@ -48,6 +48,11 @@ uint32_t nxk_es_liberar_paginas(uint32_t direccion,uint32_t cantidad);
  * La consulta retorna0 RO/1 RW o-1; solo paginas de datos reservadas. */
 uint32_t nxk_es_proteger_paginas(uint32_t direccion,uint32_t cantidad,uint32_t escritura);
 uint32_t nxk_es_escritura_pagina(uint32_t direccion);
+uint32_t nxk_es_crear_canal(void);
+uint32_t nxk_es_autorizar_canal(uint32_t canal,uint32_t emisor,uint32_t permitir);
+uint32_t nxk_es_enviar_canal(uint32_t canal,uint32_t valor);
+uint32_t nxk_es_recibir_canal(uint32_t canal,uint32_t direccion);
+uint32_t nxk_es_cerrar_canal(uint32_t canal);
 uint32_t nxk_es_liberar_pagina(uint32_t direccion);
 uint32_t nxk_es_leer_entero(uint32_t direccion);
 void nxk_es_escribir_entero(uint32_t direccion,uint32_t valor);
