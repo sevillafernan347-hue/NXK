@@ -92,6 +92,35 @@ static void visitar(const unsigned char *datos,size_t n) {
     ++visitas;
 }
 
+static void probar_precarga_y_visita(uint32_t lba_grande,uint32_t lba_corto) {
+    unsigned char salida[64];
+    for (unsigned caso=0;caso<2;++caso) {
+        assert(!nxk_volumen_montar());
+        if (caso) disco[lba_grande+1][0]^=1;
+        else fallar_lba=lba_grande+1;
+        assert(nxk_volumen_leer_parte("grande",salida,sizeof(salida),0)==sizeof(salida));
+        comprobar_bytes(salida,0,sizeof(salida));
+        int error=caso ? NXK_VOLUMEN_HUELLA_INVALIDA : NXK_VOLUMEN_ERROR_ATA;
+        memset(salida,0xa5,sizeof(salida));
+        assert(nxk_volumen_leer_parte("grande",salida,sizeof(salida),500)==error);
+        for (unsigned i=0;i<sizeof(salida);++i) assert(salida[i]==0xa5);
+        if (caso) disco[lba_grande+1][0]^=1;
+        fallar_lba=UINT32_MAX;
+        assert(nxk_volumen_leer_parte("grande",salida,sizeof(salida),500)==sizeof(salida));
+        comprobar_bytes(salida,500,sizeof(salida));
+    }
+    bytes_visitados=0; visitas=0; hash_visitado=2166136261u;
+    unsigned anterior=lecturas_por_lba[lba_corto];
+    assert(!nxk_volumen_visitar("corto",visitar));
+    assert(visitas==1 && bytes_visitados==5 && lecturas_por_lba[lba_corto]==anterior+1);
+    assert(hash_visitado==fnv(2166136261u,(const unsigned char *)"NXFS2",5));
+    disco[lba_corto][0]^=1;
+    assert(nxk_volumen_visitar("corto",visitar)==NXK_VOLUMEN_HUELLA_INVALIDA);
+    assert(visitas==1);
+    disco[lba_corto][0]^=1;
+    puts("NXFS2 VENTANA OK: precarga aislada, destino intacto y visita corta de una sola lectura.");
+}
+
 static void probar_lectura_diferida(uint32_t longitud) {
     struct nxk_volumen_lectura archivo;
     unsigned char salida[258];
@@ -303,6 +332,7 @@ int main(int argc,char **argv) {
     probar_lectura_diferida(longitud);
     probar_serie_completa(grande_lba);
     probar_vigencia_sector(grande_lba);
+    probar_precarga_y_visita(grande_lba,leer32(segunda+40+28));
 
     /* Archivo vacio: tamaño cero, sin lectura de datos ni escritura de salida. */
     assert(!nxk_volumen_tamano("vacio",&longitud) && !longitud);

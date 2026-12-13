@@ -22,7 +22,8 @@ int nxk_volumen_verificar(unsigned indice);
  * 0 exito, -1 puntero nulo, -2 nombre no registrado. */
 int nxk_volumen_tamano(const char *nombre,uint32_t *salida);
 /* NXFS2 verifica y conserva una ventana de hasta 4096 bytes. Tramos
- * secuenciales pueden reutilizarla; un fallo no escribe en destino. */
+ * secuenciales pueden reutilizarla. Un fallo dentro del tramo pedido deja
+ * el destino intacto. Un fallo en la precarga posterior recorta la ventana. */
 int nxk_volumen_leer_parte(const char *nombre,void *destino,size_t capacidad,uint32_t desplazamiento);
 int nxk_volumen_leer(const char *nombre,void *destino,size_t capacidad);
 /* Verifica todo el archivo antes de visitar. NXFS1 y NXFS2 de hasta 4096 bytes

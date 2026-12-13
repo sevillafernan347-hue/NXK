@@ -1,7 +1,9 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.51. Cuatro procesos CPL3 con memoria privada, preempcion,
+Versión de desarrollo 0.0.52. Cuatro procesos CPL3 con memoria privada, preempcion,
 esperas, mensajes, resultados, permisos y listas de archivos por proceso.
+NXFS2 aísla los fallos de precarga y visita archivos cortos en una pasada.
+Ver ENTREGA-NXFS-INTEGRIDAD.md.
 Datos privados con proteccion RO/RW por pagina y validacion de buffers.
 Perfil opcional de 24 páginas (96 KiB), ver ENTREGA-DATOS-AMPLIOS.md.
 Canales IPC con cola FIFO, autorización y revocación por objeto.

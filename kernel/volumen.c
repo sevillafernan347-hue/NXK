@@ -583,8 +583,11 @@ int nxk_volumen_verificar(unsigned indice) {
     return verificar(&archivos[indice]);
 }
 
+/* Registra el prefijo verificado en el buffer interno. Quien exige el
+ * rango completo comprueba el retorno antes de publicar los bytes. */
 static int cargar_ventana_v2(const struct entrada *a,uint32_t inicio,uint32_t longitud,
-                             unsigned char *destino) {
+                             unsigned char *destino,uint32_t *verificados) {
+    if (verificados) *verificados=0;
     if (!longitud) return 0;
     uint32_t fin=inicio+longitud,primero=inicio/512u,ultimo=(fin-1u)/512u;
     uint32_t cache_lba=0; int cache_valida=0;
@@ -599,6 +602,7 @@ static int cargar_ventana_v2(const struct entrada *a,uint32_t inicio,uint32_t lo
         if (disponibles>512) disponibles=512;
         uint32_t hasta=fin<sector_inicio+disponibles ? fin-sector_inicio : disponibles;
         memcpy(destino+(sector_inicio+desde-inicio),datos+desde,hasta-desde);
+        if (verificados) *verificados=sector_inicio+hasta-inicio;
     }
     return 0;
 }
@@ -629,13 +633,16 @@ static int leer_rango_v2(const struct entrada *a,void *destino,size_t capacidad,
     if (!temporal) return NXK_VOLUMEN_SIN_MEMORIA;
     uint32_t ventana=longitud-desplazamiento;
     if (ventana>TAMANO_TRAMO) ventana=TAMANO_TRAMO;
-    r=cargar_ventana_v2(a,desplazamiento,ventana,temporal);
-    if (r) return r;
+    uint32_t verificados;
+    r=cargar_ventana_v2(a,desplazamiento,ventana,temporal,&verificados);
+    /* Un fallo más allá de lo pedido recorta la precarga. Un fallo dentro
+     * de la petición no publica nada, ni siquiera el prefijo sano. */
+    if (r && verificados<copiar) return r;
     memcpy(destino,temporal,copiar);
     siguiente=desplazamiento+(uint32_t)copiar;
     revision_serie=revision;
     serie_inicio=desplazamiento;
-    serie_fin=desplazamiento+ventana;
+    serie_fin=desplazamiento+verificados;
     serie_extensa=!completo && siguiente<longitud;
     serie=serie_extensa ? a : 0;
     return (int)copiar;
@@ -669,6 +676,18 @@ int nxk_volumen_visitar(const char *nombre,void (*visitar)(const unsigned char *
     if (!nombre || !visitar) return -1;
     const struct entrada *a=buscar(nombre);
     if (!a) return -2;
+    if (a->version==NXFS2 && a->longitud && a->longitud<=TAMANO_TRAMO) {
+        /* La ventana completa es privada hasta verificar el último sector. */
+        serie=0; serie_extensa=0;
+        int r=asegurar_tabla(a,nxk_ata_revision_esclavo());
+        if (r) return r;
+        if (!temporal) temporal=nxk_alloc(TAMANO_TRAMO);
+        if (!temporal) return NXK_VOLUMEN_SIN_MEMORIA;
+        r=cargar_ventana_v2(a,0,a->longitud,temporal,0);
+        if (r) return r;
+        visitar(temporal,a->longitud);
+        return 0;
+    }
     int r=verificar(a);
     if (r) return r;
     if (a->version==NXFS2 && a->longitud>TAMANO_TRAMO) {
@@ -677,18 +696,12 @@ int nxk_volumen_visitar(const char *nombre,void (*visitar)(const unsigned char *
         for (uint32_t pos=0;pos<a->longitud;) {
             uint32_t n=a->longitud-pos;
             if (n>TAMANO_TRAMO) n=TAMANO_TRAMO;
-            r=cargar_ventana_v2(a,pos,n,temporal);
+            r=cargar_ventana_v2(a,pos,n,temporal,0);
             if (r) return r;
             visitar(temporal,n);
             pos+=n;
         }
         return 0;
-    }
-    if (a->version==NXFS2 && a->longitud) {
-        if (!temporal) temporal=nxk_alloc(TAMANO_TRAMO);
-        if (!temporal) return NXK_VOLUMEN_SIN_MEMORIA;
-        r=cargar_ventana_v2(a,0,a->longitud,temporal);
-        if (r) return r;
     }
     visitar(a->longitud ? temporal : 0,a->longitud);
     return 0;

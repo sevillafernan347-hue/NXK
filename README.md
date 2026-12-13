@@ -1,7 +1,10 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.51** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.52** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+NXFS2 conserva las lecturas sanas si falla un sector de precarga.
+[Revisión y pruebas](ENTREGA-NXFS-INTEGRIDAD.md).
 
 Las aplicaciones NEXTRY NXE2 pueden crear y usar canales IPC.
 [Contrato y ejemplos](ENTREGA-IPC-USUARIO.md).
