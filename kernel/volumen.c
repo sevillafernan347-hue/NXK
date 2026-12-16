@@ -1,4 +1,4 @@
-/* Volumenes NXFS1/NXFS2 de solo lectura. Las dos versiones usan FNV1a.
+/* Volumenes NXFS1/NXFS2 y catalogos dobles NXFC1 de solo lectura.
  * FNV detecta corrupcion accidental; no autentica archivos ni firma codigo. */
 #include "volumen.h"
 #include "ata.h"
@@ -20,6 +20,7 @@ static const struct entrada *tabla_verificada;
 static uint32_t revision_tabla;
 #if defined(__i386__) || defined(NXK_VOLUMEN_PRUEBA_HOST)
 static uint32_t generacion_montada;
+static struct nxk_volumen_catalogo catalogo;
 static struct {
     struct nxk_volumen_tarea progreso;
     uint32_t lba,esperada,huella,revision,version,fase,tabla_avance,
@@ -95,23 +96,22 @@ int nxk_volumen_estado(void) {
     return montado ? (int)cantidad : -1;
 }
 
-int nxk_volumen_montar(void) {
-    /* Un fallo de montaje tambien retira el catalogo anterior. */
-    nxk_volumen_desmontar();
-#if defined(__i386__) || defined(NXK_VOLUMEN_PRUEBA_HOST)
-    uint32_t generacion=nxk_ata_generacion_canal();
-    if (generacion==UINT32_MAX) return -1;
-#endif
-    struct nxk_ata_info info; unsigned char cabecera[512]; struct entrada nuevas[8]={0};
-    if (nxk_ata_identificar(1,&info) || nxk_ata_leer_sector(1,0,cabecera)) return -1;
+/* Devuelve la cantidad o un error. Solo el llamador publica el resultado. */
+static int decodificar_catalogo(const unsigned char cabecera[512],uint32_t capacidad,
+                                uint32_t primer_lba,struct entrada nuevas[8]) {
     uint32_t version=u32(cabecera+4);
-    if (u32(cabecera)!=0x5346584e || (version!=NXFS1 && version!=NXFS2) ||
-        u32(cabecera+8)>8 || huella(cabecera,508)!=u32(cabecera+508)) return -2;
+    if (u32(cabecera+8)>8 || huella(cabecera,508)!=u32(cabecera+508)) return -2;
+    if (primer_lba==1) {
+        if (u32(cabecera)!=0x5346584eu || (version!=NXFS1 && version!=NXFS2) ||
+            u32(cabecera+12)) return -2;
+    } else if (u32(cabecera)!=0x4243584eu || version!=NXFS2 || !u32(cabecera+12)) {
+        return -2;
+    }
     unsigned n=u32(cabecera+8);
     /* El encabezado conserva la tabla de ocho entradas de 40 bytes en ambas
      * versiones. Exigir ceros mantiene una representacion canonica. */
     unsigned fin_tabla=16+n*40;
-    if (u32(cabecera+12) || !todo_cero(cabecera+fin_tabla,508-fin_tabla)) return -2;
+    if (!todo_cero(cabecera+fin_tabla,508-fin_tabla)) return -2;
     for (unsigned i=0;i<n;++i) {
         const unsigned char *p=cabecera+16+i*40; unsigned fin=24;
         for (unsigned j=0;j<24;++j) {
@@ -121,13 +121,13 @@ int nxk_volumen_montar(void) {
         }
         if (!fin || fin==24) return -3;
         if (!todo_cero(p+fin+1,23-fin) || u32(p+36)) return -2;
-        memcpy(nuevas[i].nombre,p,fin+1);
+        memcpy(nuevas[i].nombre,p,sizeof(nuevas[i].nombre));
         nuevas[i].longitud=u32(p+24); nuevas[i].lba=u32(p+28); nuevas[i].huella=u32(p+32);
         nuevas[i].version=version;
         uint32_t sectores=sectores_intervalo(&nuevas[i]);
         if ((version==NXFS1 && nuevas[i].longitud>TAMANO_TRAMO) ||
-            !nuevas[i].lba || nuevas[i].lba>=info.sectores ||
-            sectores>info.sectores-nuevas[i].lba ||
+            nuevas[i].lba<primer_lba || nuevas[i].lba>=capacidad ||
+            sectores>capacidad-nuevas[i].lba ||
             (version==NXFS2 && !nuevas[i].longitud && nuevas[i].huella!=FNV_INICIO)) return -4;
         for (unsigned j=0;j<i;++j) {
             uint32_t prev=sectores_intervalo(&nuevas[j]);
@@ -135,14 +135,85 @@ int nxk_volumen_montar(void) {
                 (nuevas[i].lba<nuevas[j].lba+prev && nuevas[j].lba<nuevas[i].lba+sectores)) return -5;
         }
     }
-    memcpy(archivos,nuevas,n*sizeof(*archivos));
-    cantidad=n;
+    return (int)n;
+}
+
+#if defined(__i386__) || defined(NXK_VOLUMEN_PRUEBA_HOST)
+const struct nxk_volumen_catalogo *nxk_volumen_catalogo_actual(void) {
+    comprobar_generacion();
+    return montado && catalogo.generacion ? &catalogo : 0;
+}
+
+static int montar_doble(unsigned char sector[512],uint32_t capacidad,struct entrada nuevas[8],
+                        int anterior) {
+    if (capacidad<3 || u32(sector+4)!=1 || u32(sector+8)!=capacidad ||
+        !todo_cero(sector+12,496) || huella(sector,508)!=u32(sector+508)) return -2;
+
+    int elegidos=-1;
+    enum nxk_volumen_copia estado[2];
+    for (unsigned banco=0;banco<2;++banco) {
+        if (nxk_ata_leer_sector(1,1+banco,sector)) {
+            estado[banco]=NXK_COPIA_ILEGIBLE;
+            continue;
+        }
+        int n=decodificar_catalogo(sector,capacidad,3,nuevas);
+        if (n<0) {
+            estado[banco]=NXK_COPIA_INVALIDA;
+            continue;
+        }
+        estado[banco]=NXK_COPIA_VALIDA;
+        uint32_t generacion=u32(sector+12);
+        if (generacion==catalogo.generacion) return -2;
+        if (elegidos<0 || (anterior ? generacion<catalogo.generacion : generacion>catalogo.generacion)) {
+            catalogo.generacion=generacion;
+            catalogo.banco=banco;
+            elegidos=n;
+            memcpy(archivos,nuevas,(unsigned)n*sizeof(*archivos));
+        }
+    }
+    if (elegidos<0)
+        return estado[0]==NXK_COPIA_ILEGIBLE || estado[1]==NXK_COPIA_ILEGIBLE ? -1 : -2;
+    catalogo.otra=estado[1-catalogo.banco];
+    if (anterior && catalogo.otra!=NXK_COPIA_VALIDA) return -2;
+    return elegidos;
+}
+#endif
+
+static int montar(int anterior) {
+    /* Mientras montado sea cero, ningún lector puede observar el candidato. */
+    nxk_volumen_desmontar();
+#if defined(__i386__) || defined(NXK_VOLUMEN_PRUEBA_HOST)
+    catalogo=(struct nxk_volumen_catalogo){0};
+    uint32_t generacion=nxk_ata_generacion_canal();
+    if (generacion==UINT32_MAX) return -1;
+#endif
+    struct nxk_ata_info info;
+    unsigned char sector[512];
+    struct entrada nuevas[8];
+    if (nxk_ata_identificar(1,&info) || nxk_ata_leer_sector(1,0,sector)) return -1;
+    int n;
+#if defined(__i386__) || defined(NXK_VOLUMEN_PRUEBA_HOST)
+    if (u32(sector)==0x4346584eu) n=montar_doble(sector,info.sectores,nuevas,anterior);
+    else
+#endif
+    {
+        if (anterior) return -2;
+        n=decodificar_catalogo(sector,info.sectores,1,nuevas);
+        if (n>=0) memcpy(archivos,nuevas,(unsigned)n*sizeof(*archivos));
+    }
+    if (n<0) return n;
+    cantidad=(unsigned)n;
 #if defined(__i386__) || defined(NXK_VOLUMEN_PRUEBA_HOST)
     generacion_montada=generacion;
 #endif
     montado=1;
     return 0;
 }
+int nxk_volumen_montar(void) { return montar(0); }
+#if defined(__i386__) || defined(NXK_VOLUMEN_PRUEBA_HOST)
+int nxk_volumen_montar_anterior(void) { return montar(1); }
+#endif
+
 const char *nxk_volumen_nombre(unsigned i) {
     comprobar_generacion();
     return i<cantidad ? archivos[i].nombre : 0;

@@ -42,13 +42,39 @@ for nombre,pos in (
 ):
     b=bytearray(base); b[pos]=1
     struct.pack_into('<I',b,508,huella(b[:508])); casos[nombre]=(b,False)
+# Imágenes de catálogo doble. Solo el banco anterior publica el nombre «previo».
+doble = crear({'actual': b'LEIDO_DESDE_NXFC'}, catalogo_doble=True,
+              anteriores={'previo': b'CONTENIDO_ANTERIOR'})
+casos['nxfc-normal'] = (doble, True)
+casos['nxfc-ata-1'] = (doble, True)
+casos['nxfc-ata-2'] = (doble, True)
+danado = bytearray(doble)
+danado[1532] ^= 1
+casos['nxfc-recuperado'] = (danado, True)
+datos_danados = bytearray(doble)
+lba_actual = struct.unpack_from('<I', doble, 1024 + 16 + 28)[0]
+datos_danados[lba_actual * 512] ^= 1
+casos['nxfc-datos'] = (datos_danados, True)
+empate = bytearray(doble)
+struct.pack_into('<I', empate, 1024 + 12, 1)
+struct.pack_into('<I', empate, 1532, huella(empate[1024:1532]))
+casos['nxfc-ambiguo'] = (empate, False)
+casos['nxfc-vacio'] = (crear({}, catalogo_doble=True), True)
+
 for nombre,(datos,valido) in casos.items():
     disco=carpeta/f'{nombre}.img'; disco.write_bytes(datos)
+    ruta_disco = disco.as_posix()
+    if nombre in ('nxfc-ata-1', 'nxfc-ata-2'):
+        # blkdebug usa ':' entre rutas. Usar rutas relativas en Windows.
+        config = carpeta / f'{nombre}.conf'
+        config.write_text('[inject-error]\nevent = "read_aio"\nerrno = "5"\n'
+                          f'sector = "{nombre[-1]}"\nonce = "off"\n', encoding='ascii')
+        ruta_disco = f'blkdebug:{config.relative_to(raiz).as_posix()}:{disco.relative_to(raiz).as_posix()}'
     log=carpeta/f'{nombre}.log'
     with log.open('wb',buffering=0) as salida:
         p=subprocess.Popen([str(raiz/'tools/qemu/qemu-system-i386.exe'),'-machine','pc','-accel','tcg',
             '-cpu','qemu32','-m','32M','-drive','file=build/x86/nxk.img,format=raw,if=ide,index=0',
-            '-drive',f'file={disco.as_posix()},format=raw,if=ide,index=1,snapshot=on','-snapshot',
+            '-drive',f'file={ruta_disco},format=raw,if=ide,index=1,snapshot=on','-snapshot',
             '-display','none','-serial','stdio','-monitor','none','-no-reboot'],cwd=raiz,
             stdin=subprocess.PIPE,stdout=salida,stderr=salida)
         def esperar(texto,cantidad=1):
@@ -103,6 +129,46 @@ for nombre,(datos,valido) in casos.items():
                 # Borrar la copia no debe borrar el original de disco.
                 enviar(b'borrar editable\nvolumen leer leeme.txt\n')
                 esperar(b'NXFS: lectura persistente de prueba.',2)
+
+            elif nombre in ('nxfc-normal', 'nxfc-recuperado', 'nxfc-vacio', 'nxfc-datos'):
+                recuperado = nombre == 'nxfc-recuperado'
+                detalle = (b'NXFC1 banco 1, generacion 1. Otro catalogo invalido.' if recuperado
+                           else b'NXFC1 banco 2, generacion 2. Ambos catalogos validos.')
+                ata = comando(b'discos estado')
+                assert detalle in comando(b'volumen estado')
+                assert ata == comando(b'discos estado')
+                if nombre == 'nxfc-vacio':
+                    assert b'Archivos: 0' in comando(b'volumen estado')
+                else:
+                    elegido, descartado = (b'previo', b'actual') if recuperado else (b'actual', b'previo')
+                    listado = comando(b'volumen listar')
+                    assert elegido in listado and descartado not in listado
+                    if nombre == 'nxfc-datos':
+                        assert b'No se pudo leer o verificar' in comando(b'volumen leer actual')
+                        assert b'huella incorrecta' in comando(b'volumen verificar')
+                    else:
+                        contenido = b'CONTENIDO_ANTERIOR' if recuperado else b'LEIDO_DESDE_NXFC'
+                        assert contenido in comando(b'volumen leer ' + elegido)
+                        assert b'NXFS: correctos 1 de 1.' in comando(b'volumen verificar')
+                    if recuperado:
+                        assert b'Catalogo anterior no disponible' in comando(b'volumen montar anterior')
+                        assert desmontado in comando(b'volumen estado')
+                    else:
+                        assert b'NXFC1 banco 1, generacion 1' in comando(b'volumen montar anterior')
+                        assert b'CONTENIDO_ANTERIOR' in comando(b'volumen leer previo')
+                        assert b'actual' not in comando(b'volumen listar')
+                assert desmontado in comando(b'volumen desmontar')
+                assert b'NXFC1' not in comando(b'volumen estado')
+                assert detalle in comando(b'volumen montar')
+
+            elif nombre in ('nxfc-ata-1', 'nxfc-ata-2'):
+                banco = 2 if nombre == 'nxfc-ata-1' else 1
+                detalle = f'NXFC1 banco {banco}, generacion {banco}. Otro catalogo ilegible (ATA).'.encode()
+                assert detalle in comando(b'volumen estado')
+                archivo, contenido = ((b'actual', b'LEIDO_DESDE_NXFC') if banco == 2
+                                      else (b'previo', b'CONTENIDO_ANTERIOR'))
+                assert contenido in comando(b'volumen leer ' + archivo)
+                assert b'Catalogo anterior no disponible' in comando(b'volumen montar anterior')
 
             elif nombre=='metadatos':
                 estado=comando(b'discos estado')
@@ -245,6 +311,7 @@ for nombre,(datos,valido) in casos.items():
                 assert b'NXFS tarea huella incorrecta 4096/4096 bytes.' in comando(b'volumen paso')
 
             elif not valido:
+                assert b'Catalogo anterior no disponible' in comando(b'volumen montar anterior')
                 assert desmontado in comando(b'volumen estado')
                 enviar(b'volumen leer leeme.txt\n'); esperar(b'No se pudo leer o verificar')
 

@@ -262,9 +262,8 @@ static void probar_mutaciones_cabecera(void) {
     printf("NXFS2 MUTACIONES OK: 4096 bits y 1024 combinaciones, %u cabeceras montables.\n",aceptadas);
 }
 
-int main(int argc,char **argv) {
-    assert(argc==2);
-    FILE *f=fopen(argv[1],"rb");
+static void cargar_imagen(const char *ruta) {
+    FILE *f=fopen(ruta,"rb");
     assert(f && !fseek(f,0,SEEK_END));
     long bytes=ftell(f);
     assert(bytes>0 && bytes%(long)TAMANO_SECTOR==0);
@@ -272,6 +271,93 @@ int main(int argc,char **argv) {
     assert(sectores<=MAX_SECTORES && !fseek(f,0,SEEK_SET));
     assert(fread(disco,1,(size_t)bytes,f)==(size_t)bytes);
     assert(!fclose(f));
+}
+
+static void sellar_sector(unsigned lba) {
+    escribir32(disco[lba]+508,fnv(2166136261u,disco[lba],508));
+}
+
+/* Dos entradas con contenido idéntico y nombres distintos revelan qué catálogo
+ * se publicó. Un resultado fallido nunca debe dejar el nombre anterior visible. */
+static void comprobar_banco(unsigned lba,uint32_t generacion_banco,
+                            enum nxk_volumen_copia otra) {
+    assert(!nxk_volumen_montar());
+    unsigned antes=sectores_leidos;
+    const struct nxk_volumen_catalogo *info=nxk_volumen_catalogo_actual();
+    assert(info && info->banco+1==lba && info->generacion==generacion_banco && info->otra==otra);
+    assert(nxk_volumen_estado()==3);
+    assert(!strcmp(nxk_volumen_nombre(0),lba==1 ? "previo" : "grande"));
+    assert(sectores_leidos==antes);
+}
+
+static void comprobar_rechazo(int esperado) {
+    assert(nxk_volumen_montar()==esperado);
+    assert(nxk_volumen_estado()==-1 && !nxk_volumen_catalogo_actual() && !nxk_volumen_nombre(0));
+}
+
+static void probar_catalogos(const char *ruta) {
+    cargar_imagen(ruta);
+    memcpy(disco[1]+16,"previo",6);
+    sellar_sector(1);
+    comprobar_banco(2,2,NXK_COPIA_VALIDA);
+    probar_lectura_diferida(TAMANO_ARCHIVO);
+
+    for (unsigned lba=1;lba<=2;++lba) {
+        unsigned otro=3-lba;
+        unsigned char guardado[512],salida[96];
+        memcpy(guardado,disco[lba],512);
+        fallar_lba=lba;
+        comprobar_banco(otro,otro,NXK_COPIA_ILEGIBLE);
+        assert(nxk_volumen_leer_parte(nxk_volumen_nombre(0),salida,sizeof(salida),510)==sizeof(salida));
+        comprobar_bytes(salida,510,sizeof(salida));
+        fallar_lba=UINT32_MAX;
+        disco[lba][508]^=1;
+        comprobar_banco(otro,otro,NXK_COPIA_INVALIDA);
+        fallar_lba=otro;
+        comprobar_rechazo(-1);
+        fallar_lba=UINT32_MAX;
+        memcpy(disco[lba],guardado,512);
+        for (unsigned reservado=0;reservado<3;++reservado) {
+            escribir32(disco[lba]+16+28,reservado);
+            sellar_sector(lba);
+            comprobar_banco(otro,otro,NXK_COPIA_INVALIDA);
+        }
+        memcpy(disco[lba],guardado,512);
+    }
+    escribir32(disco[1]+12,UINT32_MAX);
+    sellar_sector(1);
+    comprobar_banco(1,UINT32_MAX,NXK_COPIA_VALIDA);
+    assert(!nxk_volumen_montar_anterior());
+    assert(nxk_volumen_catalogo_actual()->banco==1 && !strcmp(nxk_volumen_nombre(0),"grande"));
+    escribir32(disco[2]+12,UINT32_MAX);
+    sellar_sector(2);
+    comprobar_rechazo(-2);
+    escribir32(disco[2]+12,0);
+    sellar_sector(2);
+    comprobar_banco(1,UINT32_MAX,NXK_COPIA_INVALIDA);
+    disco[1][508]^=1;
+    comprobar_rechazo(-2);
+    disco[1][508]^=1;
+
+    for (unsigned campo=4;campo<=12;campo+=4) {
+        uint32_t original=leer32(disco[0]+campo);
+        escribir32(disco[0]+campo,original+1);
+        sellar_sector(0);
+        unsigned antes=sectores_leidos;
+        comprobar_rechazo(-2);
+        assert(sectores_leidos==antes+1);
+        escribir32(disco[0]+campo,original);
+    }
+    sellar_sector(0);
+    comprobar_banco(1,UINT32_MAX,NXK_COPIA_INVALIDA);
+    ++generacion;
+    assert(!nxk_volumen_catalogo_actual() && nxk_volumen_estado()==-1);
+    puts("NXFC1 HOST OK: seleccion, recuperacion por banco, metadatos reservados, empate, generacion maxima y lectura diferida.");
+}
+
+int main(int argc,char **argv) {
+    assert(argc==3);
+    cargar_imagen(argv[1]);
     assert(leer32(disco[0]+4)==2 && leer32(disco[0]+8)==3);
 
     /* Un archivo ajeno no puede ocupar la tabla de sumas del archivo grande. */
@@ -392,6 +478,8 @@ int main(int argc,char **argv) {
     disco[grande_lba][0]^=1;
 
     probar_mutaciones_cabecera();
+    assert(!nxk_volumen_catalogo_actual());
+    probar_catalogos(argv[2]);
 
     puts("NXFS2 HOST OK: 70 KB, tabla de varios sectores, lectura secuencial y diferida, archivo vacio, solapamiento y corrupcion sin copia.");
     return 0;

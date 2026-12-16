@@ -1,4 +1,5 @@
-"""Lee un volumen NXFS2 por la consola BIOS en una VM desechable de VirtualBox."""
+"""Lee NXFS2 o las dos generaciones NXFC1 en una VM BIOS desechable de VirtualBox."""
+import argparse
 import os
 from pathlib import Path
 import shutil
@@ -42,7 +43,7 @@ def enviar(canal, log, orden):
     return leer_consola(canal, log)
 
 
-def probar():
+def probar(catalogo_doble=False):
     arranque = raiz / 'build/x86/nxk.img'
     if not arranque.is_file():
         raise SystemExit('Primero construye la imagen x86 con build.ps1.')
@@ -51,7 +52,9 @@ def probar():
     ident = str(uuid.uuid4())
     patron = bytes(65 + (i * 11 + i // 509) % 26 for i in range(70000))
     volumen = carpeta / 'nxfs.img'
-    volumen.write_bytes(crear({'prueba.txt': patron}))
+    anteriores = {'prueba.txt': b'ARCHIVO_ANTERIOR'} if catalogo_doble else None
+    volumen.write_bytes(crear({'prueba.txt': patron}, catalogo_doble=catalogo_doble,
+                              anteriores=anteriores))
     activo = False
     medios = []
     comando('createvm', '--name', 'NXK-' + ident, '--uuid', ident, '--ostype',
@@ -81,6 +84,9 @@ def probar():
                 assert b'prueba.txt: OK' in enviar(canal, log, b'volumen verificar')
                 orden = b'volumen leer prueba.txt'
                 assert enviar(canal, log, orden) == orden + b'\n' + patron + b'\nnxk> '
+                if catalogo_doble:
+                    assert b'NXFC1 banco 1, generacion 1' in enviar(canal, log, b'volumen montar anterior')
+                    assert enviar(canal, log, orden) == orden + b'\nARCHIVO_ANTERIOR\nnxk> '
                 print(f'VirtualBox BIOS/PIIX4 64 MiB: 70000 bytes exactos. {carpeta}')
     finally:
         if activo:
@@ -91,7 +97,9 @@ def probar():
 
 
 if __name__ == '__main__':
+    opciones = argparse.ArgumentParser()
+    opciones.add_argument('--catalogo-doble', action='store_true')
     try:
-        probar()
+        probar(opciones.parse_args().catalogo_doble)
     except subprocess.CalledProcessError as error:
         raise SystemExit(error.stderr or error.stdout) from error

@@ -5,6 +5,16 @@
 int nxk_volumen_montar(void);
 /* Sin I/O: -1 si esta desmontado, 0..8 archivos si esta montado. */
 int nxk_volumen_estado(void);
+/* Solo x86. Requiere dos catálogos válidos y generaciones distintas. */
+int nxk_volumen_montar_anterior(void);
+/* Estado del otro catálogo NXFC1, tras leer ambos durante el montaje. */
+enum nxk_volumen_copia { NXK_COPIA_VALIDA, NXK_COPIA_INVALIDA, NXK_COPIA_ILEGIBLE };
+struct nxk_volumen_catalogo {
+    uint32_t banco,generacion;
+    enum nxk_volumen_copia otra;
+};
+/* Solo x86. Sin E/S. Puntero prestado mientras dure este montaje NXFC1. */
+const struct nxk_volumen_catalogo *nxk_volumen_catalogo_actual(void);
 /* Invalida el catalogo y la lectura secuencial sin tocar el disco. */
 void nxk_volumen_desmontar(void);
 /* Nombre prestado hasta el siguiente montaje, desmontaje o reinicio ATA. */

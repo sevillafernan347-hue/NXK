@@ -1,6 +1,11 @@
 # Trabajo restante del kernel
 
-Estado de la rama de desarrollo v0.0.48.
+En v0.0.54 se pueden leer dos generaciones de catálogo NXFC1. El siguiente
+hito de almacenamiento es reservar extensiones para una actualización conservando
+las de ambas generaciones y probar cuándo se pueden reutilizar tras una interrupción.
+[Contrato del formato](ENTREGA-CATALOGOS-NXFC.md).
+
+La tabla siguiente registra la base v0.0.48.
 
 | Área | Estado comprobado | Siguiente evidencia necesaria |
 | --- | --- | --- |

@@ -14,6 +14,8 @@ contenido = bytes(i % 251 for i in range(70000))
 imagen = crear({'grande': contenido, 'vacio': b'', 'corto': b'NXFS2'})
 assert int.from_bytes(imagen[4:8], 'little') == 2
 fixture.write_bytes(imagen)
+doble = salida / 'catalogos.img'
+doble.write_bytes(crear({'grande': contenido, 'vacio': b'', 'corto': b'NXFS2'}, catalogo_doble=True))
 fuentes = [
     str(raiz / 'pruebas/volumen_extenso.c'),
     str(raiz / 'kernel/volumen.c'),
@@ -27,4 +29,4 @@ comun = [
 exe = salida / 'volumen_extenso_ubsan.exe'
 subprocess.run(comun + ['-fsanitize=undefined', '-fsanitize-trap=undefined']
                + fuentes + ['-o', str(exe)], cwd=raiz, check=True)
-subprocess.run([str(exe), str(fixture)], cwd=raiz, check=True, timeout=45)
+subprocess.run([str(exe), str(fixture), str(doble)], cwd=raiz, check=True, timeout=45)

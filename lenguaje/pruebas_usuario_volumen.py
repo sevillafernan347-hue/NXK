@@ -13,6 +13,8 @@ corrupto_final=crear({'leeme.txt':patron})
 corrupto_final[512+len(patron)-1]^=1
 casos={'correcto':base,'corrupto':corrupto,'grande':crear({'leeme.txt':b'G'*257}),'maximo':crear({'leeme.txt':patron}),'vacio':crear({'leeme.txt':b''}),'minimo':crear({'leeme.txt':b'@'}),'exacto':crear({'leeme.txt':b'E'*256}),
        'ausente':crear({'otro.txt':b'otro'}),'sin_montar':base,'corrupto_final':corrupto_final}
+casos['nxfc-generaciones'] = crear({'leeme.txt': b'NXFC_DATO_ACTUAL'}, catalogo_doble=True,
+                                  anteriores={'leeme.txt': b'NXFC_DATO_PREVIO'})
 try:
     subprocess.run(construir+['-FuenteUsuario','lenguaje/ejemplos/usuario_volumen.nxf'],cwd=raiz,env=entorno,check=True,capture_output=True)
     for nombre,datos in casos.items():
@@ -71,6 +73,17 @@ try:
                     esperar(b'Volumen NXFS montado',3)
                     esperar(b'NEXTRY_DISCO_VALIDO',5)
                     esperar(b'Aplicacion NEXTRY protegida termino.',6)
+                elif nombre == 'nxfc-generaciones':
+                    esperar(b'NXFC_DATO_ACTUAL')
+                    esperar(b'Aplicacion NEXTRY protegida termino.')
+                    enviar(b'volumen montar anterior\nusuario nextry\n')
+                    esperar(b'NXFC1 banco 1, generacion 1.')
+                    esperar(b'NXFC_DATO_PREVIO')
+                    esperar(b'Aplicacion NEXTRY protegida termino.', 2)
+                    enviar(b'volumen montar\nusuario nextry\n')
+                    esperar(b'NXFC_DATO_ACTUAL', 2)
+                    esperar(b'Aplicacion NEXTRY protegida termino.', 3)
+                    assert log.read_bytes().count(b'NXFC_DATO_PREVIO') == 1
                 elif nombre in ('grande','maximo','vacio','minimo','exacto'):
                     esperado={'grande':b'G'*257,'maximo':patron,'vacio':b'','minimo':b'@','exacto':b'E'*256}[nombre]
                     if esperado: esperar(esperado)

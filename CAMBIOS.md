@@ -3,6 +3,12 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.54 · Recuperación de catálogos NXFC1
+
+El kernel x86 elige entre dos catálogos de archivos y permite abrir la generación
+anterior desde la consola. El empaquetador puede incluir dos versiones distintas
+de un archivo en una imagen nueva. [Uso y pruebas](ENTREGA-CATALOGOS-NXFC.md).
+
 ## v0.0.48 · Lectura contigua de NXFS2
 
 El proceso reutiliza el último sector verificado al pedir el tramo siguiente.
