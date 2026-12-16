@@ -1,17 +1,24 @@
 # Trabajo restante del kernel
 
-Estado tras v0.0.45.
+En v0.0.54 se pueden leer dos generaciones de catálogo NXFC1. El siguiente
+hito de almacenamiento es reservar extensiones para una actualización conservando
+las de ambas generaciones y probar cuándo se pueden reutilizar tras una interrupción.
+[Contrato del formato](ENTREGA-CATALOGOS-NXFC.md).
 
-| Area | Existe | Siguiente evidencia necesaria |
+La tabla siguiente registra la base v0.0.48.
+
+| Área | Estado comprobado | Siguiente evidencia necesaria |
 | --- | --- | --- |
-| Procesos | Cuatro PCB CPL3, memoria privada, mensajes, resultados, permisos y espera para lecturas NXFS | Permisos por canal u objeto y más recursos por proceso |
-| Planificación | Tareas kernel, preempción CPL3 y lecturas NXFS con sondeo ATA acotado entre turnos | Esperas para otros dispositivos, secciones críticas y pruebas de carreras |
-| Memoria | Páginas físicas, guardas, espacios privados, permisos RO/RW, límite por segmento y NX en CPUs compatibles | Mapas mayores, asignación por bytes y memoria compartida |
-| Archivos | RAMFS, NXFS con montaje, verificación y lecturas diferidas, instantáneas NXPD1 | Archivos grandes, directorios, varios volúmenes y recuperación más amplia |
-| Hardware | BIOS, VGA texto, teclado basico, PIT, ATA PIO e inventario PCI | Controladores USB/red/audio/graficos, ECAM/ACPI y pruebas por dispositivo |
-| NEXTRY | Compilador a C y apps protegidas iniciales | Parametros/estructuras/punteros y migracion gradual de puentes C |
-| Compatibilidad | NXE propio y demo limitada Win32 | ABI estable y APIs documentadas; compatibilidad Windows general pendiente |
-| Calidad | Pruebas QEMU, simulacion de estados ATA y versiones Git | Pruebas fisicas ASUS, cargas prolongadas, fuzzing y revision de seguridad |
+| Memoria, procesos y planificación | Páginas físicas, espacios CPL3, permisos RO/RW, NX, preempción y mapas persistentes entre turnos | Regiones privadas de tamaño variable, más recursos por proceso y sincronización probada antes de SMP |
+| Sistemas de archivos y controladores | RAMFS, NXFS1 y NXFS2 de solo lectura; NXFS2 verifica por sector y procesa archivos mayores de 4 KiB en ventanas acotadas; ATA PIO cooperativo y PCI | Directorios, varios volúmenes, escritura NXFS y más controladores; ampliar la matriz VirtualBox |
+| Seguridad, estabilidad y originalidad | Aislamiento CPL3, límites de segmento, permisos por página y comprobación de rangos, solapamientos, relleno y huellas; fallos ATA host en tabla/datos y regresiones QEMU | Fuzzing de tablas y cabeceras, fallos ATA en cada fase, prueba física en ASUS y auditoría de procedencia continua |
+| Rendimiento y optimización | QEMU cuantifica reservas y preparación de mapas; ambos mapas de procesos arrancan en VirtualBox | Perfiles de planificador y E/S. Medir latencia y memoria antes de optimizar |
+
+Los espacios privados conservan su mapa durante los cambios de turno.
+Antes de habilitar otra CPU se necesitan exclusión mutua para el asignador,
+invalidación de traducciones en otras CPU y una prueba simultánea de cambio
+de permisos, liberación y reactivación. También falta probar guardas y
+mapas de firmware en la ASUS física.
 
 Existe un filtro saliente por IDs completos; faltan canales con identidad y
 permisos independientes de los procesos. MINI NXK tiene paneles graficos fijos
@@ -31,5 +38,31 @@ observar resultados; faltan canales con permisos y transferencia de datos
 mayores. El detector cubre dependencias explicitas al registrarlas y despacharlas,
 no todos los bloqueos de un programa. La preempcion CPL3 ya existe; el kernel sigue
 cooperativo.
+
+## Camino hacia VerseOS, VirtualBox y DOOM 1993
+
+| Prioridad | Área | Hito que desbloquea el siguiente paso |
+| --- | --- | --- |
+| 1 | Memoria y procesos | Ejecutables y regiones privadas con longitud variable, permisos por página y límites medidos en 32 MiB. El espacio actual limita el código a 4 KiB y los datos a 16 KiB. |
+| 2 | Archivos y controladores | NXFS2 ya lee archivos mayores de 4 KiB. Falta una imagen WAD libre de prueba y ampliar la memoria privada para cargar datos grandes. |
+| 3 | Seguridad y estabilidad | ABI de servicios CPL3 versionada, verificación de límites de archivos y aislamiento de errores durante cargas grandes. |
+| 4 | Video y rendimiento | Modo VGA 13h con escritura de píxeles acotada, entrada de teclado con eventos y temporizador de cuadros medido. |
+| 5 | Compatibilidad | Probar VirtualBox con PAE realmente ausente de CPUID, además de PAE/NX y NX oculto; registrar BIOS, IDE, VGA y CPU x86 por versión. Después, ejecutar una aplicación gráfica propia antes de adaptar un juego. |
+
+NXK ya usa modo VGA 13h para MINI NXK, pero solo ofrece una interfaz fija.
+La rama pasó dos arranques en VirtualBox 7.2.22 con BIOS, IDE PIIX4, una CPU y
+64 MiB: PAE/NX en `build/vbox-v046-check/serial.log` y paginación clásica con
+NX oculto en CPUID en `build/vbox-v046-classic-mask/serial.log`. La segunda
+prueba aún expone PAE; falta probarlo ausente de CPUID y probar el equipo ASUS
+físico. La matriz de memoria y los perfiles Atom N270/Pentium III se ejecutaron
+en QEMU. DOOM 1993 todavía no se puede ejecutar: hace falta una adaptación de
+su código y ABI para NXE2, además de memoria, entrada, gráficos y acceso al
+WAD. No se incorporará código propietario o extraído del juego. Se puede
+validar el cargador futuro con un WAD libre que permita su uso.
+
+VirtualBox con IDE PIIX4 montó NXFS2 y su consola devolvió 70.000 bytes
+exactos. En QEMU se comprobó la lectura desde un proceso. Quedan pendientes
+la ASUS física y las regiones de datos de tamaño variable para NXE2.
+
 Cada entrega debe incluir pruebas negativas y conservar aplicaciones anteriores.
 No se habilita una capacidad solo por agregar su nombre al listado.

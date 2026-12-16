@@ -1,0 +1,25 @@
+# Recibir el ID del canal por el buzón existente y enviar cuatro valores.
+funcion inicio
+    entero canal = 0
+    entero origen = 0
+    entero resultado = 0
+    recibir_mensaje canal, origen, resultado, 0
+    afirmar resultado == 0
+    afirmar cerrar_canal(canal) == 0xfffffffb
+    afirmar autorizar_canal(canal, proceso_actual(), 1) == 0xfffffffb
+    entero datos = reservar_pagina()
+    afirmar datos != 0
+    afirmar recibir_canal(canal, datos) == 0xfffffffb
+    entero valor = 40
+    repetir 4 veces
+        afirmar enviar_canal(canal, valor) == 0
+        valor = valor + 1
+    fin
+    afirmar enviar_canal(canal, 99) == 1
+    ceder
+    afirmar enviar_canal(canal, 44) == 0xfffffffb
+    ceder
+    afirmar enviar_canal(canal, 45) == 0xffffffff
+    afirmar liberar_pagina(datos) == 0
+    finalizar 42
+fin

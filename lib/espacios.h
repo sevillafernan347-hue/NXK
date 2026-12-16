@@ -6,30 +6,34 @@
 #define NXK_ESPACIOS_MAX 4u
 #define NXK_ESPACIO_CODIGO 0x400000u
 #define NXK_ESPACIO_PILA 0x401000u
-#define NXK_ESPACIO_DATOS 0x402000u
-#define NXK_ESPACIO_DATOS_MAX 4u
+#include "espacio_datos.h"
 struct nxk_espacio_info { uint32_t id, directorio, codigo_fisico, pila_fisica, paginas_datos, cuota_datos; };
-/* Cuota inicial4 por generacion, solo reducciones0..4; no retira paginas.
+/* Coste físico de un espacio gestionado sin datos: 4 páginas en clásico,
+ * 5 con PAE y 0 en arquitecturas donde no hay espacios gestionados. */
+unsigned nxk_espacio_paginas_base(void);
+/* Cuota inicial según el perfil, solo reducciones. Conserva las páginas en uso.
  * 0 exito,-1 ID/contrato,-2 inferior al uso,-3 contexto,-5 ampliacion.
  * Solo CR3 kernel o propio, fuera de tarea/IRQ. Consulta conserva salida
- * al fallar;0 es una cuota valida. No incluye las cinco paginas base. */
+ * al fallar;0 es una cuota valida. No incluye las paginas base. */
 int nxk_espacio_limitar_datos(uint32_t id,uint32_t cuota);
 int nxk_espacio_cuota(uint32_t id,uint32_t *salida);
 /* Crear: 1..4096 bytes, codigo RO, pila RW en cero; salida intacta al fallar.
- * Las cinco paginas fisicas base pueden estar separadas. Un fallo devuelve
- * todas las temporales y no publica el slot ni consume una generacion.
+ * Las páginas físicas pueden estar separadas. Un fallo conserva las reservas,
+ * el slot y su generación.
  * 0 exito; -1 contrato/ID; -2 tabla llena/activo al destruir;
  * -3 contexto no permitido; -4 memoria fisica insuficiente. */
 int nxk_espacio_crear(const void *codigo,size_t longitud,uint32_t *id);
+/* El núcleo elige la capacidad al crear el espacio: cuatro o 24 páginas. */
+int nxk_espacio_crear_con_capacidad(const void *codigo,size_t longitud,unsigned capacidad,uint32_t *id);
 int nxk_espacio_consultar(uint32_t id,struct nxk_espacio_info *salida);
 /* Slot0..3: -2 vacio; -1 contrato. Errores conservan salida. */
 int nxk_espacio_enumerar(unsigned slot,struct nxk_espacio_info *salida);
-/* Una pagina RW propia de 4096 bytes, en cero, hasta cuatro por espacio.
+/* Una pagina RW propia de 4096 bytes, en cero, hasta la cuota del espacio.
  * Elige la primera direccion libre; salida intacta al rechazar.
  * 0 exito; -1 ID/null, -2 cuota, -3 contexto, -4 sin memoria fisica.
  * Solo CR3 kernel o el de este ID, fuera de tareas/IRQ; no hay reservas implicitas. */
 int nxk_espacio_reservar_pagina(uint32_t id,uint32_t *direccion);
-/* Lote1..4 en VA contigua (fisicas independientes), sin publicacion parcial.
+/* Lote dentro de la capacidad en VA contigua (fisicas independientes), sin publicacion parcial.
  * Mismos errores de reservar_pagina; -2 incluye fragmentacion virtual/cuota.
  * Salida intacta al fallar. Liberar valida todo antes de tocar mapas/datos;
  * -1 rango/hueco,-3 contexto,-4 asignador corrupto,-5 alguna pagina retenida. */
@@ -39,7 +43,7 @@ int nxk_espacio_liberar_paginas(uint32_t id,uint32_t direccion,uint32_t cantidad
  * -3 contexto, -4 fallo del gestor fisico, -5 buffer IPC pendiente sobre ella.
  * Invalida el TLB antes de devolver. */
 int nxk_espacio_liberar_pagina(uint32_t id,uint32_t direccion);
-/* Solo datos reservados: escritura0 RO,1 RW; rango alineado1..4 paginas.
+/* Solo datos reservados: escritura0 RO,1 RW; rango de páginas alineado.
  * Valida todo antes de tocar permisos.0 exito,-1 ID/rango/hueco/bandera,
  * -3 contexto,-5 si retirar escritura afecta una salida IPC retenida.
  * Solo CR3 kernel o propio, fuera de tareas/IRQ. Sin asignaciones ni copia.
@@ -49,7 +53,7 @@ int nxk_espacio_escritura(uint32_t id,uint32_t direccion,uint32_t *salida);
 /* Comprueba todo el rango sin copiar ni modificar datos. Solo CR3 kernel o
  * el del mismo espacio, fuera de tarea/IRQ; escritura debe ser0 o1.
  * 0 exito; -1 ID/bandera, -2 rango/hueco/escritura en RO, -3 contexto. n0 permite huecos
- * desde el minimo (codigo para leer/pila para escribir) hasta0x406000. */
+ * desde el minimo (codigo para leer/pila para escribir) hasta el fin del perfil. */
 int nxk_espacio_validar_rango(uint32_t id,uint32_t virtual,size_t longitud,int escritura);
 /* Copias solo desde CR3 kernel, buffers kernel confiables sin solaparse con
  * tablas ni codigo del espacio, ni con sus paginas adicionales. Leer codigo,
@@ -57,10 +61,10 @@ int nxk_espacio_validar_rango(uint32_t id,uint32_t virtual,size_t longitud,int e
  * huecos antes de copiar, aunque el respaldo fisico no sea contiguo.
  * 0 exito, -1 ID/buffer, -2 rango, -3 contexto. Rechazo no copia parcialmente.
  * Longitud cero admite null y cualquier inicio desde el minimo permitido
- * hasta 0x406000 inclusive, incluso si no hay datos reservados. */
+ * hasta el fin del perfil inclusive, incluso si no hay datos reservados. */
 int nxk_espacio_leer(uint32_t id,uint32_t virtual,void *destino,size_t longitud);
 int nxk_espacio_escribir(uint32_t id,uint32_t virtual,const void *origen,size_t longitud);
-/* Activa desde kernel u otro espacio propio, refresca mapas kernel y CR3.
+/* Activa desde kernel u otro espacio gestionado. Comparte las guardas del kernel.
  * NO cambia registros CPU, TSS ni pila de retorno de un proceso. */
 int nxk_espacio_activar(uint32_t id);
 int nxk_espacio_restaurar(void);
@@ -70,6 +74,7 @@ int nxk_espacio_restaurar(void);
 int nxk_espacio_destruir(uint32_t id);
 int nxk_espacios_demo(void);
 #ifdef NXK_TEST
-int nxk_espacios_probar(void);
+void nxk_prueba_medida_mapas(uint32_t paginas,uint32_t preparaciones);
+int nxk_espacios_probar(void *pagina_guarda);
 #endif
 #endif

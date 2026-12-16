@@ -1,0 +1,43 @@
+# Cargar con proceso cargar. Enviar por buzón el ID del emisor antes del turno.
+funcion inicio
+    entero emisor = 0
+    entero origen = 0
+    entero resultado = 0
+    recibir_mensaje emisor, origen, resultado, 0
+    afirmar resultado == 0
+    entero canal = crear_canal()
+    afirmar canal != 0
+    afirmar crear_canal() == 0
+    afirmar autorizar_canal(canal, emisor, 2) == 0xffffffff
+    afirmar autorizar_canal(canal, emisor, 1) == 0
+    enviar_mensaje emisor, canal
+    entero datos = reservar_pagina()
+    afirmar datos != 0
+    escribir_entero datos, 111
+    afirmar recibir_canal(canal, datos) == 1
+    afirmar leer_entero(datos) == 111
+    ceder
+    # El rechazo del destino no consume el primer mensaje.
+    afirmar recibir_canal(canal, datos + 4092) == 0xffffffff
+    afirmar proteger_paginas(datos, 1, 0) == 0
+    afirmar recibir_canal(canal, datos) == 0xffffffff
+    afirmar leer_entero(datos) == 111
+    afirmar proteger_paginas(datos, 1, 1) == 0
+    afirmar autorizar_canal(canal, emisor, 0) == 0
+    entero valor = 40
+    repetir 4 veces
+        afirmar recibir_canal(canal, datos) == 0
+        afirmar leer_entero(datos) == emisor
+        afirmar leer_entero(datos + 4) == valor
+        valor = valor + 1
+    fin
+    ceder
+    afirmar cerrar_canal(canal) == 0
+    entero nuevo = crear_canal()
+    afirmar nuevo != canal
+    afirmar nuevo != 0
+    afirmar recibir_canal(canal, datos) == 0xffffffff
+    afirmar cerrar_canal(nuevo) == 0
+    afirmar liberar_pagina(datos) == 0
+    finalizar 42
+fin

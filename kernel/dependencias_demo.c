@@ -56,7 +56,7 @@ int nxk_dependencias_demo(void) {
         a.estado!=NXK_PROCESO_ESPERANDO_FIN || a.turnos!=1 || a.esperas_fin!=1 ||
         a.esperando!=ids[0] || a.ultimo.fallo || a.error_motor ||
         !nxk_proceso_retenido(ids[0]) || nxk_proceso_liberar(ids[0])!=-5 ||
-        nxk_espacio_destruir(ids[0])!=-5 || nxk_paginas_libres()!=libres-10)) fallo=6;
+        nxk_espacio_destruir(ids[0])!=-5 || nxk_paginas_libres()!=libres-2*nxk_espacio_paginas_base())) fallo=6;
     if (!fallo && (nxk_proceso_paso(ids[0]) || nxk_proceso_consultar(ids[0],&b) ||
         b.estado!=NXK_PROCESO_LISTO || b.turnos!=1 || b.cesiones!=1 ||
         b.ultimo.fallo || b.error_motor || nxk_proceso_paso(ids[1])!=-2)) fallo=7;

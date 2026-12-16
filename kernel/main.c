@@ -20,6 +20,7 @@
 #include "pci.h"
 #include "espacios.h"
 #include "procesos.h"
+#include "canales.h"
 #ifdef NXK_INTERFAZ
 #include "interfaz.h"
 #endif
@@ -127,6 +128,12 @@ static void number(size_t n) {
     do { b[i++] = '0' + n % 10; n /= 10; } while (n);
     while (i) put(b[--i]);
 }
+#if defined(NXK_TEST) && defined(__i386__)
+void nxk_prueba_medida_mapas(uint32_t paginas,uint32_t preparaciones) {
+    print("NXK: MAPAS 4 ESPACIOS 32 TURNOS: paginas="); number(paginas);
+    print(" reconstrucciones="); number(preparaciones); put('\n');
+}
+#endif
 /* Imprimir una copia: la consola no puede modificar el historial interno. */
 /* IDs decimales completos, sin signo ni overflow. */
 static int leer_valor(const char *s,uint32_t *valor) {
@@ -229,6 +236,11 @@ void nxk_es_limitar_destinos(uint32_t n,uint32_t a,uint32_t b,uint32_t c,uint32_
 uint32_t nxk_es_reservar_paginas(uint32_t n) { (void)n; nxk_es_fallo(0); }
 uint32_t nxk_es_liberar_paginas(uint32_t p,uint32_t n) { (void)p;(void)n; nxk_es_fallo(0); }
 uint32_t nxk_es_proteger_paginas(uint32_t p,uint32_t n,uint32_t e) { (void)p;(void)n;(void)e; nxk_es_fallo(0); }
+uint32_t nxk_es_crear_canal(void) { nxk_es_fallo(0); }
+uint32_t nxk_es_autorizar_canal(uint32_t canal,uint32_t emisor,uint32_t permitir) { (void)canal; (void)emisor; (void)permitir; nxk_es_fallo(0); }
+uint32_t nxk_es_enviar_canal(uint32_t canal,uint32_t valor) { (void)canal; (void)valor; nxk_es_fallo(0); }
+uint32_t nxk_es_recibir_canal(uint32_t canal,uint32_t direccion) { (void)canal; (void)direccion; nxk_es_fallo(0); }
+uint32_t nxk_es_cerrar_canal(uint32_t canal) { (void)canal; nxk_es_fallo(0); }
 uint32_t nxk_es_escritura_pagina(uint32_t p) { (void)p; nxk_es_fallo(0); }
 uint32_t nxk_es_liberar_pagina(uint32_t direccion) { (void)direccion; nxk_es_fallo(0); }
 uint32_t nxk_es_leer_entero(uint32_t direccion) { (void)direccion; nxk_es_fallo(0); }
@@ -276,9 +288,24 @@ void nxk_es_renombrar_archivo(const char *nombre,const char *nuevo) {
 }
 static void mostrar_bytes(const unsigned char *datos,size_t n) {
     for (size_t i=0;i<n;++i) put((char)datos[i]);
-    put('\n');
+}
+static int mostrar_volumen(const char *nombre) {
+    int r=nxk_volumen_visitar(nombre,mostrar_bytes);
+    if (!r) put('\n'); /* Un solo terminador aunque el archivo use varias ventanas. */
+    return r;
 }
 #if defined(__i386__)
+/* El otro banco puede corresponder a una generación más reciente e ilegible. */
+static void mostrar_catalogo_nxfc(void) {
+    const struct nxk_volumen_catalogo *c=nxk_volumen_catalogo_actual();
+    if (!c) return;
+    print("NXFC1 banco "); number(c->banco+1);
+    print(", generacion "); number(c->generacion);
+    if (c->otra==NXK_COPIA_ILEGIBLE) print(". Otro catalogo ilegible (ATA).\n");
+    else if (c->otra==NXK_COPIA_INVALIDA) print(". Otro catalogo invalido.\n");
+    else print(". Ambos catalogos validos.\n");
+}
+
 static void mostrar_progreso_nxfs(void) {
     struct nxk_volumen_tarea tarea=nxk_volumen_tarea_consultar();
     const char *estado;
@@ -299,11 +326,12 @@ void nxk_es_mostrar_archivo(const char *nombre) {
     unsigned char datos[256];
     int n=nxk_archivo_leer(nombre,datos,sizeof(datos));
     if (n==-2) {
-        if (nxk_volumen_visitar(nombre,mostrar_bytes)) nxk_es_fallo(0);
+        if (mostrar_volumen(nombre)) nxk_es_fallo(0);
         return;
     }
     if (n<0) nxk_es_fallo(0);
     mostrar_bytes(datos,(size_t)n);
+    put('\n');
 }
 void nxk_es_borrar_archivo(const char *nombre) {
     if (nxk_archivo_borrar(nombre)) nxk_es_fallo(0);
@@ -361,7 +389,13 @@ void kernel_main(void) {
     if (nxk_paginacion_guarda((void *)0x100000)!=-1 ||
         nxk_paginacion_es_guarda((void *)0x100000)) nxk_es_detener();
 #endif
-    if (nxk_paginacion_iniciar()) { print("NXK: PAGINACION FAIL\n"); nxk_es_detener(); }
+    if (nxk_paginacion_iniciar()) {
+        print("NXK: PAGINACION FAIL\n");
+#ifdef NXK_TEST
+        out8(0xf4,0x11);
+#endif
+        nxk_es_detener();
+    }
     print(nxk_paginacion_nx() ? "NXK: PAGINACION PAE NX\n" : "NXK: PAGINACION CLASICA\n");
     print("NXK: PAGINACION Y WP OK\n");
 #ifdef NXK_TEST
@@ -450,6 +484,9 @@ void kernel_main(void) {
     int procesos=nxk_procesos_probar();
     if (procesos) { print("NXK: PROCESOS FAIL "); number((unsigned)procesos); put('\n'); out8(0xf4,0x11); nxk_es_detener(); }
     print("NXK: PROCESOS COOPERATIVOS OK\n");
+    int canales=nxk_canales_probar();
+    if (canales) { print("NXK: CANALES IPC FAIL "); number((unsigned)canales); put('\n'); out8(0xf4,0x11); nxk_es_detener(); }
+    print("NXK: CANALES IPC OK\n");
     if (nxk_preempcion_probar()) { print("NXK: PREEMPCION FAIL\n"); out8(0xf4,0x11); nxk_es_detener(); }
     print("NXK: PREEMPCION CPL3 OK\n");
     if (nxk_proceso_dormir_probar()) { print("NXK: DORMIR PROCESO FAIL\n"); out8(0xf4,0x11); nxk_es_detener(); }
@@ -556,7 +593,11 @@ void kernel_main(void) {
     }
     print("NXK: PAGINAS OK\n");
 #if defined(__i386__)
-    int fallo_espacios=nxk_espacios_probar();
+    /* El último bloque reservado en esta prueba termina en el límite del heap.
+     * Su última página completa se dedica a comprobar la guarda compartida. */
+    if (disponible<8192) { print("NXK: FALTA PAGINA DE PRUEBA\n"); nxk_es_detener(); }
+    void *pagina_guarda=(void *)(((uintptr_t)(ultimo+disponible)&~(uintptr_t)4095)-4096);
+    int fallo_espacios=nxk_espacios_probar(pagina_guarda);
     if (fallo_espacios) { print("NXK: ESPACIOS FAIL "); number((unsigned)fallo_espacios); put('\n'); out8(0xf4,0x11); nxk_es_detener(); }
     print("NXK: ESPACIOS PRIVADOS OK\n");
 #endif
@@ -594,11 +635,15 @@ void kernel_main(void) {
         }
         if (ch == '\r' || ch == '\n') {
             put('\n'); line[length] = 0;
-            if (nxk_equal(line, "help")) print("help | version | mem | tiempo | semaforos | mutex | tareas | usuario | usuario fallos | archivos | discos | discos estado | espacios | pci | pci red | pci almacenamiento | halt\nejecutar hola.nxe | ejecutar hola.exe\nproceso resumen | proceso dependencias | proceso dormir | proceso preempcion | proceso demo | proceso cargar nombre.nxe | proceso listar | proceso paso ID\nproceso ejecutar | proceso liberar ID\nproceso enviar ID VALOR | proceso cancelar ID\nproceso permisos ID MASCARA\nproceso memoria ID LIMITE\nproceso proteger ID BASE CANTIDAD ESCRITURA\nproceso destinos ID [ID1,ID2]\nproceso archivos ID [nombre1,nombre2]\nusuario espacios | usuario listar | usuario cargar archivo.nxe | usuario turno ID | usuario liberar ID\nusuario estado | usuario historial | usuario nulo | usuario bucle | usuario texto | usuario nextry\nejecutar usuario nombre.nxe\nvolumen montar | volumen estado | volumen desmontar | volumen listar | volumen leer nombre\n"
+            if (nxk_equal(line, "help")) print("help | version | mem | tiempo | semaforos | mutex | tareas | usuario | usuario fallos | archivos | discos | discos estado | espacios | pci | pci red | pci almacenamiento | halt\nejecutar hola.nxe | ejecutar hola.exe\nproceso resumen | proceso dependencias | proceso dormir | proceso preempcion | proceso demo | proceso cargar nombre.nxe | proceso cargar-amplio nombre.nxe | proceso listar | proceso paso ID\nproceso ejecutar | proceso liberar ID\nproceso enviar ID VALOR | proceso cancelar ID\nproceso permisos ID MASCARA\nproceso memoria ID LIMITE\nproceso proteger ID BASE CANTIDAD ESCRITURA\nproceso destinos ID [ID1,ID2]\nproceso archivos ID [nombre1,nombre2]\nusuario espacios | usuario listar | usuario cargar archivo.nxe | usuario turno ID | usuario liberar ID\nusuario estado | usuario historial | usuario nulo | usuario bucle | usuario texto | usuario nextry\nejecutar usuario nombre.nxe\nvolumen montar | volumen estado | volumen desmontar | volumen listar | volumen leer nombre\n"
 #if defined(__i386__)
-                "volumen verificar | discos reiniciar\nvolumen iniciar nombre | volumen paso | volumen progreso | volumen cancelar\nproceso ejecutar N (1..1024)\n"
+                "volumen montar anterior | volumen verificar | discos reiniciar\nproceso canales\nvolumen iniciar nombre | volumen paso | volumen progreso | volumen cancelar\nproceso ejecutar N (1..1024)\n"
 #endif
-                "escribir nombre texto | agregar nombre texto\nleer nombre | archivo info nombre | borrar nombre | renombrar nombre nuevo\ncopiar origen destino (a RAM, sin reemplazar)\npersistencia guardar | persistencia cargar (reemplaza RAM)\nmutex recuperar | tareas resumen | tareas estadisticas | tareas bloqueos | tareas resultados | tareas mensajes | tareas flujo | tareas ocho | tareas preparar | tareas listar | tareas paso\ntareas ejecutar | tareas cancelar ID | tareas limpiar\n");
+                "escribir nombre texto | agregar nombre texto\nleer nombre | archivo info nombre | borrar nombre | renombrar nombre nuevo\ncopiar origen destino (a RAM, sin reemplazar)\npersistencia guardar | persistencia cargar (reemplaza RAM)"
+#if defined(__i386__)
+                " | persistencia resolver"
+#endif
+                "\nmutex recuperar | tareas resumen | tareas estadisticas | tareas bloqueos | tareas resultados | tareas mensajes | tareas flujo | tareas ocho | tareas preparar | tareas listar | tareas paso\ntareas ejecutar | tareas cancelar ID | tareas limpiar\n");
             else if (nxk_equal(line, "ejecutar hola.nxe")) {
                 if (nxk_nxe_demo() != 0) print("No se pudo ejecutar el archivo NXE.\n");
             }
@@ -650,16 +695,41 @@ void kernel_main(void) {
             else if (prefijo(line,"ejecutar usuario ")) {
                 print(nxk_usuario_ejecutar_archivo(line+17) ? "No se pudo cargar o ejecutar NXE2.\n" : "Aplicacion NXE2 termino; consola recuperada.\n");
             }
+#if defined(__i386__)
+            else if (nxk_equal(line,"persistencia resolver")) {
+                int r=nxk_persistencia_resolver();
+                if (!r) print("Guardado confirmado en disco.\n");
+                else if (r==NXK_PERSISTENCIA_ANTERIOR)
+                    print("El disco conserva el estado anterior al guardado.\n");
+                else if (r==NXK_PERSISTENCIA_SIN_PENDIENTE) print("No hay un guardado pendiente.\n");
+                else if (r==NXK_PERSISTENCIA_INCIERTA)
+                    print("Confirmacion pendiente; revise el disco e intente resolver de nuevo.\n");
+                else { print("Persistencia fallo; codigo "); number((unsigned)(-r)); put('\n'); }
+            }
+#endif
             else if (nxk_equal(line,"persistencia guardar") || nxk_equal(line,"persistencia cargar")) {
                 int guardar=nxk_equal(line,"persistencia guardar");
                 int r=guardar ? nxk_persistencia_guardar() : nxk_persistencia_cargar();
                 if (!r) print(guardar ? "Instantanea guardada en disco.\n" : "Instantanea recuperada; RAM reemplazada.\n");
                 else if (r==1) print("Disco de datos sin instantanea.\n");
+#if defined(__i386__)
+                else if (r==NXK_PERSISTENCIA_INCIERTA)
+                    print("Confirmacion pendiente; use persistencia resolver.\n");
+#endif
                 else { print("Persistencia fallo; codigo "); number((unsigned)(-r)); put('\n'); }
             }
             else if (nxk_equal(line, "volumen montar")) {
                 print(nxk_volumen_montar() ? "Volumen no disponible o invalido.\n" : "Volumen NXFS montado en solo lectura.\n");
+#if defined(__i386__)
+                mostrar_catalogo_nxfc();
+#endif
             }
+#if defined(__i386__)
+            else if (nxk_equal(line, "volumen montar anterior")) {
+                if (nxk_volumen_montar_anterior()) print("Catalogo anterior no disponible.\n");
+                else mostrar_catalogo_nxfc();
+            }
+#endif
             else if (nxk_equal(line, "volumen estado")) {
                 int estado=nxk_volumen_estado();
                 if (estado<0) print("Volumen NXFS desmontado.\n");
@@ -667,6 +737,9 @@ void kernel_main(void) {
                     print("Volumen NXFS montado en solo lectura. Archivos: ");
                     number((unsigned)estado);
                     put('\n');
+#if defined(__i386__)
+                    mostrar_catalogo_nxfc();
+#endif
                 }
             }
             else if (nxk_equal(line, "volumen desmontar")) {
@@ -712,7 +785,7 @@ void kernel_main(void) {
             }
 #endif
             else if (prefijo(line,"volumen leer ")) {
-                if (nxk_volumen_visitar(line+13,mostrar_bytes))
+                if (mostrar_volumen(line+13))
                     print("No se pudo leer o verificar el archivo.\n");
             }
             else if (nxk_equal(line,"espacios")) {
@@ -815,12 +888,23 @@ void kernel_main(void) {
             else if (nxk_equal(line,"proceso preempcion")) {
                 print(nxk_preempcion_demo() ? "No se pudo verificar preempcion.\n" : "Preempcion: bucle suspendido, otro proceso completo y registros conservados.\n");
             }
+#if defined(__i386__)
+            else if (nxk_equal(line,"proceso canales")) {
+                int r=nxk_canales_probar();
+                if (r==-2) print("Libera los procesos antes de probar canales.\n");
+                else if (r) print("No se pudo verificar canales IPC.\n");
+                else print("Canales IPC: cola, permisos y ciclo de vida verificados.\n");
+            }
+#endif
             else if (nxk_equal(line,"proceso demo")) {
                 print(nxk_procesos_demo() ? "No se pudo verificar procesos.\n" : "Procesos cooperativos: registros y punto de ejecucion conservados.\n");
             }
-            else if (prefijo(line,"proceso cargar ")) {
+            else if (prefijo(line,"proceso cargar ") || prefijo(line,"proceso cargar-amplio ")) {
                 uint32_t id;
-                if (nxk_proceso_cargar_archivo(line+15,&id)) print("No se pudo cargar proceso.\n");
+                int amplio=prefijo(line,"proceso cargar-amplio ");
+                const char *nombre=line+(amplio ? sizeof("proceso cargar-amplio ")-1 : sizeof("proceso cargar ")-1);
+                unsigned capacidad=amplio ? NXK_ESPACIO_DATOS_AMPLIO : NXK_ESPACIO_DATOS_MAX;
+                if (nxk_proceso_cargar_archivo_con_capacidad(nombre,capacidad,&id)) print("No se pudo cargar proceso.\n");
                 else { print("Proceso ID "); number(id); put('\n'); }
             }
             else if (nxk_equal(line,"proceso listar")) {

@@ -12,6 +12,8 @@
 #include "paginacion.h"
 #include "tareas.h"
 #include "procesos.h"
+#include "canales.h"
+#include "canal_abi.h"
 #if defined(__i386__)
 struct __attribute__((packed)) puerta {
     uint16_t bajo, selector;
@@ -320,6 +322,15 @@ static void usuario_servicio(uint32_t *c) {
             memcpy(destinos,(const void *)(uintptr_t)p,n*sizeof(uint32_t));
         }
         c[11]=(uint32_t)nxk_proceso_limitar_destinos_actual(usuario_id_activo,n ? destinos : 0,n);
+        return;
+    }
+    if (servicio==NXK_SERVICIO_CANAL && contexto_reanudable) {
+        struct nxk_proceso_mensaje mensaje;
+        /* ECX identifica el canal. EDX apunta al registro solo al recibir. */
+        int recibir=p==NXK_CANAL_RECIBIR;
+        if (recibir && !usuario_rango(c[9],sizeof(mensaje),1)) return;
+        c[11]=nxk_canal_operar_actual(usuario_id_activo,p,n,c[9],c[5],&mensaje);
+        if (recibir && !c[11]) memcpy((void *)(uintptr_t)c[9],&mensaje,sizeof(mensaje));
         return;
     }
     if ((servicio==14 || servicio==15) && contexto_reanudable) {
@@ -729,20 +740,26 @@ int nxk_usuario_cargar_nxe(const unsigned char *p,size_t n) {
     int resultado=usuario_ejecutar(29);
     usuario_carga=0; usuario_carga_longitud=0; return resultado;
 }
-int nxk_usuario_crear_espacio_nxe(const unsigned char *p,size_t n,uint32_t *id) {
+static int crear_espacio_nxe(const unsigned char *p,size_t n,unsigned capacidad,uint32_t *id) {
     if (!id) return -1;
     int r=usuario_validar_nxe(p,n); if (r) return r;
     if (!contexto_privado()) return -2;
-    return nxk_espacio_crear(p+64,n-64,id);
+    return nxk_espacio_crear_con_capacidad(p+64,n-64,capacidad,id);
+}
+int nxk_usuario_crear_espacio_nxe(const unsigned char *p,size_t n,uint32_t *id) {
+    return crear_espacio_nxe(p,n,NXK_ESPACIO_DATOS_MAX,id);
 }
 static unsigned char *imagen_archivo;
 int nxk_usuario_preparar_archivo(const char *nombre,uint32_t *id) {
+    return nxk_usuario_preparar_archivo_con_capacidad(nombre,NXK_ESPACIO_DATOS_MAX,id);
+}
+int nxk_usuario_preparar_archivo_con_capacidad(const char *nombre,unsigned capacidad,uint32_t *id) {
     if (!nombre || !id || usuario_activo) return -1;
     if (!contexto_privado()) return -2;
     if (!imagen_archivo) imagen_archivo=nxk_alloc(4096);
     if (!imagen_archivo) return -3;
     int n=nxk_volumen_leer(nombre,imagen_archivo,4096);
-    return n<0 ? -4 : nxk_usuario_crear_espacio_nxe(imagen_archivo,(size_t)n,id);
+    return n<0 ? -4 : crear_espacio_nxe(imagen_archivo,(size_t)n,capacidad,id);
 }
 int nxk_usuario_ejecutar_archivo(const char *nombre) {
     if (!nombre || usuario_activo) return -1;
@@ -850,6 +867,9 @@ int nxk_usuario_ejecutar_archivo(const char *n) { (void)n;return -64; }
 int nxk_usuario_ejecutar_espacio(uint32_t id,struct nxk_usuario_resultado *s) { (void)id;(void)s;return -64; }
 int nxk_usuario_reanudar_espacio(uint32_t id,uint32_t *m,struct nxk_usuario_resultado *s,uint32_t *c,uint32_t *d) { (void)id;(void)m;(void)s;(void)c;(void)d;return -64; }
 int nxk_usuario_crear_espacio_nxe(const unsigned char *p,size_t n,uint32_t *id) { (void)p;(void)n;(void)id;return -64; }
+int nxk_usuario_preparar_archivo_con_capacidad(const char *nombre,unsigned capacidad,uint32_t *id) {
+    (void)nombre;(void)capacidad;(void)id;return -64;
+}
 int nxk_usuario_preparar_archivo(const char *n,uint32_t *id) { (void)n;(void)id;return -64; }
 int nxk_usuario_nextry(void) { return -64; }
 int nxk_usuario_demo(void) { return -64; }

@@ -1,10 +1,20 @@
-/* NXFS1 de solo lectura: IDE primario esclavo, maximo 8 archivos de 4096 bytes. */
+/* NXFS1/NXFS2 de solo lectura: IDE primario esclavo, hasta 8 archivos. */
 #ifndef NXK_VOLUMEN_H
 #define NXK_VOLUMEN_H
 #include "nxk.h"
 int nxk_volumen_montar(void);
 /* Sin I/O: -1 si esta desmontado, 0..8 archivos si esta montado. */
 int nxk_volumen_estado(void);
+/* Solo x86. Requiere dos catálogos válidos y generaciones distintas. */
+int nxk_volumen_montar_anterior(void);
+/* Estado del otro catálogo NXFC1, tras leer ambos durante el montaje. */
+enum nxk_volumen_copia { NXK_COPIA_VALIDA, NXK_COPIA_INVALIDA, NXK_COPIA_ILEGIBLE };
+struct nxk_volumen_catalogo {
+    uint32_t banco,generacion;
+    enum nxk_volumen_copia otra;
+};
+/* Solo x86. Sin E/S. Puntero prestado mientras dure este montaje NXFC1. */
+const struct nxk_volumen_catalogo *nxk_volumen_catalogo_actual(void);
 /* Invalida el catalogo y la lectura secuencial sin tocar el disco. */
 void nxk_volumen_desmontar(void);
 /* Nombre prestado hasta el siguiente montaje, desmontaje o reinicio ATA. */
@@ -21,13 +31,15 @@ int nxk_volumen_verificar(unsigned indice);
 /* Tamano registrado al montar. Sin I/O: no verifica el contenido.
  * 0 exito, -1 puntero nulo, -2 nombre no registrado. */
 int nxk_volumen_tamano(const char *nombre,uint32_t *salida);
-/* Tramos contiguos pueden compartir una copia verificada. Offset cero,
- * otra verificacion NXFS o una nueva revision del esclavo inician otra copia. */
+/* NXFS2 verifica y conserva una ventana de hasta 4096 bytes. Tramos
+ * secuenciales pueden reutilizarla. Un fallo dentro del tramo pedido deja
+ * el destino intacto. Un fallo en la precarga posterior recorta la ventana. */
 int nxk_volumen_leer_parte(const char *nombre,void *destino,size_t capacidad,uint32_t desplazamiento);
 int nxk_volumen_leer(const char *nombre,void *destino,size_t capacidad);
-/* Visita una vez tras verificar todo el archivo. Vacio: puntero nulo, longitud 0.
- * Buffer prestado solo durante la llamada. El visitante no debe ceder ni
- * llamar al volumen. Devuelve 0 al visitar o el error de lectura equivalente. */
+/* Verifica todo el archivo antes de visitar. NXFS1 y NXFS2 de hasta 4096 bytes
+ * llaman una vez; NXFS2 mayor llama una vez por tramo contiguo verificado.
+ * Vacio: puntero nulo, longitud 0. Buffer prestado solo durante la llamada;
+ * el visitante no debe ceder ni llamar al volumen. */
 int nxk_volumen_visitar(const char *nombre,void (*visitar)(const unsigned char *,size_t));
 
 /* Verificacion por sectores, solo contexto kernel serial x86.

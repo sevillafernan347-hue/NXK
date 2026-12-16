@@ -1,7 +1,39 @@
 # NXK y NEXTRY
 
-Versión **0.0.45** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.54** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+Las imágenes opcionales NXFC1 conservan dos catálogos de archivos. En x86,
+`volumen estado` indica el banco elegido y si se pudo validar el otro.
+[Crear una imagen y probar la recuperación](ENTREGA-CATALOGOS-NXFC.md).
+
+El comando `persistencia resolver` comprueba guardados NXPD1 inciertos.
+[Contrato y pruebas](ENTREGA-PERSISTENCIA-CONFIRMACION.md).
+
+NXFS2 conserva las lecturas sanas si falla un sector de precarga.
+[Revisión y pruebas](ENTREGA-NXFS-INTEGRIDAD.md).
+
+Las aplicaciones NEXTRY NXE2 pueden crear y usar canales IPC.
+[Contrato y ejemplos](ENTREGA-IPC-USUARIO.md).
+
+El comando `proceso canales` comprueba las colas internas con permisos por objeto.
+[Diseño y alcance](ENTREGA-IPC-CANALES.md).
+
+El perfil opcional de NXE2 ofrece 96 KiB de datos privados por proceso.
+[Uso y pruebas](ENTREGA-DATOS-AMPLIOS.md).
+
+Un proceso NXE2 leyó 70.000 bytes en QEMU con 32 MiB de RAM. La consola
+leyó el mismo tamaño en VirtualBox con 64 MiB. [Pruebas de NXFS2](ENTREGA-NXFS-LECTURA-CONTIGUA.md).
+
+Los procesos x86 conservan sus tablas entre turnos. Cada proceso usa cuatro
+páginas físicas de base en modo clásico y cinco con PAE. La reserva de datos
+y la creación de procesos buscan el lote completo antes de ocupar RAM.
+Consulta [las mediciones y pruebas de arranque](ENTREGA-MEMORIA-TURNOS.md).
+
+NXFS2 admite archivos mayores de 4 KiB y los verifica por sectores usando
+ventanas de 4 KiB. Las aplicaciones cargadas como procesos CPL3 pueden leerlos
+en varios turnos; NXFS1 conserva su formato anterior. Consulta
+[el formato, las pruebas y sus límites](ENTREGA-NXFS-EXTENSO.md).
 
 En x86 con PAE y NX, la CPU bloquea la ejecución desde la pila y las
 páginas de datos de una aplicación. `mem` muestra el modo de paginación
@@ -69,8 +101,7 @@ automaticamente con `test.ps1 -Architecture x86`.
 Consulta [alcance y evidencias](ENTREGA-ATA-ESTADOS.md).
 
 Los espacios privados pueden usar paginas fisicas separadas para sus tablas,
-codigo y pila. Crear ya no necesita cinco paginas consecutivas; un intento
-sin memoria devuelve las temporales. Consulta [la entrega](ENTREGA-ESPACIOS-FRAGMENTADOS.md).
+codigo y pila. La creación admite memoria física fragmentada. Consulta [la entrega](ENTREGA-ESPACIOS-FRAGMENTADOS.md).
 
 El gestor fisico incluye una API kernel de diagnostico: paginas libres,
 prestadas y excluidas, mayor bloque continuo y comprobacion de coherencia.

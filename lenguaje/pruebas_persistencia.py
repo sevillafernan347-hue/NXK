@@ -56,6 +56,7 @@ def comprobar(nombre,datos,esperado=b'ANTERIOR_0',fallo=False):
 p=imagen('reinicios',crear())
 with Maquina(p) as m:
     m.comando('persistencia cargar',b'Disco de datos sin instantanea')
+    m.comando('persistencia resolver',b'No hay un guardado pendiente.')
     for i in range(8):m.comando(f'escribir f{i} ANTERIOR_{i}',b'Archivo guardado')
     m.comando('persistencia guardar',b'Instantanea guardada')
 antigua=p.read_bytes()

@@ -15,8 +15,12 @@ if ($Architecture -eq 'x86') {
     # El mismo controlador, con puertos simulados: errores que QEMU no inyecta.
     & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_ata_estados.py"
     if ($LASTEXITCODE -ne 0) { throw 'Fallo de las pruebas host de estados ATA.' }
+    & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_persistencia_host.py"
+    if ($LASTEXITCODE -ne 0) { throw 'Fallo de la confirmacion host de instantaneas.' }
     & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_volumen_secuencial.py"
     if ($LASTEXITCODE -ne 0) { throw 'Fallo de las pruebas host de tramos NXFS.' }
+    & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_volumen_extenso.py"
+    if ($LASTEXITCODE -ne 0) { throw 'Fallo de las pruebas host del formato NXFS2 extenso.' }
 }
 & "$root\build.ps1" -Test -FuenteUsuario $FuenteUsuario -FuenteApp $FuenteApp -Architecture $Architecture
 $buildDir = if ($Architecture -eq 'x86') { "$root\build\x86" } else { "$root\build" }
@@ -76,7 +80,12 @@ if ($Architecture -eq 'x86') {
     if (!$log.Contains('NXK: DEPENDENCIAS PROCESO OK')) { throw 'Fallo de espera de resultados y retencion de procesos.' }
     if (!$log.Contains('NXK: PREEMPCION CPL3 OK')) { throw 'Fallo del temporizador de procesos.' }
     if (!$log.Contains('NXK: PROCESOS COOPERATIVOS OK')) { throw 'Fallo de reanudacion de procesos.' }
+    if (!$log.Contains('NXK: CANALES IPC OK')) { throw "Fallo de canales IPC: $log" }
     if (!$log.Contains('NXK: EJECUCION PRIVADA OK')) { throw 'Fallo de ejecucion en espacios privados.' }
+    $paginasCuatroEspacios = if ($modo -eq 'Pae') { 20 } else { 16 }
+    if (!$log.Contains("NXK: MAPAS 4 ESPACIOS 32 TURNOS: paginas=$paginasCuatroEspacios reconstrucciones=0")) {
+        throw "Regresion en el coste de los espacios privados con $cpu y $size MiB."
+    }
     if (!$log.Contains('NXK: ESPACIOS PRIVADOS OK')) { throw 'Fallo de espacios privados.' }
     if (!$log.Contains('NXK: PCI INVENTARIO OK')) { throw 'Fallo del inventario PCI.' }
     if (!$log.Contains('NXK: ATA LECTURA OK')) { throw 'Fallo de lectura ATA.' }
@@ -95,6 +104,10 @@ Write-Host "PRUEBA SUPERADA: NXK $Architecture, paginacion $modo, $size MiB de R
 $results += [PSCustomObject]@{ architecture=$Architecture; memoryMiB=$size; cpu=$cpu; paging=$modo; firmware='BIOS'; boot='PASS'; exitCode=$process.ExitCode }
 $process.Dispose()
 }
+}
+if ($Architecture -eq 'x86' -and $MemoryMatrix) {
+    & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_e820_paginacion.py" --modo $X86Paging
+    if ($LASTEXITCODE -ne 0) { throw 'Fallo al comprobar los limites E820 de las tablas.' }
 }
 $results | ConvertTo-Json | Set-Content -Encoding UTF8 "$buildDir\memory-test-results.json"
 Write-Host "Verificado: arranque $Architecture, ejecucion C y heap basico. No es una prueba de toda la RAM ni de hardware fisico."

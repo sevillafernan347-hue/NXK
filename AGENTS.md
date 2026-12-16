@@ -7,7 +7,10 @@
 - Priorizar NEXTRY/NEXTRY ASM. Identificar los puentes C y las capacidades pendientes.
 - Usar una rama y copia de trabajo propia por tarea. No cambiar de rama en la carpeta
   que otra sesion esta usando. No sobrescribir ni borrar cambios ajenos.
-- La cuenta principal integra. Las otras sesiones preparan cambios para revision.
+- Codex se encarga de desarrollo, pruebas e integración. El trabajo habitual no
+  requiere coordinar otras IA, abrir sus chats ni transferirles archivos.
+- Las propuestas históricas se revisan como material de referencia, con su base,
+  procedencia y resultados. Su incorporación requiere aprobación del propietario.
 - No modificar contratos NXE, API, direcciones de memoria o ABI de otra tarea sin
   registrar la propuesta y obtener acuerdo del responsable de integracion.
 - Antes de entregar cambios de kernel: compilar, probar x86 y documentar el resultado.

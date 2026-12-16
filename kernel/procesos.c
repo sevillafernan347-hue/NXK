@@ -2,6 +2,8 @@
  * Un ID de espacio obsoleto nunca hereda registros de la generacion anterior.
  * El PIT suspende procesos; el kernel y sus tareas conservan cooperacion. */
 #include "procesos.h"
+#include "canales.h"
+#include "canal_abi.h"
 #include "paginas.h"
 #include "paginacion.h"
 #include "tareas.h"
@@ -106,9 +108,12 @@ int nxk_proceso_crear(const void *codigo,size_t n,uint32_t *id) {
     *id=nuevo; return 0;
 }
 int nxk_proceso_cargar_archivo(const char *nombre,uint32_t *id) {
+    return nxk_proceso_cargar_archivo_con_capacidad(nombre,NXK_ESPACIO_DATOS_MAX,id);
+}
+int nxk_proceso_cargar_archivo_con_capacidad(const char *nombre,unsigned capacidad,uint32_t *id) {
     if (!nombre || !id) return -1;
     if (ocupado || !contexto_kernel()) return -3;
-    uint32_t nuevo; int r=nxk_usuario_preparar_archivo(nombre,&nuevo); if (r) return r;
+    uint32_t nuevo; int r=nxk_usuario_preparar_archivo_con_capacidad(nombre,capacidad,&nuevo); if (r) return r;
     r=asociar(nuevo);
     if (r) { nxk_espacio_destruir(nuevo); return r; }
     *id=nuevo; return 0;
@@ -181,6 +186,147 @@ static int permiso_envio(const struct proceso *p,uint32_t destino) {
     if (!(p->info.permisos&NXK_PERM_ENVIAR_MENSAJES)) return -5;
     if (!politica_destinos_valida(p)) return -1;
     return p->info.destinos_restringidos && !destino_incluido(p,destino) ? -5 : 0;
+}
+/* Los objetos usan almacenamiento fijo. Solo la tabla kernel decide
+ * quién puede enviar y conserva la generación completa de cada actor. */
+struct canal {
+    uint32_t generacion,dueno,emisores[NXK_ESPACIOS_MAX];
+    struct nxk_proceso_mensaje cola[NXK_CANAL_COLA_MAX];
+    unsigned primero,cantidad;
+};
+static struct canal canales[NXK_CANALES_MAX];
+
+static void limpiar_canal(struct canal *c) {
+    uint32_t generacion=c->generacion;
+    memset(c,0,sizeof(*c));
+    c->generacion=generacion;
+}
+static int canal_vivo(struct canal *c) {
+    if (!c->dueno) return 0;
+    struct proceso *p=referencia(c->dueno);
+    if (p && !terminal(p)) return 1;
+    limpiar_canal(c);
+    return 0;
+}
+static struct canal *canal_buscar(uint32_t id) {
+    unsigned slot=(id&255u)-1u;
+    if (slot>=NXK_CANALES_MAX) return 0;
+    struct canal *c=&canales[slot];
+    return c->generacion==(id>>8) && canal_vivo(c) ? c : 0;
+}
+static int canal_crear(uint32_t dueno,uint32_t *id) {
+    if (!id) return -1;
+    struct proceso *p=referencia(dueno);
+    if (!p) return -1;
+    if (terminal(p)) return -2;
+    for (unsigned i=0;i<NXK_CANALES_MAX;++i) {
+        struct canal *c=&canales[i];
+        if (canal_vivo(c) || c->generacion==0xffffffu) continue;
+        ++c->generacion;
+        c->dueno=dueno;
+        *id=(c->generacion<<8)|(i+1u);
+        return 0;
+    }
+    return -2;
+}
+static int canal_autorizar(uint32_t dueno,uint32_t id,uint32_t emisor,int permitir) {
+    if ((permitir!=0 && permitir!=1) || !destino_valido(emisor)) return -1;
+    struct canal *c=canal_buscar(id);
+    if (!c) return -1;
+    if (c->dueno!=dueno) return -5;
+    uint32_t *permiso=&c->emisores[(emisor&255u)-1u];
+    if (permitir) {
+        struct proceso *p=referencia(emisor);
+        if (!p) return -1;
+        if (terminal(p)) return -2;
+        *permiso=emisor;
+    } else if (*permiso==emisor) {
+        *permiso=0;
+    }
+    return 0;
+}
+static int canal_enviar(uint32_t emisor,uint32_t id,uint32_t valor) {
+    struct canal *c=canal_buscar(id);
+    struct proceso *p=referencia(emisor);
+    if (!c || !p) return -1;
+    if (terminal(p)) return -2;
+    if (c->emisores[(emisor&255u)-1u]!=emisor) return -5;
+    int permiso=permiso_envio(p,c->dueno);
+    if (permiso) return permiso;
+    if (c->cantidad==NXK_CANAL_COLA_MAX) return -2;
+    unsigned fin=(c->primero+c->cantidad)%NXK_CANAL_COLA_MAX;
+    c->cola[fin]=(struct nxk_proceso_mensaje){emisor,valor};
+    ++c->cantidad;
+    return 0;
+}
+static int canal_recibir(uint32_t dueno,uint32_t id,struct nxk_proceso_mensaje *mensaje) {
+    if (!mensaje) return -1;
+    struct canal *c=canal_buscar(id);
+    if (!c) return -1;
+    if (c->dueno!=dueno) return -5;
+    if (!c->cantidad) return -2;
+    *mensaje=c->cola[c->primero];
+    c->cola[c->primero]=(struct nxk_proceso_mensaje){0};
+    c->primero=(c->primero+1)%NXK_CANAL_COLA_MAX;
+    --c->cantidad;
+    return 0;
+}
+static int canal_cerrar(uint32_t dueno,uint32_t id) {
+    struct canal *c=canal_buscar(id);
+    if (!c) return -1;
+    if (c->dueno!=dueno) return -5;
+    limpiar_canal(c);
+    return 0;
+}
+int nxk_canal_crear(uint32_t dueno,uint32_t *id) {
+    if (!id) return -1;
+    if (ocupado || !contexto_kernel()) return -3;
+    return canal_crear(dueno,id);
+}
+int nxk_canal_autorizar(uint32_t dueno,uint32_t id,uint32_t emisor,int permitir) {
+    if ((permitir!=0 && permitir!=1) || !destino_valido(emisor)) return -1;
+    if (ocupado || !contexto_kernel()) return -3;
+    return canal_autorizar(dueno,id,emisor,permitir);
+}
+int nxk_canal_enviar(uint32_t emisor,uint32_t id,uint32_t valor) {
+    if (ocupado || !contexto_kernel()) return -3;
+    return canal_enviar(emisor,id,valor);
+}
+int nxk_canal_recibir(uint32_t dueno,uint32_t id,struct nxk_proceso_mensaje *mensaje) {
+    if (!mensaje) return -1;
+    if (ocupado || !contexto_kernel()) return -3;
+    return canal_recibir(dueno,id,mensaje);
+}
+int nxk_canal_cerrar(uint32_t dueno,uint32_t id) {
+    if (ocupado || !contexto_kernel()) return -3;
+    return canal_cerrar(dueno,id);
+}
+uint32_t nxk_canal_operar_actual(uint32_t actor,uint32_t op,uint32_t canal,
+                                 uint32_t argumento,uint32_t permiso,struct nxk_proceso_mensaje *salida) {
+    struct proceso *p=referencia(actor);
+    if (!ocupado || !p || p->info.estado!=NXK_PROCESO_EJECUTANDO) return UINT32_MAX;
+    int r;
+    switch (op) {
+        case NXK_CANAL_CREAR: {
+            /* La cuota por propietario evita que una aplicación agote la tabla. */
+            for (unsigned i=0;i<NXK_CANALES_MAX;++i)
+                if (canales[i].dueno==actor) return 0;
+            uint32_t id;
+            return canal_crear(actor,&id) ? 0 : id;
+        }
+        case NXK_CANAL_AUTORIZAR:
+            if (permiso>1) return UINT32_MAX;
+            r=canal_autorizar(actor,canal,argumento,(int)permiso); break;
+        case NXK_CANAL_ENVIAR:
+            r=canal_enviar(actor,canal,argumento); break;
+        case NXK_CANAL_RECIBIR:
+            r=canal_recibir(actor,canal,salida); break;
+        case NXK_CANAL_CERRAR:
+            r=canal_cerrar(actor,canal); break;
+        default: return UINT32_MAX;
+    }
+    /* -2 se reserva en el ABI para las rutas que no ofrecen el servicio. */
+    return r==-2 ? 1u : (uint32_t)r;
 }
 __attribute__((minsize)) static int limitar_destinos(struct proceso *p,const uint32_t *destinos,uint32_t cantidad) {
     if (cantidad>NXK_PROCESO_DESTINOS_MAX || (!destinos && cantidad) || !politica_destinos_valida(p)) return -1;
@@ -633,6 +779,62 @@ int nxk_procesos_demo(void) {
     if (nxk_paginas_libres()!=libres || nxk_paginacion_guardas()!=guardas) fallo=6;
     return fallo ? -fallo : 0;
 }
+int nxk_canales_probar(void) {
+    if (ocupado || !contexto_kernel()) return -3;
+    for (unsigned i=0;i<NXK_ESPACIOS_MAX;++i) {
+        validar_slot(i);
+        if (procesos[i].info.estado) return -2;
+    }
+    static const unsigned char codigo[]={0x31,0xc0,0xcd,0x80};
+    uint32_t dueno,emisor,otro,canal,canal_nuevo,viejo;
+    uint32_t libres=nxk_paginas_libres();
+    struct nxk_proceso_mensaje m={123,456};
+    if (nxk_proceso_crear(codigo,sizeof(codigo),&dueno) ||
+        nxk_proceso_crear(codigo,sizeof(codigo),&emisor) ||
+        nxk_proceso_crear(codigo,sizeof(codigo),&otro) ||
+        nxk_canal_crear(dueno,&canal)) return 1;
+    if (nxk_canal_recibir(dueno,canal,&m)!=-2 || m.origen!=123 || m.valor!=456 ||
+        nxk_canal_autorizar(otro,canal,emisor,1)!=-5 ||
+        nxk_canal_cerrar(otro,canal)!=-5 || nxk_canal_enviar(emisor,canal,7)!=-5 ||
+        nxk_canal_autorizar(dueno,canal,emisor,1)) return 2;
+    for (unsigned i=0;i<NXK_CANAL_COLA_MAX;++i)
+        if (nxk_canal_enviar(emisor,canal,i)) return 3;
+    if (nxk_canal_enviar(emisor,canal,99)!=-2 ||
+        nxk_canal_recibir(otro,canal,&m)!=-5 || m.origen!=123 || m.valor!=456 ||
+        nxk_canal_recibir(dueno,canal,&m) || m.valor || m.origen!=emisor ||
+        nxk_canal_enviar(emisor,canal,NXK_CANAL_COLA_MAX) ||
+        nxk_canal_autorizar(dueno,canal,emisor,0) ||
+        nxk_canal_enviar(emisor,canal,99)!=-5) return 4;
+    for (unsigned i=1;i<=NXK_CANAL_COLA_MAX;++i)
+        if (nxk_canal_recibir(dueno,canal,&m) || m.origen!=emisor || m.valor!=i) return 5;
+    if (nxk_canal_autorizar(dueno,canal,emisor,1) ||
+        nxk_proceso_limitar_destinos(emisor,&otro,1) ||
+        nxk_canal_enviar(emisor,canal,99)!=-5 ||
+        nxk_canal_autorizar(dueno,canal,otro,1) ||
+        nxk_proceso_restringir(otro,0) || nxk_canal_enviar(otro,canal,99)!=-5) return 6;
+    viejo=emisor;
+    if (nxk_proceso_liberar(emisor) ||
+        nxk_proceso_crear(codigo,sizeof(codigo),&emisor) ||
+        emisor==viejo || (emisor&255u)!=(viejo&255u) ||
+        nxk_canal_enviar(emisor,canal,99)!=-5 ||
+        nxk_canal_autorizar(dueno,canal,emisor,1) ||
+        nxk_canal_autorizar(dueno,canal,viejo,0) ||
+        nxk_canal_enviar(emisor,canal,99)) return 7;
+    if (nxk_proceso_cancelar(dueno) || nxk_canal_recibir(dueno,canal,&m)!=-1 ||
+        nxk_canal_crear(emisor,&canal_nuevo) || canal_nuevo==canal ||
+        nxk_canal_cerrar(emisor,canal)!=-1 ||
+        nxk_canal_recibir(emisor,canal_nuevo,&m)!=-2 ||
+        nxk_canal_cerrar(emisor,canal_nuevo)) return 8;
+    uint32_t ids[NXK_CANALES_MAX],salida=123;
+    for (unsigned i=0;i<NXK_CANALES_MAX;++i)
+        if (nxk_canal_crear(emisor,&ids[i])) return 9;
+    if (nxk_canal_crear(emisor,&salida)!=-2 || salida!=123 ||
+        nxk_proceso_liberar(emisor) || nxk_proceso_liberar(dueno) ||
+        nxk_canal_crear(otro,&canal_nuevo) ||
+        nxk_canal_cerrar(otro,canal_nuevo) || nxk_proceso_liberar(otro) ||
+        nxk_paginas_libres()!=libres) return 10;
+    return 0;
+}
 #ifdef NXK_TEST
 __attribute__((minsize)) static int intacto(const struct nxk_proceso_info *p) {
     for (unsigned i=0;i<sizeof(*p);++i) if (((const unsigned char *)p)[i]!=0xa5) return 0;
@@ -740,7 +942,7 @@ __attribute__((minsize)) int nxk_procesos_probar(void) {
         nxk_procesos_ejecutar(1025)!=-1) return 2;
     static const unsigned char salir[]={0xb8,42,0,0,0,0xcd,0x80};
     for (unsigned i=0;i<4;++i) if (nxk_proceso_crear(salir,sizeof(salir),&ids[i])) return 3;
-    if (nxk_paginas_libres()!=libres-20 || nxk_proceso_crear(salir,sizeof(salir),&salida)!=-2 || salida!=0xdeadbeef) return 4;
+    if (nxk_paginas_libres()!=libres-4*nxk_espacio_paginas_base() || nxk_proceso_crear(salir,sizeof(salir),&salida)!=-2 || salida!=0xdeadbeef) return 4;
     for (unsigned i=0;i<4;++i) if (!nxk_proceso_gestionado(ids[i]) ||
         nxk_proceso_enumerar(i,&info) || info.id!=ids[i] || info.estado!=NXK_PROCESO_LISTO ||
         info.permisos!=NXK_PERMISOS_TODOS) return 5;
@@ -832,7 +1034,7 @@ __attribute__((minsize)) int nxk_procesos_probar(void) {
         nxk_proceso_consultar(ids[0],&info) || info.estado!=NXK_PROCESO_DORMIDO || info.dormidas!=1 ||
         nxk_proceso_cancelar(ids[0]) || nxk_proceso_consultar(ids[0],&info) ||
         info.estado!=NXK_PROCESO_CANCELADO || info.despertar || info.turnos!=1 ||
-        nxk_paginas_libres()!=libres-5 || nxk_procesos_ejecutar(4) ||
+        nxk_paginas_libres()!=libres-nxk_espacio_paginas_base() || nxk_procesos_ejecutar(4) ||
         nxk_proceso_liberar(ids[0]) || nxk_paginas_libres()!=libres) return 18;
     if (nxk_procesos_demo()) return 11;
     size_t heap=nxk_heap_used();
@@ -841,6 +1043,11 @@ __attribute__((minsize)) int nxk_procesos_probar(void) {
 }
 #endif
 #else
+int nxk_canal_crear(uint32_t d,uint32_t *id) { (void)d;(void)id;return -64; }
+int nxk_canal_autorizar(uint32_t d,uint32_t id,uint32_t e,int p) { (void)d;(void)id;(void)e;(void)p;return -64; }
+int nxk_canal_enviar(uint32_t e,uint32_t id,uint32_t v) { (void)e;(void)id;(void)v;return -64; }
+int nxk_canal_recibir(uint32_t d,uint32_t id,struct nxk_proceso_mensaje *m) { (void)d;(void)id;(void)m;return -64; }
+int nxk_canal_cerrar(uint32_t d,uint32_t id) { (void)d;(void)id;return -64; }
 int nxk_proceso_limitar_destinos(uint32_t id,const uint32_t *d,uint32_t c) { (void)id;(void)d;(void)c;return -64; }
 int nxk_proceso_limitar_destinos_actual(uint32_t id,const uint32_t *d,uint32_t c) { (void)id;(void)d;(void)c;return -64; }
 int nxk_proceso_destino_permitido(uint32_t id,uint32_t d) { (void)id;(void)d;return -64; }
@@ -852,6 +1059,9 @@ int nxk_proceso_restringir(uint32_t id,uint32_t m) { (void)id;(void)m;return -64
 int nxk_proceso_restringir_actual(uint32_t id,uint32_t m) { (void)id;(void)m;return -64; }
 int nxk_procesos_resumen(struct nxk_procesos_resumen *s) { (void)s;return -64; }
 int nxk_proceso_crear(const void *c,size_t n,uint32_t *id) { (void)c;(void)n;(void)id;return -64; }
+int nxk_proceso_cargar_archivo_con_capacidad(const char *nombre,unsigned capacidad,uint32_t *id) {
+    (void)nombre;(void)capacidad;(void)id;return -64;
+}
 int nxk_proceso_cargar_archivo(const char *n,uint32_t *id) { (void)n;(void)id;return -64; }
 int nxk_proceso_consultar(uint32_t id,struct nxk_proceso_info *s) { (void)id;(void)s;return -64; }
 int nxk_proceso_enumerar(unsigned i,struct nxk_proceso_info *s) { (void)i;(void)s;return -64; }

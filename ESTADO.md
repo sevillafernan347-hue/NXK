@@ -1,12 +1,22 @@
 # Estado de NXK
 
-Versión actual: 0.0.45. Cuatro procesos CPL3 con memoria privada, preempcion,
+Versión de desarrollo 0.0.54. Cuatro procesos CPL3 con memoria privada, preempcion,
 esperas, mensajes, resultados, permisos y listas de archivos por proceso.
+NXFC1 admite dos catálogos de solo lectura, con diagnóstico por banco en x86.
+Ver ENTREGA-CATALOGOS-NXFC.md.
+NXPD1 separa los fallos antes de publicar de las confirmaciones inciertas.
+Ver ENTREGA-PERSISTENCIA-CONFIRMACION.md.
+NXFS2 aísla los fallos de precarga y visita archivos cortos en una pasada.
+Ver ENTREGA-NXFS-INTEGRIDAD.md.
 Datos privados con proteccion RO/RW por pagina y validacion de buffers.
+Perfil opcional de 24 páginas (96 KiB), ver ENTREGA-DATOS-AMPLIOS.md.
+Canales IPC con cola FIFO, autorización y revocación por objeto.
+NXE2 gestionado puede operarlos por INT 0x81/28. Ver ENTREGA-IPC-USUARIO.md.
+Ver ENTREGA-IPC-CANALES.md.
 Filtro saliente de mensajes por IDs completos y experimento grafico MINI NXK.
 Diagnostico kernel de fragmentacion fisica y coherencia de mapas/contadores.
-Tablas, codigo y pila con respaldos fisicos independientes. Creacion con
-rollback y destruccion con validacion completa antes de liberar paginas.
+Cada proceso conserva sus tablas entre turnos. El asignador reserva de una
+vez las páginas dispersas del espacio o sus datos y valida la lista al destruirlo.
 ATA: lectura e identificacion solo publican al cerrar BSY/DRQ, con errores
 diferenciados y pruebas de fallos usando el controlador real con puertos simulados.
 Diagnostico ATA independiente por unidad: fases, resultado, registros y sondeos;
@@ -17,7 +27,7 @@ El canal IDE primario se puede reiniciar desde la consola. NXFS invalida
 su catálogo cuando el canal se reinicia. Ver ENTREGA-REINICIO-ATA.md.
 IDENTIFY comprueba reposo antes de emitir. NXFS exige cabeceras canonicas.
 Mostrar contenido NXFS reutiliza un buffer y verifica antes de emitir bytes.
-Modo usuario muestra archivos NXFS de 4 KiB mediante tramos verificados.
+Modo usuario y procesos CPL3 muestran archivos NXFS mediante tramos verificados.
 La consulta de archivos visibles indica origen y longitud sin usar ATA.
 NXFS distingue un volumen montado sin archivos de un volumen desmontado.
 El desmontaje invalida el catalogo y los datos que esperaban la siguiente lectura.
@@ -28,6 +38,13 @@ La consola permite avanzar a mano, consultar y cancelar la tarea.
 Las lecturas NXFS de procesos gestionados también avanzan entre turnos.
 El kernel protege las páginas de destino y comprueba la huella completa
 antes de entregar bytes. Consulta ENTREGA-LECTURA-DIFERIDA.md.
+NXFS2 amplía la lectura de disco por encima de 4 KiB con una tabla de huellas
+por sector y ventanas acotadas de 4 KiB. NXFS1 mantiene su límite histórico.
+El creador limita las imágenes NXFS2 a 128 MiB; el controlador sigue siendo
+de solo lectura. Un proceso CPL3 en QEMU y la consola en VirtualBox leyeron
+70.000 bytes. La demo directa `usuario nextry` conserva su
+límite temporal de 100 ticks; usa procesos para lecturas largas. Ver
+ENTREGA-NXFS-EXTENSO.md.
 El controlador ATA conserva las fases de la lectura entre turnos de
 procesos. `discos estado` identifica un sector pendiente o descartado.
 Consulta ENTREGA-ATA-COOPERATIVA.md.
@@ -36,8 +53,10 @@ los registros extendidos. Las lecturas completas de NXFS en procesos
 gestionados pueden ceder igual que las lecturas por tramos.
 Consulta ENTREGA-SEGURIDAD-CPL3.md.
 El arranque x86 elige PAE con NX cuando el procesador lo permite.
-La pila y los datos de CPL3 llevan NX. Cada espacio conserva sus cinco
-páginas básicas y las de datos opcionales. Consulta ENTREGA-PAGINACION-NX.md.
+La pila y los datos de CPL3 llevan NX en ese modo. Cada espacio ocupa cuatro
+páginas básicas en modo clásico y cinco con PAE, más los datos opcionales.
+El arranque valida la RAM de las tablas que instalará. Consulta
+[la entrega de memoria](ENTREGA-MEMORIA-TURNOS.md).
 Siguientes hitos en PENDIENTES-KERNEL.md.
 
 Auditoria de procedencia: matriz alfanumerica de MINI NXK redibujada para el

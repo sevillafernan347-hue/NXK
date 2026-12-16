@@ -51,8 +51,11 @@ class BuffersNextry(unittest.TestCase):
             valores=['"a"' if t=='texto' else '1' for t in tipos]
             with self.subTest(nombre=nombre):
                 self.error('numero '+nombre, r'\(')
-                self.error('numero '+nombre+'()', 'expresion')
-                self.error('numero '+nombre+'('+', '.join(valores[:-1])+')', ',')
+                if tipos:
+                    self.error('numero '+nombre+'()', 'expresion')
+                    self.error('numero '+nombre+'('+', '.join(valores[:-1])+')', ',')
+                else:
+                    self.assertIn('nxk_es_'+nombre+'()', compilar(self.fuente('numero '+nombre+'()')))
                 self.error('numero '+nombre+'('+', '.join(valores+['1'])+')', r'\)')
 
     def test_resultado_es_entero(self):

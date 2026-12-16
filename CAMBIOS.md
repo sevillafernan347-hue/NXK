@@ -3,6 +3,37 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.54 · Recuperación de catálogos NXFC1
+
+El kernel x86 elige entre dos catálogos de archivos y permite abrir la generación
+anterior desde la consola. El empaquetador puede incluir dos versiones distintas
+de un archivo en una imagen nueva. [Uso y pruebas](ENTREGA-CATALOGOS-NXFC.md).
+
+## v0.0.48 · Lectura contigua de NXFS2
+
+El proceso reutiliza el último sector verificado al pedir el tramo siguiente.
+La consola agrega el salto de línea al final del archivo. La verificación
+explícita vuelve a comprobar todo el índice del disco, incluido su relleno.
+[Mediciones y pruebas](ENTREGA-NXFS-LECTURA-CONTIGUA.md).
+
+## v0.0.47 · Lectura de archivos NXFS2 extensos
+
+- Se agrega NXFS2 con huellas por sector; NXFS1 conserva su formato y límite.
+- El montaje valida los límites del disco y rechaza intervalos solapados.
+- Las lecturas parciales, diferidas y `visitar` usan ventanas acotadas de 4 KiB.
+- Se corrige un ocultamiento de variable que podía copiar más bytes que la capacidad pedida en lecturas diferidas entre sectores.
+- El generador conserva NXFS1 en imágenes pequeñas y selecciona NXFS2 si algún archivo supera 4 KiB; limita la imagen a 128 MiB.
+- Pruebas host cubren 70.000 bytes, tabla de varios sectores, límites y corrupción; QEMU cubre una app CPL3 que lee 10.000 bytes.
+- [Formato, resultados y pendientes](ENTREGA-NXFS-EXTENSO.md).
+
+## v0.0.46 · Memoria de procesos entre turnos (rama local)
+
+- Las reservas físicas dispersas se publican como un lote completo.
+- Los procesos conservan su mapa privado y ven las guardas del heap del kernel.
+- En x86 clásico, cuatro procesos ocupan 16 páginas básicas. Con PAE ocupan 20.
+- El arranque comprueba el intervalo E820 de las tablas del modo elegido.
+- [Mediciones y pruebas](ENTREGA-MEMORIA-TURNOS.md).
+
 ## v0.0.45 · Paginación PAE y protección NX
 
 - El arranque x86 detecta PAE, MSR y NX. Con soporte activa esas
