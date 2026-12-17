@@ -688,7 +688,7 @@ void kernel_main(void) {
             put('\n'); line[length] = 0;
             if (nxk_equal(line, "help")) print("help | version | mem | tiempo | semaforos | mutex | tareas | usuario | usuario fallos | archivos | discos | discos estado | espacios | pci | pci red | pci almacenamiento | halt\nejecutar hola.nxe | ejecutar hola.exe\nproceso resumen | proceso dependencias | proceso dormir | proceso preempcion | proceso demo | proceso cargar nombre.nxe | proceso cargar-amplio nombre.nxe | proceso listar | proceso paso ID\nproceso ejecutar | proceso liberar ID\nproceso enviar ID VALOR | proceso cancelar ID\nproceso permisos ID MASCARA\nproceso memoria ID LIMITE\nproceso proteger ID BASE CANTIDAD ESCRITURA\nproceso destinos ID [ID1,ID2]\nproceso archivos ID [nombre1,nombre2]\nusuario espacios | usuario listar | usuario cargar archivo.nxe | usuario turno ID | usuario liberar ID\nusuario estado | usuario historial | usuario nulo | usuario bucle | usuario texto | usuario nextry\nejecutar usuario nombre.nxe\nvolumen montar | volumen estado | volumen desmontar | volumen listar | volumen leer nombre\n"
 #if defined(__i386__)
-                "volumen montar anterior | volumen verificar | discos reiniciar\nproceso canales\nvolumen iniciar nombre | volumen paso | volumen progreso | volumen cancelar\nproceso ejecutar N (1..1024)\n"
+                "proceso cargar-extendido nombre.nxe\nvolumen montar anterior | volumen verificar | discos reiniciar\nproceso canales\nvolumen iniciar nombre | volumen paso | volumen progreso | volumen cancelar\nproceso ejecutar N (1..1024)\n"
 #endif
                 "escribir nombre texto | agregar nombre texto\nleer nombre | archivo info nombre | borrar nombre | renombrar nombre nuevo\ncopiar origen destino (a RAM, sin reemplazar)\npersistencia guardar | persistencia cargar (reemplaza RAM)"
 #if defined(__i386__)
@@ -950,11 +950,24 @@ void kernel_main(void) {
             else if (nxk_equal(line,"proceso demo")) {
                 print(nxk_procesos_demo() ? "No se pudo verificar procesos.\n" : "Procesos cooperativos: registros y punto de ejecucion conservados.\n");
             }
-            else if (prefijo(line,"proceso cargar ") || prefijo(line,"proceso cargar-amplio ")) {
+            else if (prefijo(line,"proceso cargar ") || prefijo(line,"proceso cargar-amplio ")
+#if defined(__i386__)
+                     || prefijo(line,"proceso cargar-extendido ")
+#endif
+            ) {
                 uint32_t id;
-                int amplio=prefijo(line,"proceso cargar-amplio ");
-                const char *nombre=line+(amplio ? sizeof("proceso cargar-amplio ")-1 : sizeof("proceso cargar ")-1);
-                unsigned capacidad=amplio ? NXK_ESPACIO_DATOS_AMPLIO : NXK_ESPACIO_DATOS_MAX;
+                unsigned capacidad=NXK_ESPACIO_DATOS_MAX;
+                const char *nombre=line+sizeof("proceso cargar ")-1;
+                if (prefijo(line,"proceso cargar-amplio ")) {
+                    capacidad=NXK_ESPACIO_DATOS_AMPLIO;
+                    nombre=line+sizeof("proceso cargar-amplio ")-1;
+                }
+#if defined(__i386__)
+                else if (prefijo(line,"proceso cargar-extendido ")) {
+                    capacidad=NXK_ESPACIO_DATOS_EXTENDIDO;
+                    nombre=line+sizeof("proceso cargar-extendido ")-1;
+                }
+#endif
                 if (nxk_proceso_cargar_archivo_con_capacidad(nombre,capacidad,&id)) print("No se pudo cargar proceso.\n");
                 else { print("Proceso ID "); number(id); put('\n'); }
             }

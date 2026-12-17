@@ -23,7 +23,7 @@ int nxk_espacio_cuota(uint32_t id,uint32_t *salida);
  * 0 exito; -1 contrato/ID; -2 tabla llena/activo al destruir;
  * -3 contexto no permitido; -4 memoria fisica insuficiente. */
 int nxk_espacio_crear(const void *codigo,size_t longitud,uint32_t *id);
-/* El núcleo elige la capacidad al crear el espacio: cuatro o 24 páginas. */
+/* Perfiles de cuatro, 24 o 128 páginas. Solo el extendido usa la ventana alta. */
 int nxk_espacio_crear_con_capacidad(const void *codigo,size_t longitud,unsigned capacidad,uint32_t *id);
 int nxk_espacio_consultar(uint32_t id,struct nxk_espacio_info *salida);
 /* Slot0..3: -2 vacio; -1 contrato. Errores conservan salida. */

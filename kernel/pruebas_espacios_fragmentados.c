@@ -95,6 +95,9 @@ __attribute__((minsize)) int nxk_espacios_fragmentados_probar(void) {
         liberados|=1u<<i;
     }
     fallo=6;
+    uint32_t salida_extendida=0xdeadbeef;
+    if (nxk_espacio_crear_con_capacidad(&codigo,1,NXK_ESPACIO_DATOS_EXTENDIDO,&salida_extendida)!=-4 ||
+        salida_extendida!=0xdeadbeef || nxk_paginas_libres()!=base) goto limpiar;
     if (nxk_paginas_diagnostico(&antes) || antes.libres!=base ||
         antes.mayor_bloque!=1 || antes.bloques_libres!=base ||
         nxk_espacio_crear(&codigo,1,&id) || id!=referencia+256 || nxk_paginas_libres() ||

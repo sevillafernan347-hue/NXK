@@ -28,7 +28,9 @@ amplia el cargador BIOS ni se cambian las direcciones de aplicaciones.
 Cada proceso usa otro CR3, código virtual 0x400000 RO, pila 0x401000 RW y
 datos a partir de 0x402000. El perfil normal admite cuatro páginas y el amplio
 24. Los respaldos físicos se obtienen bajo demanda a partir de 8 MiB. Cada
-región de datos mantiene su longitud lógica en bytes.
+región de datos mantiene su longitud lógica en bytes. El perfil extendido usa
+128 páginas de datos entre 0x403e0000 y 0x40460000. Dos tablas privadas cubren
+la ventana, fuera del primer GiB donde el kernel accede a sus alias físicos.
 [Contrato de regiones](ENTREGA-REGIONES-PRIVADAS.md).
 En modo clásico el proceso reserva directorio, tabla de usuario, código y
 pila. Con PAE reserva además el PDPT. Las tablas que cubren las guardas del

@@ -16,6 +16,12 @@ static uint32_t resultado_buffer(uint32_t resultado) {
     if (resultado==UINT32_C(0xfffffffe)) nxk_es_fallo(0);
     return resultado;
 }
+/* El perfil del proceso lo decide el kernel. Aceptar ambas ventanas sin
+ * autorizar huecos ni cruces entre ellas en los punteros del runtime. */
+static int direccion_datos(uint32_t p,uint32_t bytes) {
+    return (p>=NXK_ESPACIO_DATOS && p<NXK_ESPACIO_DATOS_FIN && bytes<=NXK_ESPACIO_DATOS_FIN-p) ||
+        (p>=NXK_ESPACIO_EXTENDIDO_BASE && p<NXK_ESPACIO_EXTENDIDO_FIN && bytes<=NXK_ESPACIO_EXTENDIDO_FIN-p);
+}
 static uint32_t operar_region(uint32_t operacion,uint32_t argumento,uint32_t longitud) {
     uint32_t resultado=NXK_SERVICIO_REGION;
     __asm__ volatile("int $0x81":"+a"(resultado):"b"(operacion),"c"(argumento),"d"(longitud):"memory","cc");
@@ -23,7 +29,7 @@ static uint32_t operar_region(uint32_t operacion,uint32_t argumento,uint32_t lon
 }
 uint32_t nxk_es_reservar_region(uint32_t longitud) {
     uint32_t r=operar_region(NXK_REGION_RESERVAR,longitud,0);
-    if (r && (r<NXK_ESPACIO_DATOS || r>=NXK_ESPACIO_DATOS_FIN || (r&4095u))) nxk_es_fallo(0);
+    if (r && ((r&4095u) || !direccion_datos(r,1))) nxk_es_fallo(0);
     return r;
 }
 uint32_t nxk_es_redimensionar_region(uint32_t base,uint32_t longitud) {
@@ -31,7 +37,7 @@ uint32_t nxk_es_redimensionar_region(uint32_t base,uint32_t longitud) {
 }
 uint32_t nxk_es_tamano_region(uint32_t base) {
     uint32_t r=operar_region(NXK_REGION_TAMANO,base,0);
-    if (r>NXK_ESPACIO_DATOS_AMPLIO*4096u) nxk_es_fallo(0);
+    if (r>NXK_ESPACIO_DATOS_EXTENDIDO*4096u) nxk_es_fallo(0);
     return r;
 }
 
@@ -146,7 +152,7 @@ void nxk_es_limitar_memoria(uint32_t cuota) {
 uint32_t nxk_es_cuota_memoria(void) {
     uint32_t r=22;
     __asm__ volatile("int $0x81":"+a"(r)::"memory","cc");
-    if (r>NXK_ESPACIO_DATOS_AMPLIO) nxk_es_fallo(0);
+    if (r>NXK_ESPACIO_DATOS_EXTENDIDO) nxk_es_fallo(0);
     return r;
 }
 /* La tabla se copia a la pila propia; no prestar cadenas de la app al PCB.
@@ -183,14 +189,14 @@ void nxk_es_limitar_destinos(uint32_t cantidad,uint32_t a,uint32_t b,uint32_t c,
 uint32_t nxk_es_reservar_pagina(void) {
     uint32_t r=18;
     __asm__ volatile("int $0x81":"+a"(r)::"memory","cc");
-    if (r && (r<NXK_ESPACIO_DATOS || r>=NXK_ESPACIO_DATOS_FIN || (r&4095u))) nxk_es_fallo(0);
+    if (r && ((r&4095u) || !direccion_datos(r,1))) nxk_es_fallo(0);
     return r;
 }
 uint32_t nxk_es_reservar_paginas(uint32_t cantidad) {
     uint32_t r=23;
     __asm__ volatile("int $0x81":"+a"(r):"b"(cantidad):"memory","cc");
-    if (r && (!cantidad || cantidad>NXK_ESPACIO_DATOS_AMPLIO || (r&4095u) || r<NXK_ESPACIO_DATOS ||
-        r>NXK_ESPACIO_DATOS_FIN-cantidad*4096u)) nxk_es_fallo(0);
+    if (r && (!cantidad || cantidad>NXK_ESPACIO_DATOS_EXTENDIDO || (r&4095u) ||
+        !direccion_datos(r,cantidad*4096u))) nxk_es_fallo(0);
     return r;
 }
 uint32_t nxk_es_liberar_paginas(uint32_t direccion,uint32_t cantidad) {
@@ -223,7 +229,7 @@ uint32_t nxk_es_escritura_pagina(uint32_t direccion) {
  * Se comprueba alineacion e intervalo completo. Si ya fue liberada, la CPU
  * provoca fallo de pagina que termina solo esta aplicacion. */
 static void comprobar_entero(uint32_t direccion) {
-    if (direccion<NXK_ESPACIO_DATOS || direccion>NXK_ESPACIO_DATOS_FIN-sizeof(uint32_t) || (direccion&3u)) nxk_es_fallo(0);
+    if ((direccion&3u) || !direccion_datos(direccion,sizeof(uint32_t))) nxk_es_fallo(0);
 }
 uint32_t nxk_es_leer_entero(uint32_t direccion) {
     comprobar_entero(direccion);

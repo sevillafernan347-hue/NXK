@@ -52,7 +52,7 @@ __attribute__((minsize)) static int probar_lista(void) {
     if (nxk_paginas_liberar_lista(lista,2)!=-2 ||
         nxk_paginas_liberar_lista(0,1)!=-1 ||
         nxk_paginas_liberar_lista(lista,0)!=-1 ||
-        nxk_paginas_liberar_lista(lista,33)!=-1 ||
+        nxk_paginas_liberar_lista(lista,NXK_PAGINAS_LISTA_MAX+1)!=-1 ||
         nxk_paginas_liberar_lista(lista,UINT32_MAX)!=-1) return 4;
     uint32_t invalidas[]={0,0x7ff000,0x40000000,UINT32_MAX,paginas[0]+1,paginas[0]};
     for (unsigned i=0;i<sizeof(invalidas)/sizeof(*invalidas);++i) {
@@ -78,7 +78,7 @@ __attribute__((minsize)) static int probar_lista(void) {
     /* El rechazo conserva incluso el primer elemento del vector de salida. */
     memset(lista,0xa5,sizeof(lista));
     if (nxk_paginas_reservar_lista(0,1)!=-1 || nxk_paginas_reservar_lista(lista,0)!=-1 ||
-        nxk_paginas_reservar_lista(lista,33)!=-1 || nxk_paginas_reservar_lista(lista,UINT32_MAX)!=-1)
+        nxk_paginas_reservar_lista(lista,NXK_PAGINAS_LISTA_MAX+1)!=-1 || nxk_paginas_reservar_lista(lista,UINT32_MAX)!=-1)
         return 15;
     for (unsigned i=0;i<32;++i) if (lista[i]!=0xa5a5a5a5) return 16;
     /* Limite de 32 miembros. La propia lista esta en la primera pagina que

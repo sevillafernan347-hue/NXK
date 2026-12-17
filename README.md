@@ -1,7 +1,11 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.57** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.58** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+El perfil optativo `proceso cargar-extendido nombre.nxe` ofrece **512 KiB**
+de datos privados repartidos en dos tablas de páginas.
+[Ventana extendida y ejemplo](ENTREGA-VENTANA-VIRTUAL.md).
 
 Los procesos NEXTRY en x86 pueden reservar y redimensionar regiones privadas
 en bytes. Al recortarlas, el kernel limpia los bytes retirados y devuelve las

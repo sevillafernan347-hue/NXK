@@ -3,6 +3,11 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.58 · Ventana extendida de datos privados
+
+`proceso cargar-extendido` habilita dos tablas de datos y una cuota de 512 KiB
+por proceso x86. [Diseño y pruebas](ENTREGA-VENTANA-VIRTUAL.md).
+
 ## v0.0.57 · Regiones privadas redimensionables
 
 NEXTRY puede reservar, consultar y redimensionar regiones de datos en bytes.
