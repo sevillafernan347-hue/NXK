@@ -35,11 +35,15 @@ PALABRAS = set('funcion fin variable constante si sino mientras repetir veces '
                'enviar_esperando esperar_proceso finalizar restringir_permisos permisos_actuales '
                'reservar_pagina liberar_pagina reservar_paginas liberar_paginas proteger_paginas escritura_pagina leer_entero escribir_entero limitar_archivos limitar_memoria cuota_memoria '
                'leer_archivo_en guardar_archivo_desde mostrar_memoria recibir_en_memoria esperar_en_memoria limitar_destinos '
+               'reservar_region redimensionar_region tamano_region '
                'crear_canal autorizar_canal enviar_canal recibir_canal cerrar_canal '
                'romper continuar entero logico texto guardar_archivo mostrar_archivo borrar_archivo agregar_archivo renombrar_archivo copiar_archivo'.split())
 # Firmas de las expresiones de buffers/memoria: el kernel valida rangos y plazos;
 # el compilador comprueba aridad y tipos sin convertir un texto en direccion.
 INTRINSECOS_BUFFER = {
+    'reservar_region': ('entero',),
+    'redimensionar_region': ('entero', 'entero'),
+    'tamano_region': ('entero',),
     'crear_canal': (),
     'autorizar_canal': ('entero', 'entero', 'entero'),
     'enviar_canal': ('entero', 'entero'),

@@ -84,6 +84,9 @@ void nxk_es_limitar_destinos(uint32_t n,uint32_t a,uint32_t b,uint32_t c,uint32_
 uint32_t nxk_es_reservar_paginas(uint32_t n) { (void)n; nxk_es_fallo(0); }
 uint32_t nxk_es_liberar_paginas(uint32_t p,uint32_t n) { (void)p;(void)n; nxk_es_fallo(0); }
 uint32_t nxk_es_proteger_paginas(uint32_t p,uint32_t n,uint32_t e) { (void)p;(void)n;(void)e; nxk_es_fallo(0); }
+uint32_t nxk_es_reservar_region(uint32_t n) { (void)n; nxk_es_fallo(0); }
+uint32_t nxk_es_redimensionar_region(uint32_t p,uint32_t n) { (void)p;(void)n; nxk_es_fallo(0); }
+uint32_t nxk_es_tamano_region(uint32_t p) { (void)p; nxk_es_fallo(0); }
 uint32_t nxk_es_crear_canal(void) { nxk_es_fallo(0); }
 uint32_t nxk_es_autorizar_canal(uint32_t canal,uint32_t emisor,uint32_t permitir) { (void)canal; (void)emisor; (void)permitir; nxk_es_fallo(0); }
 uint32_t nxk_es_enviar_canal(uint32_t canal,uint32_t valor) { (void)canal; (void)valor; nxk_es_fallo(0); }

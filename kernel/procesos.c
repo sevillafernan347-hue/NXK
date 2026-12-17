@@ -857,6 +857,18 @@ __attribute__((minsize)) static int probar_buffers(uint32_t id) {
     if (nxk_proceso_cancelar(id) || nxk_espacio_liberar_pagina(id,a) ||
         nxk_espacio_liberar_pagina(id,b)) fallo=1;
     p->info.estado=NXK_PROCESO_LISTO; p->info.ultimo.salida=0;
+    if (nxk_espacio_reservar_region(id,8192,&a)) return 1;
+    p->recepcion_pendiente=1;
+    p->buffer_mensaje=a+4090;
+    uint32_t longitud=0;
+    if (nxk_espacio_redimensionar_region(id,a,4096)!=-5 ||
+        nxk_espacio_redimensionar_region(id,a,4090)!=-5 ||
+        nxk_espacio_tamano_region(id,a,&longitud) || longitud!=8192) fallo=1;
+    p->recepcion_pendiente=0;
+    if (nxk_espacio_redimensionar_region(id,a,4090) ||
+        nxk_espacio_validar_rango(id,a+4089,2,0)!=-2 ||
+        nxk_espacio_validar_rango(id,a+4089,1,0) ||
+        nxk_espacio_redimensionar_region(id,a,0)) fallo=1;
     return fallo;
 }
 /* La lista es metadato de esta generacion: rechazos conservan el filtro y

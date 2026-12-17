@@ -39,6 +39,14 @@ int nxk_espacio_reservar_pagina(uint32_t id,uint32_t *direccion);
  * -1 rango/hueco,-3 contexto,-4 asignador corrupto,-5 alguna pagina retenida. */
 int nxk_espacio_reservar_paginas(uint32_t id,uint32_t cantidad,uint32_t *direccion);
 int nxk_espacio_liberar_paginas(uint32_t id,uint32_t direccion,uint32_t cantidad);
+/* Regiones en bytes, en la misma cuota de datos. La reserva entrega una base
+ * alineada. Cambiar tamaño exige la base exacta; cero libera toda la región.
+ * -1 contrato, -2 cuota o extensión ocupada, -3 contexto, -4 asignador,
+ * -5 salida pendiente en una página cuyo contenido se limpia o libera.
+ * El crecimiento usa páginas RW en cero y conserva el permiso anterior. */
+int nxk_espacio_reservar_region(uint32_t id,uint32_t longitud,uint32_t *direccion);
+int nxk_espacio_redimensionar_region(uint32_t id,uint32_t direccion,uint32_t longitud);
+int nxk_espacio_tamano_region(uint32_t id,uint32_t direccion,uint32_t *longitud);
 /* Direccion inicial exacta de una pagina reservada; -1 ID/direccion/reserva,
  * -3 contexto, -4 fallo del gestor fisico, -5 buffer IPC pendiente sobre ella.
  * Invalida el TLB antes de devolver. */

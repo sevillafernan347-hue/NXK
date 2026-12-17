@@ -5,6 +5,11 @@ Quedan la validación con firmware físico, la ampliación de formatos y direcci
 GOP y la prueba con Secure Boot firmado.
 [Casos de prueba y límites](ENTREGA-UEFI-X64-GOP.md).
 
+**Memoria.** Las regiones de datos CPL3 ya se redimensionan en v0.0.57 dentro
+de la cuota del proceso. Queda ampliar el código y la pila de usuario y
+generalizar el espacio virtual a varias tablas de hojas.
+[Contrato y pruebas](ENTREGA-REGIONES-PRIVADAS.md).
+
 En v0.0.54 se pueden leer dos generaciones de catálogo NXFC1. El siguiente
 hito de almacenamiento es reservar extensiones para una actualización conservando
 las de ambas generaciones y probar cuándo se pueden reutilizar tras una interrupción.
@@ -14,7 +19,7 @@ La tabla siguiente registra la base v0.0.48.
 
 | Área | Estado comprobado | Siguiente evidencia necesaria |
 | --- | --- | --- |
-| Memoria, procesos y planificación | Páginas físicas, espacios CPL3, permisos RO/RW, NX, preempción y mapas persistentes entre turnos | Regiones privadas de tamaño variable, más recursos por proceso y sincronización probada antes de SMP |
+| Memoria, procesos y planificación | Páginas físicas, espacios CPL3, permisos RO/RW, NX, preempción y mapas persistentes entre turnos | Varias tablas de hojas, más recursos por proceso y sincronización probada antes de SMP |
 | Sistemas de archivos y controladores | RAMFS, NXFS1 y NXFS2 de solo lectura; NXFS2 verifica por sector y procesa archivos mayores de 4 KiB en ventanas acotadas; ATA PIO cooperativo y PCI | Directorios, varios volúmenes, escritura NXFS y más controladores; ampliar la matriz VirtualBox |
 | Seguridad, estabilidad y originalidad | Aislamiento CPL3, límites de segmento, permisos por página y comprobación de rangos, solapamientos, relleno y huellas; fallos ATA host en tabla/datos y regresiones QEMU | Fuzzing de tablas y cabeceras, fallos ATA en cada fase, prueba física en ASUS y auditoría de procedencia continua |
 | Rendimiento y optimización | QEMU cuantifica reservas y preparación de mapas; ambos mapas de procesos arrancan en VirtualBox | Perfiles de planificador y E/S. Medir latencia y memoria antes de optimizar |
@@ -67,7 +72,7 @@ validar el cargador futuro con un WAD libre que permita su uso.
 
 VirtualBox con IDE PIIX4 montó NXFS2 y su consola devolvió 70.000 bytes
 exactos. En QEMU se comprobó la lectura desde un proceso. Quedan pendientes
-la ASUS física y las regiones de datos de tamaño variable para NXE2.
+la ASUS física y ampliar la ventana virtual de los procesos NXE2.
 
 Cada entrega debe incluir pruebas negativas y conservar aplicaciones anteriores.
 No se habilita una capacidad solo por agregar su nombre al listado.

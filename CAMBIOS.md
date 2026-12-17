@@ -3,6 +3,12 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.57 · Regiones privadas redimensionables
+
+NEXTRY puede reservar, consultar y redimensionar regiones de datos en bytes.
+El crecimiento conserva la dirección y los permisos de las páginas existentes.
+[Uso y pruebas](ENTREGA-REGIONES-PRIVADAS.md).
+
 ## v0.0.56 · Arranque UEFI x64 y consola GOP
 
 El firmware x64 puede cargar NXK por BOOTX64.EFI. El kernel dibuja su consola

@@ -1,7 +1,9 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.56. Cuatro procesos CPL3 con memoria privada, preempcion,
+Versión de desarrollo 0.0.57. Cuatro procesos CPL3 con memoria privada, preempcion,
 esperas, mensajes, resultados, permisos y listas de archivos por proceso.
+Los procesos CPL3 administran regiones de datos medidas en bytes.
+Ver ENTREGA-REGIONES-PRIVADAS.md.
 UEFI IA32 usa el mismo kernel x86 que BIOS. La variante x64 incorpora UEFI y
 una consola GOP. Ver ENTREGA-UEFI-X64-GOP.md.
 NXFC1 admite dos catálogos de solo lectura, con diagnóstico por banco en x86.

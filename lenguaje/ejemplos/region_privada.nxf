@@ -1,0 +1,52 @@
+# Caso real de una región en bytes que crece y conserva su dirección.
+# Compilar como NXE2 y cargar con «proceso cargar».
+funcion inicio
+    afirmar reservar_region(0) == 0
+    afirmar reservar_region(0xffffffff) == 0
+    entero base = reservar_region(4100)
+    afirmar base == 0x402000
+    afirmar tamano_region(base) == 4100
+    afirmar tamano_region(base + 4096) == 0
+    afirmar redimensionar_region(base + 4096, 8192) == 0xffffffff
+    afirmar liberar_pagina(base + 4096) == 0xffffffff
+    escribir_entero base, proceso_actual()
+    escribir_entero base + 4096, 0x1234004d
+    # El búfer de un servicio respeta la longitud exacta.
+    afirmar mostrar_memoria(base + 4100, 1) == 0xffffffff
+    afirmar proteger_paginas(base, 1, 0) == 0
+
+    entero segunda = reservar_region(65)
+    afirmar segunda == base + 8192
+    afirmar tamano_region(segunda) == 65
+    afirmar redimensionar_region(base, 8193) == 0xfffffffe
+    afirmar redimensionar_region(segunda, 0) == 0
+    entero vecino = reservar_pagina()
+    afirmar vecino == base + 8192
+    afirmar redimensionar_region(base, 8193) == 0xfffffffe
+    afirmar tamano_region(base) == 4100
+    afirmar leer_entero(base + 4096) == 0x1234004d
+    afirmar liberar_pagina(vecino) == 0
+    afirmar redimensionar_region(base, 8196) == 0
+    afirmar tamano_region(base) == 8196
+    afirmar leer_entero(base + 8192) == 0
+    afirmar escritura_pagina(base) == 0
+    afirmar escritura_pagina(base + 8192) == 1
+    afirmar redimensionar_region(base, 16385) == 0xffffffff
+    escribir_entero base + 8192, 123
+    ceder
+
+    afirmar leer_entero(base) == proceso_actual()
+    afirmar redimensionar_region(base, 4097) == 0
+    afirmar tamano_region(base) == 4097
+    afirmar redimensionar_region(base, 4100) == 0
+    # Se conserva el primer byte (77) y se limpian los tres recortados.
+    afirmar leer_entero(base + 4096) == 77
+    afirmar redimensionar_region(base, 8196) == 0
+    afirmar leer_entero(base + 8192) == 0
+    afirmar redimensionar_region(base, 0) == 0
+    afirmar tamano_region(base) == 0
+    afirmar redimensionar_region(base, 0) == 0xffffffff
+    afirmar reservar_region(4) == base
+    afirmar leer_entero(base) == 0
+    finalizar 57
+fin
