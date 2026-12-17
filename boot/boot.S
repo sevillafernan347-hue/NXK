@@ -41,7 +41,8 @@ disk_error:
 .balign 8
 packet:
     .byte 16, 0
-    .word 64
+    /* 56 KiB en 1000:0000, por debajo de la frontera física de 64 KiB. */
+    .word 112
     .word 0, 0x1000
     .quad 1
 gdt:
@@ -93,6 +94,7 @@ long_mode:
     mov fs, ax
     mov gs, ax
     mov rsp, 0x90000
+    xor edi, edi /* BIOS no entrega información GOP. */
     mov eax, 0x10000
     jmp rax
 .org 510

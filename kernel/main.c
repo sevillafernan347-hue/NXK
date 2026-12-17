@@ -24,6 +24,9 @@
 #ifdef NXK_INTERFAZ
 #include "interfaz.h"
 #endif
+#if defined(__x86_64__)
+#include "consola_gop.h"
+#endif
 #if defined(__i386__)
 #define NXK_ARCH_TEXT "x86 de 32 bits"
 #define NXK_MODE_MARKER "NXK: PROTECTED MODE 32 OK\n"
@@ -45,7 +48,18 @@ extern void nxk_usuario_atender_fallo(const uint32_t *contexto);
 extern void nxk_reloj_iniciar(void);
 extern uint32_t nxk_reloj_ticks(void);
 static unsigned row, column;
+#if defined(__x86_64__)
+static int arranque_uefi,com1_disponible;
+#endif
 static void serial_init(void) {
+#if defined(__x86_64__)
+    /* No depender de COM1 si el equipo solo tiene salida por GOP. */
+    uint8_t anterior=in8(0x3ff);
+    out8(0x3ff,0x5a);
+    com1_disponible=in8(0x3ff)==0x5a;
+    out8(0x3ff,anterior);
+    if (!com1_disponible) return;
+#endif
     /* Configura COM1: QEMU guarda lo que imprimimos aqui en el registro serie. */
     out8(0x3f9, 0); out8(0x3fb, 0x80);
     out8(0x3f8, 3); out8(0x3f9, 0);
@@ -54,10 +68,21 @@ static void serial_init(void) {
 static void put(char ch) {
     /* Cada caracter se envia al registro serie y a la pantalla de texto VGA.
        Al llegar abajo, las filas suben y queda libre la ultima fila. */
+#if defined(__x86_64__)
+    if (com1_disponible) {
+        unsigned intentos=20000;
+        while (intentos && !(in8(0x3fd)&0x20)) --intentos;
+        if (intentos) out8(0x3f8,(uint8_t)ch);
+    }
+#else
     while (!(in8(0x3fd) & 0x20)) {}
     out8(0x3f8, (uint8_t)ch);
+#endif
 #ifdef NXK_INTERFAZ
     nxk_interfaz_caracter(ch); return;
+#endif
+#if defined(__x86_64__)
+    if (arranque_uefi) { nxk_consola_gop_caracter(ch); return; }
 #endif
     volatile uint16_t *vga = (volatile uint16_t *)0xb8000;
     if (ch == '\b') { if (column) { --column; vga[row*80+column] = 0x0b20; } }
@@ -109,8 +134,14 @@ static int prefijo(const char *s,const char *p) {
 static char read_char(void) {
     /* Sondeo: consultamos si llego una tecla, sin interrupciones de teclado.
        El mapa PS/2 actual no interpreta Shift ni caracteres acentuados. */
+#if defined(__x86_64__)
+    if (com1_disponible && (in8(0x3fd)&1)) return (char)in8(0x3f8);
+    uint8_t ps2=in8(0x64);
+    if (ps2==0xff || !(ps2&1)) return 0;
+#else
     if (in8(0x3fd) & 1) return (char)in8(0x3f8);
     if (!(in8(0x64) & 1)) return 0;
+#endif
     uint8_t code = in8(0x60);
     /* Traduccion de codigos estilo Set 1 que expone el controlador PC/AT
        a caracteres de la distribucion US. La tabla de posiciones/codigos es
@@ -374,10 +405,19 @@ void nxk_es_escribir_puerto(uint32_t puerto, uint32_t valor) {
 #if defined(NXK_TEST) || !defined(__i386__)
 __attribute__((minsize))
 #endif
+#if defined(__x86_64__)
+void kernel_main(uintptr_t inicio_uefi) {
+    arranque_uefi=inicio_uefi==NXK_ARRANQUE_GOP;
+#else
 void kernel_main(void) {
+#endif
     /* Recorrido del arranque: consola -> excepciones -> memoria -> NEXTRY.
        La imagen de pruebas ejecuta comprobaciones; la normal abre la consola. */
     serial_init();
+#if defined(__x86_64__)
+    if (arranque_uefi)
+        print(nxk_consola_gop_iniciar((const void *)inicio_uefi) ? "NXK: GOP OK\n" : "NXK: GOP no disponible\n");
+#endif
 #ifdef NXK_INTERFAZ
     nxk_interfaz_iniciar();
 #endif
@@ -434,9 +474,17 @@ void kernel_main(void) {
 #endif
 #endif
     volatile uint16_t *vga = (volatile uint16_t *)0xb8000;
-    for (unsigned i=0; i<2000; ++i) vga[i] = 0x0b20;
+#if defined(__x86_64__)
+    if (!arranque_uefi)
+#endif
+        for (unsigned i=0; i<2000; ++i) vga[i] = 0x0b20;
     print("NXK " NXK_VERSION " - kernel original " NXK_ARCH_TEXT "\n");
-    print("NXK: RAM BIOS KiB: "); number(nxk_ram_kib()); put('\n');
+#if defined(__x86_64__)
+    if (!arranque_uefi)
+#endif
+    {
+        print("NXK: RAM BIOS KiB: "); number(nxk_ram_kib()); put('\n');
+    }
 #if defined(__i386__)
 #ifdef NXK_TEST
     extern int nxk_ram_probar(void);

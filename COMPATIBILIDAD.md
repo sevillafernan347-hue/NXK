@@ -42,9 +42,9 @@ Mediremos cada etapa y revisaremos su presupuesto antes de anadir mas funciones.
 El usuario indica que la ASUS es de 32 bits, de alrededor de 2010 y con 1 GB de RAM. Ese es ahora el objetivo principal. Necesitamos modelo exacto, CPU y tipo de arranque para establecer compatibilidad real.
 
 - La variante principal x86 ya implementa el arranque de 32 bits y exige BIOS con lectura extendida del disco. No intenta entrar en modo largo ni ejecutar instrucciones de 64 bits.
-- Para firmware UEFI de 32 bits está disponible el arranque IA32 probado en QEMU.
-  La verificación en la ASUS física y la ruta de firmware UEFI x64 siguen pendientes.
-  [Pruebas y alcance](ENTREGA-ARRANQUE-UEFI.md).
+- QEMU y OVMF verificaron UEFI IA32 y UEFI x64. La consola GOP está disponible
+  en la ruta UEFI x64. La verificación en la ASUS física sigue pendiente.
+  [Pruebas y alcance](ENTREGA-UEFI-X64-GOP.md).
 - Teclado USB, almacenamiento, pantalla y red pueden necesitar controladores que NXK aun no tiene.
 
 No se ha probado NXK en la ASUS ni se ha preparado un instalador para su disco. Primero identificaremos el equipo y validaremos un medio de prueba externo.

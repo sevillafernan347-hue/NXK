@@ -1,9 +1,9 @@
 # Trabajo restante del kernel
 
-**Arranque.** BIOS x86 y UEFI IA32 están disponibles en v0.0.55. El cierre del
-hito requiere validación física, la variante UEFI x64, consola gráfica por GOP
-y verificación con firma de arranque.
-[Casos de prueba y límites](ENTREGA-ARRANQUE-UEFI.md).
+**Arranque.** NXK 0.0.56 añade UEFI x64 y consola GOP al arranque BIOS e IA32.
+Quedan la validación con firmware físico, la ampliación de formatos y direcciones
+GOP y la prueba con Secure Boot firmado.
+[Casos de prueba y límites](ENTREGA-UEFI-X64-GOP.md).
 
 En v0.0.54 se pueden leer dos generaciones de catálogo NXFC1. El siguiente
 hito de almacenamiento es reservar extensiones para una actualización conservando
