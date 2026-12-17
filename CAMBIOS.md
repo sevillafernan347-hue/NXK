@@ -3,6 +3,12 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.55 · Arranque UEFI IA32
+
+El núcleo x86 arranca desde una aplicación EFI y recupera cambios de la clave
+del mapa del firmware. La verificación CRC-32 usa una tabla de 64 bytes.
+[Compilación, mediciones y pruebas](ENTREGA-ARRANQUE-UEFI.md).
+
 ## v0.0.54 · Recuperación de catálogos NXFC1
 
 El kernel x86 elige entre dos catálogos de archivos y permite abrir la generación

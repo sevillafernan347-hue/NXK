@@ -6,6 +6,7 @@ param(
     [string]$FuenteUsuario = 'lenguaje/ejemplos/usuario.nxf',
     [switch]$Test,
     [switch]$Interfaz,
+    [switch]$Uefi,
     [switch]$ExceptionTest,
     [ValidateSet(3,6,13,14,114,214,314,414,514,614,714)][int]$ExceptionVector = 3,
     [ValidateSet('x86','x64')][string]$Architecture = 'x86'
@@ -16,6 +17,7 @@ $zig = Join-Path $PSScriptRoot 'tools\zig\zig.exe'
 $python = Join-Path $PSScriptRoot 'tools\python\python.exe'
 if (!(Test-Path $zig)) { throw 'Falta tools\zig\zig.exe. Consulta LEEME.md.' }
 if (!(Test-Path $python)) { throw 'Falta el compilador de NXK Espanol: tools\python\python.exe.' }
+if ($Uefi -and ($Architecture -ne 'x86' -or $Interfaz)) { throw 'UEFI admite la consola IA32.' }
 if ($Interfaz -and $Architecture -ne 'x86') { throw 'Interfaz experimental disponible solo en x86.' }
 $buildDir = if ($Interfaz) { 'build/x86-interfaz' } elseif ($Architecture -eq 'x86') { 'build/x86' } else { 'build' }
 $target = if ($Architecture -eq 'x86') { 'x86-freestanding-none' } else { 'x86_64-freestanding-none' }
@@ -214,3 +216,8 @@ $name = if ($Test) { 'nxk-test.img' } else { 'nxk.img' }
 [IO.File]::WriteAllBytes((Join-Path $PWD "$buildDir/$name"),$disk)
 Write-Host "NXK $Architecture compilado: $buildDir/$name ($($kernel.Length) bytes de kernel)"
 
+if ($Uefi) {
+    $carpetaEfi = if ($Test) { 'uefi-prueba' } else { 'uefi' }
+    & $python lenguaje/empaquetar_uefi.py "$buildDir/kernel.bin" "$buildDir/$carpetaEfi"
+    if ($LASTEXITCODE) { throw 'Error al empaquetar NXK para UEFI IA32.' }
+}
