@@ -12,7 +12,6 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-if ($Uefi -and $Architecture -ne 'x86') { throw 'Las pruebas UEFI admiten IA32.' }
 if ($Architecture -eq 'x86') {
     # El mismo controlador, con puertos simulados: errores que QEMU no inyecta.
     & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_ata_estados.py"
@@ -116,11 +115,11 @@ Write-Host "Verificado: arranque $Architecture, ejecucion C y heap basico. No es
 if ($Uefi) {
     $python = "$root\tools\python\python.exe"
     $prueba = "$root\lenguaje\pruebas_arranque_uefi.py"
-    & $python $prueba --carpeta "$buildDir\uefi-prueba" --autoprueba
-    if ($LASTEXITCODE) { throw 'Fallo de las autopruebas del kernel en UEFI IA32.' }
+    & $python $prueba --carpeta "$buildDir\uefi-prueba" --arquitectura $Architecture --autoprueba
+    if ($LASTEXITCODE) { throw 'Fallo de las autopruebas del kernel en UEFI.' }
 }
 & "$root\build.ps1" -FuenteUsuario $FuenteUsuario -FuenteApp $FuenteApp -Architecture $Architecture -Uefi:$Uefi
 if ($Uefi) {
-    & $python $prueba --carpeta "$buildDir\uefi"
-    if ($LASTEXITCODE) { throw 'Fallo de las pruebas del cargador UEFI IA32.' }
+    & $python $prueba --carpeta "$buildDir\uefi" --arquitectura $Architecture
+    if ($LASTEXITCODE) { throw 'Fallo de las pruebas del cargador UEFI.' }
 }

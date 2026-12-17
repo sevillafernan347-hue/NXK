@@ -6,11 +6,13 @@
 .global kernel_entry
 kernel_entry:
     cld
+    mov r8, rdi
     lea rdi, [rip + __bss_start]
     lea rcx, [rip + __bss_end]
     sub rcx, rdi
     xor eax, eax
     rep stosb
+    mov rdi, r8
     call kernel_main
 1:  cli
     hlt

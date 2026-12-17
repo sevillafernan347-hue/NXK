@@ -56,9 +56,8 @@ no muestra una reducción reproducible.
 
 - Arrancar con un medio extraíble en la ASUS o en el equipo físico de destino
   que corresponda y comprobar reinicios en frío, almacenamiento y salida en pantalla.
-- Completar la ruta UEFI x64 para los equipos cuyo firmware exige `BOOTX64.EFI`.
-- Añadir consola gráfica por GOP para equipos sin salida VGA de texto o puerto
-  serie accesible y comprobar la imagen con firmware físico.
+- La versión 0.0.56 incorpora `BOOTX64.EFI` y consola GOP en x64.
+  [Pruebas de UEFI x64 y GOP](ENTREGA-UEFI-X64-GOP.md).
 - Definir y probar la firma del ejecutable para plataformas con Secure Boot
   activado. La entrega actual usa OVMF IA32 sin Secure Boot.
 

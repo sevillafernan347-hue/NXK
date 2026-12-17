@@ -1,7 +1,7 @@
 /* Imagen de ensayo para OVMF. Ejecuta el cargador real con una reserva
  * competidora y luego con una clave de mapa caducada en el primer intento. */
 #define efi_main iniciar_nxk
-#include "../boot/uefi32.c"
+#include "../boot/uefi.c"
 #undef efi_main
 
 static struct servicios *original;

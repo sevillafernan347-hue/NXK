@@ -17,7 +17,7 @@ $zig = Join-Path $PSScriptRoot 'tools\zig\zig.exe'
 $python = Join-Path $PSScriptRoot 'tools\python\python.exe'
 if (!(Test-Path $zig)) { throw 'Falta tools\zig\zig.exe. Consulta LEEME.md.' }
 if (!(Test-Path $python)) { throw 'Falta el compilador de NXK Espanol: tools\python\python.exe.' }
-if ($Uefi -and ($Architecture -ne 'x86' -or $Interfaz)) { throw 'UEFI admite la consola IA32.' }
+if ($Uefi -and $Interfaz) { throw 'La interfaz VGA experimental requiere BIOS.' }
 if ($Interfaz -and $Architecture -ne 'x86') { throw 'Interfaz experimental disponible solo en x86.' }
 $buildDir = if ($Interfaz) { 'build/x86-interfaz' } elseif ($Architecture -eq 'x86') { 'build/x86' } else { 'build' }
 $target = if ($Architecture -eq 'x86') { 'x86-freestanding-none' } else { 'x86_64-freestanding-none' }
@@ -133,6 +133,10 @@ Invoke-Zig cc @flags -c kernel/paginas.c -o "$buildDir/paginas.o"
 Invoke-Zig cc @flags -c compatibilidad/windows/pe.c -o "$buildDir/pe.o"
 Invoke-Zig cc -target $target -c "$buildDir/app_embebida.S" -o "$buildDir/app_embebida.o"
 $objects=@("$buildDir/entry.o","$buildDir/main.o","$buildDir/memory.o","$buildDir/inicio_nxe.o","$buildDir/nxe.o","$buildDir/pe.o","$buildDir/app_embebida.o")
+if ($Architecture -eq 'x64') {
+    Invoke-Zig cc @flags -c kernel/consola_gop.c -o "$buildDir/consola_gop.o"
+    $objects += "$buildDir/consola_gop.o"
+}
 $objects += "$buildDir/excepciones.o"
 $objects += "$buildDir/tareas.o"
 $objects += "$buildDir/planificador.o"
@@ -207,7 +211,7 @@ if ($Architecture -eq 'x86') {
 $boot = [IO.File]::ReadAllBytes((Join-Path $PWD "$buildDir/boot.bin"))
 $kernel = [IO.File]::ReadAllBytes((Join-Path $PWD "$buildDir/kernel.bin"))
 if ($boot.Length -ne 512 -or $boot[510] -ne 0x55 -or $boot[511] -ne 0xaa) { throw 'Sector de arranque invalido' }
-$limiteKernel = if ($Architecture -eq 'x86') { 122880 } else { 32768 }
+$limiteKernel = if ($Architecture -eq 'x86') { 122880 } else { 57344 }
 if ($kernel.Length -gt $limiteKernel) { throw 'Kernel demasiado grande para su cargador BIOS' }
 $disk = New-Object byte[] (1024*1024)
 [Array]::Copy($boot,0,$disk,0,$boot.Length)
@@ -218,6 +222,6 @@ Write-Host "NXK $Architecture compilado: $buildDir/$name ($($kernel.Length) byte
 
 if ($Uefi) {
     $carpetaEfi = if ($Test) { 'uefi-prueba' } else { 'uefi' }
-    & $python lenguaje/empaquetar_uefi.py "$buildDir/kernel.bin" "$buildDir/$carpetaEfi"
+    & $python lenguaje/empaquetar_uefi.py "$buildDir/kernel.bin" "$buildDir/$carpetaEfi" --arquitectura $Architecture
     if ($LASTEXITCODE) { throw 'Error al empaquetar NXK para UEFI IA32.' }
 }
