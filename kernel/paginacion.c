@@ -165,6 +165,13 @@ void nxk_paginacion_preparar_usuario(uint32_t raiz,uint32_t apoyo,uint32_t tabla
     }
 }
 
+void nxk_paginacion_agregar_tabla_usuario(uint32_t raiz,uint32_t apoyo,uint32_t tabla,uint32_t virtual) {
+    if (pae_nx) {
+        escribir_entrada(apoyo,(virtual>>21)&511u,tabla|7u);
+        escribir_entrada(raiz,virtual>>30,apoyo|1u);
+    } else escribir_entrada(raiz,virtual>>22,tabla|7u);
+}
+
 void nxk_paginacion_pagina_usuario(uint32_t raiz,uint32_t virtual,uint32_t fisica,
                                   int escritura,int ejecutable) {
     uint32_t tabla=nxk_paginacion_tabla(raiz,virtual);

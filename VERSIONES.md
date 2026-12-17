@@ -7,6 +7,7 @@ y los cambios individuales en el [historial de commits](https://github.com/sevil
 
 | Versión | Cambio | Detalles |
 | --- | --- | --- |
+| v0.0.58 | Ventana privada de 512 KiB con varias tablas | [Diseño y pruebas](ENTREGA-VENTANA-VIRTUAL.md) |
 | v0.0.57 | Regiones privadas redimensionables para NEXTRY | [Contrato y pruebas](ENTREGA-REGIONES-PRIVADAS.md) |
 | v0.0.56 | Arranque UEFI x64 y consola GOP | [Pruebas y alcance](ENTREGA-UEFI-X64-GOP.md) |
 | v0.0.55 | Arranque UEFI IA32 y verificación CRC-32 acelerada | [Pruebas y pendientes](ENTREGA-ARRANQUE-UEFI.md) |

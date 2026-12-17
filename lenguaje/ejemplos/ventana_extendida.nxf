@@ -1,0 +1,35 @@
+# Ejecutar como NXE2 con «proceso cargar-extendido».
+funcion inicio
+    afirmar cuota_memoria() == 128
+    entero base = reservar_region(32 * 4096)
+    afirmar base == 0x403e0000
+    entero cruce = base + 32 * 4096
+    afirmar cruce == 0x40400000
+    afirmar mostrar_memoria(0x402000, 1) == 0xffffffff
+    afirmar mostrar_memoria(cruce, 1) == 0xffffffff
+    escribir_entero cruce - 4, proceso_actual()
+    afirmar redimensionar_region(base, 128 * 4096) == 0
+    afirmar tamano_region(base) == 128 * 4096
+    afirmar leer_entero(cruce) == 0
+    afirmar leer_entero(base + 127 * 4096) == 0
+    afirmar reservar_pagina() == 0
+    escribir_entero cruce, 0x44434241
+    escribir_entero base + 127 * 4096, proceso_actual()
+    afirmar mostrar_memoria(cruce - 2, 4) == 4
+    afirmar proteger_paginas(cruce, 1, 0) == 0
+    afirmar escritura_pagina(cruce - 4096) == 1
+    afirmar escritura_pagina(cruce) == 0
+    ceder
+
+    afirmar leer_entero(cruce - 4) == proceso_actual()
+    afirmar leer_entero(cruce) == 0x44434241
+    afirmar leer_entero(base + 127 * 4096) == proceso_actual()
+    afirmar redimensionar_region(base, 32 * 4096) == 0
+    afirmar mostrar_memoria(cruce - 2, 4) == 0xffffffff
+    afirmar redimensionar_region(base, 128 * 4096) == 0
+    afirmar escritura_pagina(cruce) == 1
+    afirmar leer_entero(cruce) == 0
+    afirmar leer_entero(base + 127 * 4096) == 0
+    # Dejar las 128 páginas para comprobar que el kernel destruye todo el mapa.
+    finalizar 58
+fin

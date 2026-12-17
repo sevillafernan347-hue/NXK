@@ -5,10 +5,10 @@ Quedan la validación con firmware físico, la ampliación de formatos y direcci
 GOP y la prueba con Secure Boot firmado.
 [Casos de prueba y límites](ENTREGA-UEFI-X64-GOP.md).
 
-**Memoria.** Las regiones de datos CPL3 ya se redimensionan en v0.0.57 dentro
-de la cuota del proceso. Queda ampliar el código y la pila de usuario y
-generalizar el espacio virtual a varias tablas de hojas.
-[Contrato y pruebas](ENTREGA-REGIONES-PRIVADAS.md).
+**Memoria.** NXK 0.0.58 añade una ventana privada de 512 KiB que cruza dos
+tablas en x86. Los próximos hitos son ampliar código y pila, instalar hojas
+bajo demanda y reducir la sobrecarga de los metadatos.
+[Diseño y pruebas](ENTREGA-VENTANA-VIRTUAL.md).
 
 En v0.0.54 se pueden leer dos generaciones de catálogo NXFC1. El siguiente
 hito de almacenamiento es reservar extensiones para una actualización conservando
