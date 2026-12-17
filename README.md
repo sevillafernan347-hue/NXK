@@ -1,7 +1,11 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.56** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.57** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+Los procesos NEXTRY en x86 pueden reservar y redimensionar regiones privadas
+en bytes. Al recortarlas, el kernel limpia los bytes retirados y devuelve las
+páginas sobrantes. [Ejemplo y pruebas](ENTREGA-REGIONES-PRIVADAS.md).
 
 NXK arranca por BIOS y UEFI en x86 y x64. La variante UEFI x64 muestra la
 consola sobre el framebuffer GOP y conserva la salida serie.

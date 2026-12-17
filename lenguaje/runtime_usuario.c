@@ -3,6 +3,7 @@
 #include "nxk_es.h"
 #include "espacio_datos.h"
 #include "canal_abi.h"
+#include "region_abi.h"
 static uint32_t escribir(const void *p,uint32_t n) {
     uint32_t r=1;
     __asm__ volatile("int $0x81":"+a"(r):"b"(p),"c"(n):"memory","cc");
@@ -15,6 +16,25 @@ static uint32_t resultado_buffer(uint32_t resultado) {
     if (resultado==UINT32_C(0xfffffffe)) nxk_es_fallo(0);
     return resultado;
 }
+static uint32_t operar_region(uint32_t operacion,uint32_t argumento,uint32_t longitud) {
+    uint32_t resultado=NXK_SERVICIO_REGION;
+    __asm__ volatile("int $0x81":"+a"(resultado):"b"(operacion),"c"(argumento),"d"(longitud):"memory","cc");
+    return resultado;
+}
+uint32_t nxk_es_reservar_region(uint32_t longitud) {
+    uint32_t r=operar_region(NXK_REGION_RESERVAR,longitud,0);
+    if (r && (r<NXK_ESPACIO_DATOS || r>=NXK_ESPACIO_DATOS_FIN || (r&4095u))) nxk_es_fallo(0);
+    return r;
+}
+uint32_t nxk_es_redimensionar_region(uint32_t base,uint32_t longitud) {
+    return operar_region(NXK_REGION_REDIMENSIONAR,base,longitud);
+}
+uint32_t nxk_es_tamano_region(uint32_t base) {
+    uint32_t r=operar_region(NXK_REGION_TAMANO,base,0);
+    if (r>NXK_ESPACIO_DATOS_AMPLIO*4096u) nxk_es_fallo(0);
+    return r;
+}
+
 static uint32_t operar_canal(uint32_t op,uint32_t id,uint32_t argumento,uint32_t permiso) {
     uint32_t r=NXK_SERVICIO_CANAL;
     __asm__ volatile("int $0x81":"+a"(r):"b"(op),"c"(id),"d"(argumento),"S"(permiso):"memory","cc");

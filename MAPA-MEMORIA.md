@@ -25,8 +25,11 @@ reserva192KiB. Los primeros8MiB estan excluidos del asignador fisico. La zona
 adicional0x30000..0x40000 no tiene otro consumidor en el codigo actual; no se
 amplia el cargador BIOS ni se cambian las direcciones de aplicaciones.
 
-Cada proceso usa otro CR3: codigo virtual400000 RO, pila401000 RW y hasta
-cuatro paginas de datos402000..406000, con respaldos fisicos propios desde8MiB.
+Cada proceso usa otro CR3, código virtual 0x400000 RO, pila 0x401000 RW y
+datos a partir de 0x402000. El perfil normal admite cuatro páginas y el amplio
+24. Los respaldos físicos se obtienen bajo demanda a partir de 8 MiB. Cada
+región de datos mantiene su longitud lógica en bytes.
+[Contrato de regiones](ENTREGA-REGIONES-PRIVADAS.md).
 En modo clásico el proceso reserva directorio, tabla de usuario, código y
 pila. Con PAE reserva además el PDPT. Las tablas que cubren las guardas del
 heap son supervisoras y se comparten. El kernel prepara el mapa privado al
@@ -39,4 +42,4 @@ virtual 0x400000 de CPL3 no comparte el PE del mapa kernel.
 Este mapa describe el prototipo actual. El arranque BIOS aun presupone memoria
 convencional suficiente; las pruebas QEMU no certifican un equipo fisico. La
 variante x64 comparte este linker, con ruta de arranque separada y limite de
-archivo32KiB adicional en build.ps1.
+archivo de 56 KiB adicional en build.ps1.

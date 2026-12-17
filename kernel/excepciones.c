@@ -14,6 +14,7 @@
 #include "procesos.h"
 #include "canales.h"
 #include "canal_abi.h"
+#include "region_abi.h"
 #if defined(__i386__)
 struct __attribute__((packed)) puerta {
     uint16_t bajo, selector;
@@ -331,6 +332,16 @@ static void usuario_servicio(uint32_t *c) {
         if (recibir && !usuario_rango(c[9],sizeof(mensaje),1)) return;
         c[11]=nxk_canal_operar_actual(usuario_id_activo,p,n,c[9],c[5],&mensaje);
         if (recibir && !c[11]) memcpy((void *)(uintptr_t)c[9],&mensaje,sizeof(mensaje));
+        return;
+    }
+    if (servicio==NXK_SERVICIO_REGION && contexto_reanudable) {
+        uint32_t salida;
+        if (p==NXK_REGION_RESERVAR)
+            c[11]=nxk_espacio_reservar_region(usuario_id_activo,n,&salida) ? 0 : salida;
+        else if (p==NXK_REGION_REDIMENSIONAR)
+            c[11]=(uint32_t)nxk_espacio_redimensionar_region(usuario_id_activo,n,c[9]);
+        else if (p==NXK_REGION_TAMANO)
+            c[11]=nxk_espacio_tamano_region(usuario_id_activo,n,&salida) ? 0 : salida;
         return;
     }
     if ((servicio==14 || servicio==15) && contexto_reanudable) {
