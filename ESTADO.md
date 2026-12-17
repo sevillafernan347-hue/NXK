@@ -1,7 +1,8 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.54. Cuatro procesos CPL3 con memoria privada, preempcion,
+Versión de desarrollo 0.0.55. Cuatro procesos CPL3 con memoria privada, preempcion,
 esperas, mensajes, resultados, permisos y listas de archivos por proceso.
+El arranque UEFI IA32 usa el mismo kernel x86. Ver ENTREGA-ARRANQUE-UEFI.md.
 NXFC1 admite dos catálogos de solo lectura, con diagnóstico por banco en x86.
 Ver ENTREGA-CATALOGOS-NXFC.md.
 NXPD1 separa los fallos antes de publicar de las confirmaciones inciertas.

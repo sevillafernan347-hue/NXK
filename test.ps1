@@ -6,11 +6,13 @@ param(
     [string]$FuenteApp = 'lenguaje/ejemplos/hola.nxf',
     [ValidateRange(16, 4096)][int]$MemoryMiB = 64,
     [switch]$MemoryMatrix,
+    [switch]$Uefi,
     [ValidateSet('Both','Legacy','Pae')][string]$X86Paging = 'Both',
     [ValidateSet('x86','x64')][string]$Architecture = 'x86'
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
+if ($Uefi -and $Architecture -ne 'x86') { throw 'Las pruebas UEFI admiten IA32.' }
 if ($Architecture -eq 'x86') {
     # El mismo controlador, con puertos simulados: errores que QEMU no inyecta.
     & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_ata_estados.py"
@@ -22,7 +24,7 @@ if ($Architecture -eq 'x86') {
     & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_volumen_extenso.py"
     if ($LASTEXITCODE -ne 0) { throw 'Fallo de las pruebas host del formato NXFS2 extenso.' }
 }
-& "$root\build.ps1" -Test -FuenteUsuario $FuenteUsuario -FuenteApp $FuenteApp -Architecture $Architecture
+& "$root\build.ps1" -Test -FuenteUsuario $FuenteUsuario -FuenteApp $FuenteApp -Architecture $Architecture -Uefi:$Uefi
 $buildDir = if ($Architecture -eq 'x86') { "$root\build\x86" } else { "$root\build" }
 $qemuName = if ($Architecture -eq 'x86') { 'qemu-system-i386.exe' } else { 'qemu-system-x86_64.exe' }
 $modeMarker = if ($Architecture -eq 'x86') { 'NXK: PROTECTED MODE 32 OK' } else { 'NXK: LONG MODE OK' }
@@ -111,4 +113,14 @@ if ($Architecture -eq 'x86' -and $MemoryMatrix) {
 }
 $results | ConvertTo-Json | Set-Content -Encoding UTF8 "$buildDir\memory-test-results.json"
 Write-Host "Verificado: arranque $Architecture, ejecucion C y heap basico. No es una prueba de toda la RAM ni de hardware fisico."
-& "$root\build.ps1" -FuenteUsuario $FuenteUsuario -FuenteApp $FuenteApp -Architecture $Architecture
+if ($Uefi) {
+    $python = "$root\tools\python\python.exe"
+    $prueba = "$root\lenguaje\pruebas_arranque_uefi.py"
+    & $python $prueba --carpeta "$buildDir\uefi-prueba" --autoprueba
+    if ($LASTEXITCODE) { throw 'Fallo de las autopruebas del kernel en UEFI IA32.' }
+}
+& "$root\build.ps1" -FuenteUsuario $FuenteUsuario -FuenteApp $FuenteApp -Architecture $Architecture -Uefi:$Uefi
+if ($Uefi) {
+    & $python $prueba --carpeta "$buildDir\uefi"
+    if ($LASTEXITCODE) { throw 'Fallo de las pruebas del cargador UEFI IA32.' }
+}

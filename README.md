@@ -1,7 +1,11 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.54** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.55** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+NXK x86 admite una compilación optativa para UEFI IA32 con
+`.\build.ps1 -Architecture x86 -Uefi`.
+[Arranque, pruebas y compatibilidad](ENTREGA-ARRANQUE-UEFI.md).
 
 Las imágenes opcionales NXFC1 conservan dos catálogos de archivos. En x86,
 `volumen estado` indica el banco elegido y si se pudo validar el otro.

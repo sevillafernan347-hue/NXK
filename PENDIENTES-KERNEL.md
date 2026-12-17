@@ -1,5 +1,10 @@
 # Trabajo restante del kernel
 
+**Arranque.** BIOS x86 y UEFI IA32 están disponibles en v0.0.55. El cierre del
+hito requiere validación física, la variante UEFI x64, consola gráfica por GOP
+y verificación con firma de arranque.
+[Casos de prueba y límites](ENTREGA-ARRANQUE-UEFI.md).
+
 En v0.0.54 se pueden leer dos generaciones de catálogo NXFC1. El siguiente
 hito de almacenamiento es reservar extensiones para una actualización conservando
 las de ambas generaciones y probar cuándo se pueden reutilizar tras una interrupción.
