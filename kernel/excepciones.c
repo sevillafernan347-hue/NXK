@@ -26,7 +26,7 @@ struct __attribute__((packed)) descriptor { uint16_t limite; uint32_t base; };
 static struct puerta tabla[256];
 extern const unsigned char excepcion_nxa_inicio[], excepcion_nxa_fin[];
 extern void nxk_excepcion_fatal(const uint32_t *pila);
-static unsigned char entrada[33][48];
+static unsigned char entrada[33][54];
 /* Plantilla generada por NEXTRY ASM; el puente resuelve la llamada C. */
 extern const unsigned char reloj_nxa_inicio[], reloj_nxa_fin[];
 static unsigned char reloj_entrada[42];
@@ -519,8 +519,12 @@ static int ejecutar_privado(uint32_t id,uint32_t *marco,struct nxk_usuario_resul
 }
 /* Solo datos controlados vuelven a IRET: selectores y privilegios fijos. */
 static int normalizar_marco(uint32_t *m,const struct nxk_espacio_info *mapa) {
+    /* El PIT puede interrumpir entre SUB ESP y la escritura de sondeo.
+     * Aceptar solo la página contigua pendiente, nunca la guarda final. */
+    uint32_t minimo=mapa->inicio_pila;
+    if (mapa->fin_pila==NXK_PILA_DINAMICA_TOPE && minimo>NXK_NXE3_PILA) minimo-=4096u;
     if (m[12]<NXK_ESPACIO_CODIGO || m[12]>=mapa->fin_codigo ||
-        m[15]<mapa->inicio_pila || m[15]>mapa->fin_pila) return -6;
+        m[15]<minimo || m[15]>mapa->fin_pila) return -6;
     for (unsigned i=0;i<4;++i) {
         m[i]&=0xffffu;
         if (m[i]>3 && m[i]!=43 && m[i]!=51) return -6;
@@ -541,6 +545,8 @@ int nxk_usuario_reanudar_espacio(uint32_t id,uint32_t *marco,struct nxk_usuario_
     int r=normalizar_marco(temporal,&mapa); if (r) return r;
     struct nxk_usuario_resultado resultado; uint32_t cesion=0,plazo=0;
     r=ejecutar_privado(id,temporal,&resultado,&cesion,&plazo); if (r) return r;
+    /* La pila pudo crecer varias veces durante este turno. */
+    if (cesion && mapa.fin_pila==NXK_PILA_DINAMICA_TOPE && nxk_espacio_consultar(id,&mapa)) return -1;
     if (cesion && normalizar_marco(temporal,&mapa)) return -6;
     if (cesion) memcpy(marco,temporal,sizeof(temporal));
     *salida=resultado; *cedido=cesion; *despertar=plazo; return 0;
@@ -742,6 +748,8 @@ static uint32_t usuario_u32(const unsigned char *p) {
 static int cabecera_nxe(const unsigned char *p,size_t n,int grande) {
     if (!p || n<64 || n>(grande ? NXK_NXE3_ARCHIVO_MAX : 4096u) || usuario_activo) return -1;
     uint32_t memoria=grande ? (NXK_NXE3_CODIGO_PAGINAS+NXK_NXE3_PILA_PAGINAS)*4096u : 8192u;
+    if (grande && usuario_u32(p+24)==NXK_NXE3_MEMORIA_DINAMICA)
+        memoria=NXK_NXE3_MEMORIA_DINAMICA;
     if (usuario_u32(p)!=0x0045584e || usuario_u32(p+4)!=(grande ? 0x00010003u : 0x00010002u) ||
         usuario_u32(p+8)!=64 || usuario_u32(p+12)!=NXK_ESPACIO_CODIGO || usuario_u32(p+16) ||
         !usuario_u32(p+20) || usuario_u32(p+20)!=n-64 || usuario_u32(p+24)!=memoria ||
@@ -794,7 +802,10 @@ __attribute__((minsize)) static int cargar_nxe3(const char *nombre,const unsigne
         h=huella_nxe(h,destino,tramo);
         pos+=tramo;
     }
-    r=h==usuario_u32(cab+28) ? nxk_espacio_crear_nxe3(marcos,paginas,id) : -3;
+    if (h!=usuario_u32(cab+28)) r=-3;
+    else if (usuario_u32(cab+24)==NXK_NXE3_MEMORIA_DINAMICA)
+        r=nxk_espacio_crear_dinamico(marcos,paginas,id);
+    else r=nxk_espacio_crear_nxe3(marcos,paginas,id);
     if (!r) return 0;
 devolver:
     return nxk_paginas_liberar_lista(marcos,paginas) ? -4 : r;
@@ -892,17 +903,30 @@ int nxk_usuario_comprobar_fallos(void) {
     }
     return 0;
 }
+/* Segmentos guardados antes del marco PUSHAD. Solo #PF de escritura CPL3
+ * a una página ausente del proceso actual puede volver por IRET. */
+static void atender_excepcion(const uint32_t *marco) {
+    const uint32_t *c=marco+4;
+    if (c[8]==14 && c[9]==6 && (c[11]&0xffffu)==43 && usuario_activo &&
+        contexto_reanudable && (c[14]&0xffffu)==51) {
+        uint32_t direccion;
+        __asm__ volatile("mov %%cr2,%0":"=r"(direccion));
+        if (nxk_espacio_crecer_pila(usuario_id_activo,c[13],direccion)) return;
+    }
+    nxk_excepcion_fatal(c);
+}
 void nxk_excepciones_iniciar(void) {
     uintptr_t longitud=(uintptr_t)excepcion_nxa_fin-(uintptr_t)excepcion_nxa_inicio;
-    /* Plantilla NXA: vector en byte 3, segmentos normalizados y B8 en 28. */
-    if (longitud!=41 || excepcion_nxa_inicio[0]!=0x6a ||
-        excepcion_nxa_inicio[2]!=0x6a || excepcion_nxa_inicio[28]!=0xb8)
+    /* Plantilla NXA: vector en byte 3, segmentos guardados y B8 en 34. */
+    if (longitud!=sizeof(entrada[0]) || excepcion_nxa_inicio[0]!=0x6a ||
+        excepcion_nxa_inicio[2]!=0x6a || excepcion_nxa_inicio[34]!=0xb8 ||
+        excepcion_nxa_inicio[53]!=0xcf)
         nxk_es_detener();
-    uintptr_t manejador=(uintptr_t)nxk_excepcion_fatal;
+    uintptr_t manejador=(uintptr_t)atender_excepcion;
     for (unsigned v=0;v<33;++v) {
         for (uintptr_t i=0;i<longitud;++i) entrada[v][i]=excepcion_nxa_inicio[i];
         entrada[v][3]=(unsigned char)v;
-        for (unsigned i=0;i<4;++i) entrada[v][29+i]=(unsigned char)(manejador>>(8*i));
+        for (unsigned i=0;i<4;++i) entrada[v][35+i]=(unsigned char)(manejador>>(8*i));
     }
     uint16_t selector;
     __asm__ volatile("mov %%cs, %0" : "=r"(selector));

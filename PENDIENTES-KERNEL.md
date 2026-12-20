@@ -5,12 +5,11 @@ Quedan la validación con firmware físico, la ampliación de formatos y direcci
 GOP y la prueba con Secure Boot firmado.
 [Casos de prueba y límites](ENTREGA-UEFI-X64-GOP.md).
 
-**Memoria.** NXK 0.0.60 añade código multipágina y una pila de 16 KiB con
-guardas en NXE3. El siguiente paso es revisar las necesidades de pila de las
-funciones de NEXTRY y comprobar cada página al reservar marcos grandes, para
-detectar saltos sobre una guarda. También queda evaluar el crecimiento gradual
-de la pila y medir el coste por proceso.
-[Diseño y pruebas](ENTREGA-PILA-PROTEGIDA.md).
+**Memoria.** NXK 0.0.61 añade pilas de crecimiento gradual y comprobaciones
+por página para marcos grandes. Queda evaluar cómo devolver páginas de pila
+durante la vida del proceso sin invalidar punteros que siguen en uso. Antes
+de habilitar varias CPU hay que sincronizar el asignador y las invalidaciones.
+[Diseño y pruebas](ENTREGA-PILA-DINAMICA.md).
 
 En v0.0.54 se pueden leer dos generaciones de catálogo NXFC1. El siguiente
 hito de almacenamiento es reservar extensiones para una actualización conservando

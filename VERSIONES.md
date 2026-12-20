@@ -7,6 +7,7 @@ y los cambios individuales en el [historial de commits](https://github.com/sevil
 
 | Versión | Cambio | Detalles |
 | --- | --- | --- |
+| v0.0.61 | Pila dinámica NXE3 con sondeo por página | [Uso y pruebas](ENTREGA-PILA-DINAMICA.md) |
 | v0.0.60 | NXE3 con código multipágina y pila protegida | [Uso y pruebas](ENTREGA-PILA-PROTEGIDA.md) |
 | v0.0.59 | Tablas bajo demanda y regiones compactas | [Memoria y pruebas](ENTREGA-TABLAS-DEMANDA.md) |
 | v0.0.58 | Ventana privada de 512 KiB con varias tablas | [Diseño y pruebas](ENTREGA-VENTANA-VIRTUAL.md) |

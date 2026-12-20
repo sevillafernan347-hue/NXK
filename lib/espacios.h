@@ -8,12 +8,16 @@
 #define NXK_ESPACIO_PILA 0x401000u
 #include "espacio_datos.h"
 struct nxk_espacio_info { uint32_t id, directorio, codigo_fisico, pila_fisica, paginas_datos, cuota_datos;
-    uint32_t fin_codigo,inicio_pila,fin_pila; /* Extremos superiores exclusivos. */
+    uint32_t fin_codigo,inicio_pila,fin_pila; /* Solo pila ya respaldada, fin exclusivo. */
 };
 #if defined(__i386__)
 /* Solo cargador NXE3. Adopta los marcos de código ya verificados al tener
  * éxito. En error el cargador conserva su propiedad y la salida queda intacta. */
 int nxk_espacio_crear_nxe3(const uint32_t *marcos,unsigned paginas,uint32_t *id);
+int nxk_espacio_crear_dinamico(const uint32_t *marcos,unsigned paginas,uint32_t *id);
+/* Solo desde #PF de escritura CPL3 en el CR3 activo. Uno reintenta la
+ * instrucción, cero mantiene el fallo. No concede más de una página. */
+int nxk_espacio_crecer_pila(uint32_t id,uint32_t esp,uint32_t direccion);
 #endif
 /* Coste físico de un espacio gestionado sin datos: 4 páginas en clásico,
  * 5 con PAE y 0 en arquitecturas donde no hay espacios gestionados. */

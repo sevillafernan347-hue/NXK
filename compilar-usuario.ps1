@@ -1,5 +1,5 @@
 # Aplicación CPL3. NXE2 por omisión, NXE3 con código multipágina y pila protegida.
-param([string]$Fuente='lenguaje/ejemplos/usuario.nxf',[string]$Salida='', [string]$DirectorioTrabajo='', [switch]$Nxe3)
+param([string]$Fuente='lenguaje/ejemplos/usuario.nxf',[string]$Salida='', [string]$DirectorioTrabajo='', [switch]$Nxe3, [switch]$PilaDinamica)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $dir='build/x86/usuario-nxf'
@@ -18,7 +18,14 @@ function Z { & $zig @args; if ($LASTEXITCODE -ne 0) { throw 'Error compilando ap
 $flags=@('-target','x86-freestanding-none','-ffreestanding','-fno-stack-protector','-fno-pic','-fno-builtin','-ffunction-sections','-fdata-sections','-mno-sse','-mno-sse2','-mno-mmx','-Os','-Wall','-Wextra','-Werror','-Ilib')
 $enlace = @()
 $paquete = @()
-if ($Nxe3) {
+# Sondear página a página antes de usar marcos grandes. En el destino
+# freestanding se pasa la opción directamente al compilador de Zig.
+$flags += @('-Xclang','-fstack-clash-protection')
+if ($PilaDinamica) {
+    $flags += '-DNXK_PILA_DINAMICA'
+    $paquete += '--pila-dinamica'
+}
+if ($Nxe3 -or $PilaDinamica) {
     $flags += '-DNXK_USUARIO_NXE3'
     $enlace += '--defsym=nxk_nxe3=1'
     $paquete += '--nxe3'
@@ -32,4 +39,4 @@ if (!$Salida) { $Salida="$dir/programa.nxe" }
 $padre=Split-Path $Salida -Parent
 if ($padre) { New-Item -ItemType Directory -Force $padre | Out-Null }
 & $python lenguaje/empaquetar_usuario.py "$dir/programa.elf" "$dir/programa.bin" $Salida @paquete
-if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear el NXE2 de usuario.' }
+if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear el NXE de usuario.' }

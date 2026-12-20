@@ -26,8 +26,9 @@ void nxk_paginacion_tablas_datos(uint32_t raiz,uint32_t apoyo,const uint32_t hoj
  * antes de activar la raíz. No modificar tablas compartidas del kernel. */
 void nxk_paginacion_guarda_usuario(uint32_t raiz,uint32_t virtual);
 /* Con fisica=0 recupera la entrada supervisor. Los datos siempre llevan NX
- * cuando se admite, incluso si escritura es falso. */
-void nxk_paginacion_pagina_usuario(uint32_t raiz,uint32_t virtual,uint32_t fisica,
+ * cuando se admite, incluso si escritura es falso. Devuelve 0 al instalar y
+ * -1 si la tabla no pertenece a la ventana privada. */
+int nxk_paginacion_pagina_usuario(uint32_t raiz,uint32_t virtual,uint32_t fisica,
                                   int escritura,int ejecutable);
 /* Inspeccion de hojas o entradas de pagina grande. La direccion de tabla
  * es 0 cuando la entrada de directorio esta ausente o es una pagina grande. */
