@@ -6,6 +6,12 @@
 #include "paginas.h"
 #include "tlb.h"
 #include "trabajo_smp.h"
+#include "admision_smp.h"
+
+static struct nxk_admision_smp admision;
+#ifdef NXK_PROBAR_AUSENCIAS
+static uint32_t descartadas;
+#endif
 
 enum { MAX_CPU=8, TRABAJO=0xf2, RONDAS=16 };
 extern void entrada_trabajo(void),entrada_fallo(void);
@@ -51,6 +57,7 @@ static void esperar_bits(uint32_t *m,uint32_t bits) {
 }
 static struct nxk_xapic par;
 static unsigned indice(void) {
+    if (total==1) return 0;
     unsigned fisico=apic[0x20/4]>>24;
     for (unsigned i=0;i<total;++i) if (fisicos[i]==fisico) return i;
     return NXK_TLB_CPU_MAX;
@@ -144,6 +151,18 @@ void prueba_secundaria(void) {
     instalar_tss(cpu,base_pila(cpu)+0x4000);
     comprobar_pila(cpu);
     EXIGIR(sondear_guarda(base_pila(cpu))==base_pila(cpu),71);
+    /* Ningún AP toca raíces privadas antes de que el BSP selle el grupo. */
+#ifdef NXK_PROBAR_AUSENCIAS
+    if (cpu==1)
+        while (!(nxk_admision_leer(&admision)&1u)) __asm__ volatile("pause");
+#endif
+    if (!nxk_admitir_ap(&admision,cpu)) {
+#ifdef NXK_PROBAR_AUSENCIAS
+        marcar(&descartadas,cpu);
+#endif
+        for (;;) __asm__ volatile("cli; hlt");
+    }
+    esperar(1);
     apic[0xf0/4]=0x1ff;
     EXIGIR(!nxk_espacio_activar(id) && nxk_tlb_leer()==raiz,36);
     comprobar_pila(cpu);
@@ -184,8 +203,10 @@ static uint32_t trabajo(unsigned cpu,uint32_t ronda) {
     /* Nadie libera su página hasta que el vecino la haya comprobado. */
     marcar(&escritos,cpu);
     esperar_bits(&escritos,todos|1);
-    unsigned vecino=(cpu+1)%total;
-    for (unsigned i=0;i<total;++i) EXIGIR(i==cpu || marcos[i]!=p,51);
+    unsigned vecino=cpu;
+    do { vecino=(vecino+1)%total; } while (!((todos|1u)&(1u<<vecino)));
+    for (unsigned i=0;i<total;++i)
+        if ((todos|1u)&(1u<<i)) EXIGIR(i==cpu || marcos[i]!=p,51);
     for (unsigned j=0;j<1024;++j)
         EXIGIR(marcos[vecino][j]==((ronda<<16)|(vecino<<12)|j),52);
     marcar(&leidos,cpu);
@@ -202,6 +223,7 @@ static void lotes(uint32_t libres) {
         escritos=leidos=0;
         uint32_t valor=0;
         for (unsigned i=1;i<total;++i) {
+            if (!(todos&(1u<<i))) continue;
             struct nxk_buzon_smp *b=&buzones[i];
             EXIGIR(nxk_trabajo_enviar(b,trabajo,r)==r &&
                    !nxk_trabajo_enviar(b,trabajo,r) &&
@@ -211,6 +233,7 @@ static void lotes(uint32_t libres) {
         }
         EXIGIR(trabajo(0,r)==(r<<8),57);
         for (unsigned i=1;i<total;++i) {
+            if (!(todos&(1u<<i))) continue;
             int estado;
             unsigned espera=0;
             while (!(estado=nxk_trabajo_recoger(&buzones[i],r,&valor))) {
@@ -226,14 +249,23 @@ static void lotes(uint32_t libres) {
 void prueba_principal(void) {
     informar("BSP\n");
     struct nxk_madt cpus;
-    EXIGIR(!nxk_acpi_detectar(&cpus) && !nxk_xapic_detectar(&cpus,&par) &&
-           par.secundario!=UINT32_MAX,41);
-    EXIGIR(cpus.cantidad>=2 && cpus.cantidad<=MAX_CPU,42);
+    EXIGIR(!nxk_acpi_detectar(&cpus),41);
+    EXIGIR(cpus.cantidad && cpus.cantidad<=MAX_CPU,42);
+    if (cpus.cantidad==1) {
+        /* Sin secundarios no hace falta mapear ni habilitar el APIC. */
+        total=1;
+        EXIGIR(!nxk_paginas_bios() && !nxk_paginacion_iniciar(),17);
+        informar(nxk_paginacion_nx() ? "PAE NX\n" : "CLASICA\n");
+        lotes(nxk_paginas_libres());
+        informar("CPU UNICA: 16 rondas de memoria OK\n");
+        salir(16);
+    }
+    EXIGIR(!nxk_xapic_detectar(&cpus,&par) && par.secundario!=UINT32_MAX,41);
     fisicos[total++]=par.arranque;
     for (unsigned i=0;i<cpus.cantidad;++i)
         if (cpus.ids[i]!=par.arranque) fisicos[total++]=cpus.ids[i];
     EXIGIR(total==cpus.cantidad,47);
-    todos=(1u<<total)-2;
+    admision.previstos=(1u<<total)-2;
     char destino[]="APIC destino 000\n";
     for (unsigned n=par.secundario,i=0;i<3;++i,n/=10)
         destino[sizeof destino-3-i]=(char)('0'+n%10);
@@ -271,11 +303,31 @@ void prueba_principal(void) {
     EXIGIR(n && n<=4096,22);
     memcpy((void *)0x8000,ap_inicio,n);
     for (unsigned i=1;i<total;++i) {
+#ifdef NXK_PROBAR_AUSENCIAS
+        if (i==2) continue; /* Sin INIT ni SIPI para este destino. */
+#endif
         enviar(i,0xc500); demora(12000);
         enviar(i,0x608); demora(250);
         enviar(i,0x608); demora(250);
-        esperar_bits(&listas,1u<<i);
     }
+    /* Presupuesto común de unos 100 ms de PIT tras el último SIPI. */
+    for (unsigned n=0;n<100 && nxk_admision_leer(&admision)!=admision.previstos;++n)
+        demora(1193);
+    todos=nxk_admision_cerrar(&admision);
+#ifdef NXK_PROBAR_AUSENCIAS
+    esperar_bits(&descartadas,2);
+    EXIGIR(todos==(admision.previstos&~6u) && nxk_admision_leer(&admision)==(todos|1u),74);
+    informar("AP TARDIO AISLADO OK\n");
+#endif
+    if (todos!=admision.previstos) informar("GRUPO REDUCIDO\n");
+    if (!todos) {
+        EXIGIR(!nxk_espacio_destruir(id) && nxk_paginas_libres()==libres,75);
+        lotes(libres);
+        informar("BSP SOLO: 16 rondas de memoria OK\n");
+        salir(16);
+    }
+    publicar(1);
+    esperar_bits(&listas,todos);
     EXIGIR(nxk_espacio_destruir(id)==-2,23);
     informar("GUARDAS PF OK\nAP CR3 OK\n");
     uint32_t disponibles=nxk_paginas_libres();
@@ -297,14 +349,14 @@ void prueba_principal(void) {
     EXIGIR(!nxk_espacio_escribir(id,dato,&valor,4),27);
     publicar(4);
     esperar_bits(&restauradas,todos);
-    EXIGIR(__atomic_load_n(&atendidas,__ATOMIC_ACQUIRE)==4*(total-1) &&
+    EXIGIR(__atomic_load_n(&atendidas,__ATOMIC_ACQUIRE)==4u*__builtin_popcount(todos) &&
            __atomic_load_n(&tardias,__ATOMIC_ACQUIRE)==todos,28);
     EXIGIR(!nxk_espacio_destruir(id) && !nxk_paginas_liberar_lista(reserva,4) &&
            nxk_paginas_libres()==libres,29);
     informar("TLB SMP OK: 4 IPI confirmadas y 1 tardía por AP, cambio de marco, RAM recuperada\n");
     lotes(libres);
     char mensaje[]="SMP 0 CPU: pilas, TSS y 16 rondas de memoria OK\n";
-    mensaje[4]=(char)('0'+total);
+    mensaje[4]=(char)('1'+__builtin_popcount(todos));
     informar(mensaje);
     salir(16);
 }

@@ -27,7 +27,7 @@ en NXE, ABI de usuario ni en el planificador de la imagen normal.
 - Cada ronda reserva una página real por CPU, comprueba que llega a cero,
   escribe 1024 palabras, lee la del vecino y espera a todos antes de liberar.
   La cuenta de páginas libres debe volver al valor anterior en cada ronda.
-- Los límites 2..8 solo se aplican al laboratorio. La imagen ordinaria
+- El límite de ocho CPU solo se aplica al laboratorio. La imagen ordinaria
   sigue usando el BSP. Pendiente validar hardware físico y la entrada SMP
   desde UEFI. Sin dependencias adicionales. Referencia de arquitectura
   [Intel SDM, volúmenes 2 y 3](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html).
@@ -43,7 +43,39 @@ Pasaron `test.ps1 -Architecture x86 -MemoryMatrix -Uefi` y
 - Laboratorio QEMU BIOS x86 a 64 MiB con 2, 4, 6 y 8 CPU en ambos modos.
   Con dos sockets de tres núcleos, el último ID físico fue 6. Pasaron
   las sondas de guarda, TLB y 16 rondas por configuración (640 ciclos
-  de reserva, lectura cruzada y liberación). Rechazos previstos con
+  de reserva, lectura cruzada y liberación). En la primera entrega se rechazaban configuraciones con
   1 y 9 CPU antes de iniciar secundarios.
 - En Windows pasaron 4096 trabajos con cuatro emisores sobre un buzón,
   128 rondas de TLB y 7200 ciclos del asignador con seis hilos.
+
+## Admisión acotada de secundarios
+
+Base 3ad3963. Contrato interno C de un solo arranque en el laboratorio.
+Cerrar la admisión antes de activar mapas privados y conservar los índices
+lógicos aunque falten CPU. Sin cambios de ABI ni del mapa de memoria.
+
+El BSP envía INIT/SIPI y espera hasta cien intervalos de 1193 pulsos
+del PIT tras el último envío. Termina antes si todos han respondido.
+El bit del BSP en el registro de admisión cierra el grupo atómicamente.
+Un AP que pierde esa carrera se detiene con IF a cero antes de activar
+un mapa privado. Se mantienen reservadas las pilas y la entrada de arranque
+incluso para los AP ausentes, por si llegan más tarde.
+
+Las barreras de memoria, los buzones y las confirmaciones de TLB solo
+cuentan los secundarios admitidos. Si ninguno entra, el BSP destruye el
+espacio privado de prueba y continúa solo. Con una única CPU en la MADT
+se omite por completo la inicialización de xAPIC y de secundarios.
+
+El plazo cubre la admisión inicial. No cubre una avería del PIT o del ICR,
+ni la caída de una CPU ya admitida. En esos casos siguen vigentes los
+límites de espera y el fallo explícito del laboratorio. No se retira una
+CPU con una raíz activa para intentar liberar páginas sin confirmación.
+
+Verificación de la admisión con `lenguaje/pruebas_tlb_smp.py`. Pasaron
+los 15 casos BIOS x86 de QEMU sobre los objetos de 3ad3963. Diez arranques
+con 1, 2, 4, 6 y 8 CPU en clásica y PAE+NX, un rechazo de 9 CPU y cuatro
+arranques con fallos inducidos en una imagen independiente. Con dos CPU
+se retrasó el AP 1 hasta después del cierre. Con cuatro también se omitió
+el envío al AP 2 y continuaron BSP y AP 3. Se completaron 16 rondas por
+arranque admitido. Pasaron también las pruebas nativas de índices inválidos,
+duplicados, cierre repetido y 4096 trabajos concurrentes.

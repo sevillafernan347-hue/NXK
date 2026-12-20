@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <stdio.h>
 #include "trabajo_smp.h"
+#include "admision_smp.h"
 
 enum { EMISORES=4, VUELTAS=1024 };
 #define EXIGIR(x) do { if (!(x)) { printf("Buzón, fallo en línea %d\n",__LINE__); ExitProcess(1); } } while (0)
@@ -31,6 +32,11 @@ static DWORD WINAPI emisor(void *arg) {
     return 0;
 }
 int main(void) {
+    struct nxk_admision_smp a={.previstos=0x80000006u};
+    EXIGIR(!nxk_admitir_ap(&a,0) && !nxk_admitir_ap(&a,32) && !nxk_admitir_ap(&a,3));
+    EXIGIR(nxk_admitir_ap(&a,31) && !nxk_admitir_ap(&a,31) && nxk_admitir_ap(&a,1));
+    EXIGIR(nxk_admision_cerrar(&a)==0x80000002u && !nxk_admitir_ap(&a,2));
+    EXIGIR(nxk_admision_cerrar(&a)==0x80000002u);
     HANDLE hilos[EMISORES];
     comienzo=CreateEventA(NULL,TRUE,FALSE,NULL);
     EXIGIR(comienzo);
