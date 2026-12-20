@@ -17,13 +17,13 @@ int nxk_paginas_reservar_region(uint32_t inicio, uint32_t longitud);
  * Solo una CPU, fuera de IRQ; no ofrece sincronizacion concurrente. */
 void *nxk_paginas_reservar_bloque(uint32_t cantidad,uint32_t alineacion);
 int nxk_paginas_liberar_bloque(void *inicio,uint32_t cantidad);
-#define NXK_PAGINAS_LISTA_MAX 142u
+#define NXK_PAGINAS_LISTA_MAX 154u
 /* Reserva páginas físicas independientes en cero, en orden ascendente.
  * Salida kernel escribible para cantidad direcciones, fuera de las páginas
  * seleccionadas y los metadatos. En error conserva salida y asignador.
  * -1 contrato, -3 sin iniciar, -4 RAM insuficiente, -64 en x64. */
 int nxk_paginas_reservar_lista(uint32_t *salida,uint32_t cantidad);
-/* Lista de 1..142 direcciones fisicas, sin exigir contiguidad. Copia y valida
+/* Lista de 1..154 direcciones fisicas, sin exigir contiguidad. Copia y valida
  * toda la lista antes de borrar paginas; el rechazo no tiene efectos.
  * La lista kernel confiable puede residir dentro de una pagina que libera.
  * 0 exito; -1 null/cantidad/direccion/duplicados, -2 alguna no prestada,

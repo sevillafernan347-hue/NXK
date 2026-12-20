@@ -189,10 +189,10 @@ void nxk_paginacion_guarda_usuario(uint32_t raiz,uint32_t virtual) {
         escribir_entrada(tabla,indice_tabla(virtual),0);
 }
 
-void nxk_paginacion_pagina_usuario(uint32_t raiz,uint32_t virtual,uint32_t fisica,
+int nxk_paginacion_pagina_usuario(uint32_t raiz,uint32_t virtual,uint32_t fisica,
                                   int escritura,int ejecutable) {
     uint32_t tabla=nxk_paginacion_tabla(raiz,virtual);
-    if (!tabla || raiz==NXK_RAIZ_KERNEL || !(entrada_directorio(raiz,virtual)&4u)) return;
+    if (!tabla || raiz==NXK_RAIZ_KERNEL || !(entrada_directorio(raiz,virtual)&4u)) return -1;
     uint64_t entrada=fisica ? fisica | (escritura ? 7u : 5u)
                             : nxk_paginacion_entrada(NXK_RAIZ_KERNEL,virtual);
     if (fisica && pae_nx && !ejecutable) entrada|=NXK_PAGINA_NX;
@@ -200,6 +200,7 @@ void nxk_paginacion_pagina_usuario(uint32_t raiz,uint32_t virtual,uint32_t fisic
     uint32_t actual;
     __asm__ volatile("mov %%cr3,%0":"=r"(actual));
     if (actual==raiz) __asm__ volatile("invlpg (%0)"::"r"(virtual):"memory");
+    return 0;
 }
 uint32_t nxk_paginacion_guardas(void) { return guardas; }
 static int pagina_heap(uintptr_t a) {

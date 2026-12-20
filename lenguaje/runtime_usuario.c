@@ -19,7 +19,9 @@ static uint32_t resultado_buffer(uint32_t resultado) {
 /* El arranque guarda el perfil en la cima de la pila CPL3. Es una ayuda
  * local para detectar errores, nunca una autorización para el núcleo. */
 static int direccion_datos(uint32_t p,uint32_t bytes) {
-#ifdef NXK_USUARIO_NXE3
+#ifdef NXK_PILA_DINAMICA
+    const uint32_t tope=NXK_PILA_DINAMICA_TOPE;
+#elif defined(NXK_USUARIO_NXE3)
     const uint32_t tope=NXK_NXE3_TOPE;
 #else
     const uint32_t tope=NXK_ESPACIO_DATOS;
