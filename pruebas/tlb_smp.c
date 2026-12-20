@@ -1,17 +1,28 @@
-/* QEMU pc. Seleccionar dos participantes mediante la MADT de SeaBIOS.
+/* QEMU pc. Seleccionar todos los participantes mediante la MADT de SeaBIOS.
  * Ensayo de las funciones de espacios, paginación y TLB del núcleo normal.
  * Las direcciones bajas de esta prueba son exclusivas de la imagen efímera. */
 #include "espacios.h"
 #include "acpi.h"
 #include "paginas.h"
 #include "tlb.h"
+#include "trabajo_smp.h"
+
+enum { MAX_CPU=8, TRABAJO=0xf2, RONDAS=16 };
+extern void entrada_trabajo(void),entrada_fallo(void);
+extern uint32_t sondear_guarda(uint32_t direccion);
+uint32_t nxk_pilas_ap[256];
+static uint32_t fisicos[MAX_CPU],total,todos,listas,habilitadas,restauradas;
+static struct nxk_buzon_smp buzones[MAX_CPU];
+static uint64_t gdt[MAX_CPU][4] __attribute__((aligned(16)));
+static uint32_t tss[MAX_CPU][26];
+static uint32_t base_pila(unsigned cpu) { return 0x40000+(cpu-1)*0x4000; }
 
 enum { VECTOR=0xf1, MMIO=0x70000, MARCA=0x1234abcd, NUEVA=0x5678abcd };
 extern const unsigned char ap_inicio[],ap_fin[];
 extern void entrada_ipi(void),entrada_espuria(void);
 static volatile uint32_t *const apic=(void *)MMIO;
 static uint64_t idt[256] __attribute__((aligned(16)));
-static uint32_t raiz,id,dato,fase,atendidas,tardias,antes,despues;
+static uint32_t raiz,id,dato,fase,atendidas,tardias;
 static void informar(const char *s) {
     while (*s) __asm__ volatile("outb %0,$0xe9"::"a"(*s++));
 }
@@ -28,11 +39,20 @@ static void esperar(unsigned n) {
     }
     salir(60+n);
 }
+static void marcar(uint32_t *m,unsigned cpu) {
+    __atomic_fetch_or(m,1u<<cpu,__ATOMIC_ACQ_REL);
+}
+static void esperar_bits(uint32_t *m,uint32_t bits) {
+    for (unsigned i=0;i<20000000;++i) {
+        if ((__atomic_load_n(m,__ATOMIC_ACQUIRE)&bits)==bits) return;
+        __asm__ volatile("pause");
+    }
+    salir(55);
+}
 static struct nxk_xapic par;
 static unsigned indice(void) {
     unsigned fisico=apic[0x20/4]>>24;
-    if (fisico==par.arranque) return 0;
-    if (fisico==par.secundario) return 1;
+    for (unsigned i=0;i<total;++i) if (fisicos[i]==fisico) return i;
     return NXK_TLB_CPU_MAX;
 }
 static void esperar_icr(void) {
@@ -42,15 +62,15 @@ static void esperar_icr(void) {
     }
     salir(31);
 }
-static void enviar(uint32_t bajo) {
+static void enviar(unsigned cpu,uint32_t bajo) {
     esperar_icr();
-    apic[0x310/4]=par.secundario<<24;
+    apic[0x310/4]=fisicos[cpu]<<24;
     apic[0x300/4]=bajo;
     esperar_icr();
 }
 static void avisar(uint32_t destino) {
-    EXIGIR(destino==2,32);
-    enviar(VECTOR);
+    EXIGIR(destino && !(destino&~todos),32);
+    for (;destino;destino&=destino-1) enviar(__builtin_ctz(destino),VECTOR);
 }
 static void salida(uint16_t puerto,uint8_t valor) {
     __asm__ volatile("outb %0,%1"::"a"(valor),"d"(puerto));
@@ -81,7 +101,29 @@ void prueba_recibir(void) {
     EXIGIR(r>=0,34);
     apic[0xb0/4]=0;
     if (r) __atomic_add_fetch(&atendidas,1,__ATOMIC_RELEASE);
-    else __atomic_add_fetch(&tardias,1,__ATOMIC_RELEASE);
+    else marcar(&tardias,indice());
+}
+/* Segmentos planos y TSS de 32 bits con mapa de E/S fuera del límite. */
+static void instalar_tss(unsigned cpu,uint32_t cima) {
+    uint32_t p=(uintptr_t)tss[cpu];
+    tss[cpu][1]=cima;
+    tss[cpu][2]=16;
+    tss[cpu][25]=sizeof(tss[cpu])<<16;
+    gdt[cpu][1]=0x00cf9a000000ffffULL;
+    gdt[cpu][2]=0x00cf92000000ffffULL;
+    gdt[cpu][3]=0x890000000067ULL|((uint64_t)(p&0xffffff)<<16)|((uint64_t)(p>>24)<<56);
+    struct __attribute__((packed)) { uint16_t fin; uint32_t base; }
+        gd={sizeof(gdt[cpu])-1,(uintptr_t)gdt[cpu]},leida;
+    uint16_t tr=24;
+    __asm__ volatile("lgdt %2; ltr %0; str %0; sgdt %1":"+r"(tr),"=m"(leida):"m"(gd):"memory");
+    EXIGIR(tr==24 && leida.base==gd.base && leida.fin==gd.fin,43);
+}
+static void comprobar_pila(unsigned cpu) {
+    uint32_t base=base_pila(cpu),esp;
+    __asm__ volatile("mov %%esp,%0":"=r"(esp));
+    EXIGIR(esp>base+4096 && esp<base+0x4000 &&
+           *(volatile uint32_t *)(base+4096)==(MARCA^cpu) &&
+           !nxk_paginacion_entrada(nxk_tlb_leer(),base),44);
 }
 void prueba_secundaria(void) {
     if (nxk_paginacion_nx()) {
@@ -97,30 +139,101 @@ void prueba_secundaria(void) {
     __asm__ volatile("mov %0,%%cr0"::"r"(control|0x80010000u):"memory");
     struct __attribute__((packed)) { uint16_t fin; uint32_t base; } descriptor={sizeof(idt)-1,(uintptr_t)idt};
     __asm__ volatile("lidt %0"::"m"(descriptor):"memory");
-    EXIGIR(indice()==1,35);
+    unsigned cpu=indice();
+    EXIGIR(cpu && cpu<total,35);
+    instalar_tss(cpu,base_pila(cpu)+0x4000);
+    comprobar_pila(cpu);
+    EXIGIR(sondear_guarda(base_pila(cpu))==base_pila(cpu),71);
     apic[0xf0/4]=0x1ff;
     EXIGIR(!nxk_espacio_activar(id) && nxk_tlb_leer()==raiz,36);
-    antes=*(volatile uint32_t *)(uintptr_t)dato;
-    /* Retrasar la primera IPI hasta que el BSP cancele su solicitud. */
-    publicar(1);
+    comprobar_pila(cpu);
+    EXIGIR(sondear_guarda(base_pila(cpu))==base_pila(cpu),72);
+    EXIGIR(*(volatile uint32_t *)(uintptr_t)dato==MARCA,45);
+    marcar(&listas,cpu);
     esperar(2);
     __asm__ volatile("sti":::"memory");
-    for (unsigned i=0;!__atomic_load_n(&tardias,__ATOMIC_ACQUIRE);++i) {
-        EXIGIR(i<1000000,38);
-        __asm__ volatile("pause");
-    }
+    esperar_bits(&tardias,1u<<cpu);
     EXIGIR(*(volatile uint32_t *)(uintptr_t)dato==MARCA,39);
-    publicar(3);
+    marcar(&habilitadas,cpu);
     esperar(4);
-    despues=*(volatile uint32_t *)(uintptr_t)dato;
+    EXIGIR(*(volatile uint32_t *)(uintptr_t)dato==NUEVA,46);
     EXIGIR(nxk_tlb_leer()==raiz && !nxk_espacio_restaurar(),37);
-    publicar(5);
+    marcar(&restauradas,cpu);
+    for (;;) {
+        /* Verificar con IF=0 y dormir sin perder una IPI entre prueba y HLT. */
+        __asm__ volatile("cli":::"memory");
+        if (!nxk_trabajo_pendiente(&buzones[cpu])) {
+            __asm__ volatile("sti; hlt":::"memory");
+            continue;
+        }
+        __asm__ volatile("sti":::"memory");
+        EXIGIR(nxk_trabajo_ejecutar(&buzones[cpu],cpu),73);
+    }
+}
+static uint32_t *marcos[MAX_CPU],escritos,leidos;
+static uint32_t trabajo(unsigned cpu,uint32_t ronda) {
+    EXIGIR(cpu==indice() && nxk_tlb_leer()==NXK_RAIZ_KERNEL,48);
+    if (cpu) comprobar_pila(cpu);
+    uint32_t *p=nxk_pagina_reservar();
+    EXIGIR(p,49);
+    marcos[cpu]=p;
+    for (unsigned j=0;j<1024;++j) {
+        EXIGIR(!p[j],50);
+        p[j]=(ronda<<16)|(cpu<<12)|j;
+    }
+    /* Nadie libera su página hasta que el vecino la haya comprobado. */
+    marcar(&escritos,cpu);
+    esperar_bits(&escritos,todos|1);
+    unsigned vecino=(cpu+1)%total;
+    for (unsigned i=0;i<total;++i) EXIGIR(i==cpu || marcos[i]!=p,51);
+    for (unsigned j=0;j<1024;++j)
+        EXIGIR(marcos[vecino][j]==((ronda<<16)|(vecino<<12)|j),52);
+    marcar(&leidos,cpu);
+    esperar_bits(&leidos,todos|1);
+    EXIGIR(!nxk_pagina_liberar(p),53);
+    if (cpu) comprobar_pila(cpu);
+    return (ronda<<8)|cpu;
+}
+static void lotes(uint32_t libres) {
+    struct nxk_buzon_smp agotado={.turno=UINT32_MAX};
+    EXIGIR(!nxk_trabajo_enviar(&agotado,trabajo,1) &&
+           !nxk_trabajo_enviar(buzones,0,1) && !nxk_trabajo_ejecutar(buzones,0),54);
+    for (unsigned r=1;r<=RONDAS;++r) {
+        escritos=leidos=0;
+        uint32_t valor=0;
+        for (unsigned i=1;i<total;++i) {
+            struct nxk_buzon_smp *b=&buzones[i];
+            EXIGIR(nxk_trabajo_enviar(b,trabajo,r)==r &&
+                   !nxk_trabajo_enviar(b,trabajo,r) &&
+                   nxk_trabajo_recoger(b,r-1,&valor)==-1 &&
+                   !nxk_trabajo_recoger(b,r,&valor),56);
+            enviar(i,TRABAJO);
+        }
+        EXIGIR(trabajo(0,r)==(r<<8),57);
+        for (unsigned i=1;i<total;++i) {
+            int estado;
+            unsigned espera=0;
+            while (!(estado=nxk_trabajo_recoger(&buzones[i],r,&valor))) {
+                EXIGIR(++espera<20000000,58);
+                __asm__ volatile("pause");
+            }
+            EXIGIR(estado==1 && valor==((r<<8)|i) &&
+                   nxk_trabajo_recoger(&buzones[i],r,&valor)==-1,59);
+        }
+        EXIGIR(nxk_paginas_libres()==libres,60);
+    }
 }
 void prueba_principal(void) {
     informar("BSP\n");
     struct nxk_madt cpus;
     EXIGIR(!nxk_acpi_detectar(&cpus) && !nxk_xapic_detectar(&cpus,&par) &&
            par.secundario!=UINT32_MAX,41);
+    EXIGIR(cpus.cantidad>=2 && cpus.cantidad<=MAX_CPU,42);
+    fisicos[total++]=par.arranque;
+    for (unsigned i=0;i<cpus.cantidad;++i)
+        if (cpus.ids[i]!=par.arranque) fisicos[total++]=cpus.ids[i];
+    EXIGIR(total==cpus.cantidad,47);
+    todos=(1u<<total)-2;
     char destino[]="APIC destino 000\n";
     for (unsigned n=par.secundario,i=0;i<3;++i,n/=10)
         destino[sizeof destino-3-i]=(char)('0'+n%10);
@@ -133,9 +246,16 @@ void prueba_principal(void) {
     if (nxk_paginacion_nx())
         ((uint64_t *)(uintptr_t)tabla)[MMIO>>12]=NXK_PAGINA_NX|par.base|0x1bu;
     else ((uint32_t *)(uintptr_t)tabla)[MMIO>>12]=par.base|0x1bu;
+    for (unsigned i=1;i<total;++i) {
+        uint32_t base=base_pila(i);
+        if (nxk_paginacion_nx()) ((uint64_t *)(uintptr_t)tabla)[base>>12]=0;
+        else ((uint32_t *)(uintptr_t)tabla)[base>>12]=0;
+        *(volatile uint32_t *)(base+4096)=MARCA^i;
+        nxk_pilas_ap[fisicos[i]]=base+0x4000;
+    }
     nxk_tlb_cargar(NXK_RAIZ_KERNEL);
     salida(0x21,255); salida(0xa1,255);
-    EXIGIR(indice()==0 && !nxk_tlb_conectar(2,indice,avisar),19);
+    EXIGIR(indice()==0 && !nxk_tlb_conectar(total,indice,avisar),19);
     apic[0xf0/4]=0x1ff;
     uint32_t libres=nxk_paginas_libres(),valor=MARCA;
     unsigned char codigo=0xc3;
@@ -144,22 +264,26 @@ void prueba_principal(void) {
            !nxk_espacio_consultar(id,&info),20);
     raiz=info.directorio;
     EXIGIR(!nxk_espacio_reservar_pagina(id,&dato) && !nxk_espacio_escribir(id,dato,&valor,4),21);
+    idt[14]=puerta(entrada_fallo);
+    idt[TRABAJO]=puerta(entrada_trabajo);
     idt[VECTOR]=puerta(entrada_ipi); idt[255]=puerta(entrada_espuria);
     size_t n=(uintptr_t)ap_fin-(uintptr_t)ap_inicio;
     EXIGIR(n && n<=4096,22);
     memcpy((void *)0x8000,ap_inicio,n);
-    enviar(0xc500); demora(12000);
-    enviar(0x608); demora(250);
-    enviar(0x608); demora(250);
-    esperar(1);
-    EXIGIR(antes==MARCA && nxk_espacio_destruir(id)==-2,23);
-    informar("AP CR3 OK\n");
+    for (unsigned i=1;i<total;++i) {
+        enviar(i,0xc500); demora(12000);
+        enviar(i,0x608); demora(250);
+        enviar(i,0x608); demora(250);
+        esperar_bits(&listas,1u<<i);
+    }
+    EXIGIR(nxk_espacio_destruir(id)==-2,23);
+    informar("GUARDAS PF OK\nAP CR3 OK\n");
     uint32_t disponibles=nxk_paginas_libres();
     uint64_t entrada=nxk_paginacion_entrada(raiz,dato);
     EXIGIR(nxk_espacio_liberar_pagina(id,dato)==-3 &&
            nxk_paginas_libres()==disponibles && nxk_paginacion_entrada(raiz,dato)==entrada,40);
     publicar(2);
-    esperar(3);
+    esperar_bits(&habilitadas,todos);
     informar("CANCELACION TLB OK\n");
     EXIGIR(!nxk_espacio_proteger_paginas(id,dato,1,0),24);
     uint32_t original=(uint32_t)nxk_paginacion_entrada(raiz,dato)&~4095u;
@@ -172,11 +296,15 @@ void prueba_principal(void) {
     valor=NUEVA;
     EXIGIR(!nxk_espacio_escribir(id,dato,&valor,4),27);
     publicar(4);
-    esperar(5);
-    EXIGIR(despues==NUEVA && __atomic_load_n(&atendidas,__ATOMIC_ACQUIRE)==4 &&
-           __atomic_load_n(&tardias,__ATOMIC_ACQUIRE)==1,28);
+    esperar_bits(&restauradas,todos);
+    EXIGIR(__atomic_load_n(&atendidas,__ATOMIC_ACQUIRE)==4*(total-1) &&
+           __atomic_load_n(&tardias,__ATOMIC_ACQUIRE)==todos,28);
     EXIGIR(!nxk_espacio_destruir(id) && !nxk_paginas_liberar_lista(reserva,4) &&
            nxk_paginas_libres()==libres,29);
-    informar("TLB SMP OK: 2 CPU, 4 IPI confirmadas y 1 tardía, cambio de marco, RAM recuperada\n");
+    informar("TLB SMP OK: 4 IPI confirmadas y 1 tardía por AP, cambio de marco, RAM recuperada\n");
+    lotes(libres);
+    char mensaje[]="SMP 0 CPU: pilas, TSS y 16 rondas de memoria OK\n";
+    mensaje[4]=(char)('0'+total);
+    informar(mensaje);
     salir(16);
 }

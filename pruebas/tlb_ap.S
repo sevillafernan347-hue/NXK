@@ -1,4 +1,4 @@
-/* Imagen de laboratorio BIOS para dos vCPU. El sector NEXTRY ASM carga
+/* Imagen de laboratorio BIOS para varias vCPU. El sector NEXTRY ASM carga
  * el enlace de prueba en 0x10000. No se incluye en el arranque habitual. */
 .section .text.entry,"ax"
 .code32
@@ -15,7 +15,7 @@ kernel_entry:
 1:  hlt
     jmp 1b
 
-/* El segundo procesador recibe SIPI 8. GDT propia de segmentos planos. */
+/* Cada secundario recibe SIPI 8. GDT propia de segmentos planos. */
 .section .rodata,"a"
 .global ap_inicio,ap_fin
 .code16
@@ -46,11 +46,53 @@ ap_protegido:
     movw %ax,%es
     movw %ax,%fs
     movw %ax,%gs
-    movl $0x60000,%esp
+    /* Consumir una sola vez la pila reservada para este ID xAPIC. */
+    movl $1,%eax
+    cpuid
+    shrl $24,%ebx
+    xorl %eax,%eax
+    xchgl %eax,nxk_pilas_ap(,%ebx,4)
+    testl %eax,%eax
+    jz 2f
+    movl %eax,%esp
     call prueba_secundaria
 2:  cli
     hlt
     jmp 2b
+
+/* Sonda de lectura CPL0. Solo se recupera la instrucción exacta
+ * de prueba con página ausente y CR2 igual al argumento. */
+.global sondear_guarda,entrada_fallo
+sondear_guarda:
+    movl 4(%esp),%edx
+    xorl %eax,%eax
+lectura_guarda:
+    movl (%edx),%ecx
+fin_sonda:
+    ret
+entrada_fallo:
+    cmpl $lectura_guarda,4(%esp)
+    jne fallo_inesperado
+    cmpl $0,(%esp)
+    jne fallo_inesperado
+    movl %cr2,%eax
+    cmpl %edx,%eax
+    jne fallo_inesperado
+    movl $fin_sonda,4(%esp)
+    addl $4,%esp
+    iretl
+fallo_inesperado:
+    movl $70,%eax
+    outl %eax,$0xf4
+    cli
+    hlt
+    jmp fallo_inesperado
+
+.global entrada_trabajo
+entrada_trabajo:
+    /* EOI del APIC local. El bucle de la CPU atiende el buzón. */
+    movl $0,0x700b0
+    iretl
 
 .global entrada_ipi,entrada_espuria
 entrada_ipi:

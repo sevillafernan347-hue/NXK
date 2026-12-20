@@ -10,8 +10,10 @@ invalidación remota con dos CPU en una imagen BIOS de laboratorio. Para
 llevarla al arranque normal, la rama [MADT](ENTREGA-MADT.md) ya enumera
 procesadores lógicos en BIOS x86 y UEFI IA32. Identifica la CPU de arranque
 en modo xAPIC y contrasta la dirección física con el registro de la CPU.
-El laboratorio elige el destino desde la lista. Queda preparar pilas, TSS
-y estado de excepciones por CPU para el arranque habitual. Sincronizar el planificador y las retenciones IPC antes
+El [laboratorio paralelo](ENTREGA-PARALELO.md) prepara pilas protegidas,
+GDT, TSS y buzones para los secundarios. Queda integrar el arranque de AP
+con reserva dinámica de pilas, gestión de excepciones y recuperación ante
+un AP que no responda. Sincronizar el planificador y las retenciones IPC antes
 de ejecutar procesos en paralelo. Medir latencia bajo contención y evaluar
 la invalidación de mapas compartidos del núcleo.
 [Diseño y pruebas](ENTREGA-SINCRONIZACION-TLB.md).
