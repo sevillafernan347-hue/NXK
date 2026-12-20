@@ -18,11 +18,10 @@ int nxk_paginacion_nx(void);
 /* Raíz y tabla privadas alineadas. PAE requiere además una página de apoyo
  * para su directorio. En modo clásico se ignora apoyo (puede ser cero). */
 void nxk_paginacion_preparar_usuario(uint32_t raiz,uint32_t apoyo,uint32_t tabla,uint32_t codigo);
-/* Instala tablas de usuario en una zona previamente ausente del mapa kernel.
- * tabla y apoyo son páginas en cero. En PAE ambas hojas pueden compartir
- * el mismo directorio de apoyo si están en el mismo intervalo de 1 GiB.
- * Solo al crear un espacio inactivo. */
-void nxk_paginacion_agregar_tabla_usuario(uint32_t raiz,uint32_t apoyo,uint32_t tabla,uint32_t virtual);
+/* Sincroniza la ventana alta de un espacio privado. Cero retira una hoja.
+ * En PAE, apoyo existe exactamente mientras quede alguna hoja presente.
+ * Los marcos nuevos llegan en cero. Una CPU, también con el CR3 activo. */
+void nxk_paginacion_tablas_datos(uint32_t raiz,uint32_t apoyo,const uint32_t hojas[2]);
 /* Con fisica=0 recupera la entrada supervisor. Los datos siempre llevan NX
  * cuando se admite, incluso si escritura es falso. */
 void nxk_paginacion_pagina_usuario(uint32_t raiz,uint32_t virtual,uint32_t fisica,

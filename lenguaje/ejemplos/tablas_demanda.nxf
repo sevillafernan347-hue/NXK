@@ -1,0 +1,33 @@
+# Perfil extendido. Cada pausa permite medir los marcos físicos desde la consola.
+funcion inicio
+    entero base = reservar_paginas(32)
+    afirmar base == 0x403e0000
+    entero cruce = base + 32 * 4096
+    escribir_entero base, 123
+    ceder
+
+    afirmar reservar_paginas(2) == cruce
+    escribir_entero cruce, 456
+    afirmar proteger_paginas(cruce, 1, 0) == 0
+    afirmar liberar_paginas(base, 32) == 0
+    afirmar mostrar_memoria(base, 1) == 0xffffffff
+    afirmar leer_entero(cruce) == 456
+    ceder
+
+    afirmar reservar_pagina() == base
+    afirmar leer_entero(base) == 0
+    afirmar escritura_pagina(cruce) == 0
+    afirmar liberar_paginas(base, 33) == 0xffffffff
+    afirmar leer_entero(cruce) == 456
+    afirmar liberar_paginas(cruce, 2) == 0
+    afirmar liberar_pagina(base) == 0
+    ceder
+
+    # Recrear ambas tablas en un solo lote con el espacio activo.
+    afirmar reservar_paginas(33) == base
+    afirmar leer_entero(cruce) == 0
+    afirmar escritura_pagina(cruce) == 1
+    escribir_entero cruce, 789
+    afirmar liberar_paginas(base, 33) == 0
+    finalizar 59
+fin
