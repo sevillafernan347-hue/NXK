@@ -5,10 +5,12 @@ Quedan la validación con firmware físico, la ampliación de formatos y direcci
 GOP y la prueba con Secure Boot firmado.
 [Casos de prueba y límites](ENTREGA-UEFI-X64-GOP.md).
 
-**Memoria.** NXK 0.0.58 añade una ventana privada de 512 KiB que cruza dos
-tablas en x86. Los próximos hitos son ampliar código y pila, instalar hojas
-bajo demanda y reducir la sobrecarga de los metadatos.
-[Diseño y pruebas](ENTREGA-VENTANA-VIRTUAL.md).
+**Memoria.** NXK 0.0.59 instala y recupera las tablas de datos bajo demanda
+y compacta las cabeceras de región. El próximo hito es definir un perfil
+optativo con código y pila mayores y una página de guarda. Validar primero
+los límites de segmento, el cargador y el runtime, conservando NXE2 y las
+direcciones de los programas actuales.
+[Diseño y pruebas](ENTREGA-TABLAS-DEMANDA.md).
 
 En v0.0.54 se pueden leer dos generaciones de catálogo NXFC1. El siguiente
 hito de almacenamiento es reservar extensiones para una actualización conservando

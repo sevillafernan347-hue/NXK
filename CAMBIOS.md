@@ -3,6 +3,13 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.59 · Memoria de procesos bajo demanda
+
+El perfil extendido reserva y devuelve las tablas junto con sus datos.
+La contabilidad de cuota usa dos contadores y las cabeceras de región
+ocupan un byte por posición. NEXTRY comprueba las direcciones de enteros
+contra la capacidad del perfil asignado. [Detalles y pruebas](ENTREGA-TABLAS-DEMANDA.md).
+
 ## v0.0.58 · Ventana extendida de datos privados
 
 `proceso cargar-extendido` habilita dos tablas de datos y una cuota de 512 KiB
