@@ -111,6 +111,71 @@ limpiar:
     return nxk_espacio_destruir(id) || nxk_paginas_libres()!=libres || fallo;
 }
 
+/* Ejecutar PUSH real en cada borde, incluido el último. El lote final
+ * contiene hasta 154 marcos cuando también se ocupa la ventana alta. */
+static int empujar(uint32_t id,uint32_t borde,int debe_fallar) {
+    uint32_t m[17]={51,51,51,51},cedido,plazo;
+    struct nxk_usuario_resultado r;
+    m[11]=0x12345678u; m[12]=NXK_ESPACIO_CODIGO; m[15]=borde;
+    if (nxk_usuario_reanudar_espacio(id,m,&r,&cedido,&plazo) || cedido) return 1;
+    if (debe_fallar) return !r.fallo || r.vector!=14 || r.error!=6 || r.direccion!=borde-4;
+    uint32_t leido;
+    return r.fallo || r.salida!=m[11] ||
+        nxk_espacio_leer(id,borde-4,&leido,4) || leido!=m[11];
+}
+
+static int probar_pila_dinamica(void) {
+    uint32_t libres=nxk_paginas_libres(),marcos[4],id,datos,cabeza=0;
+    if (nxk_paginas_reservar_lista(marcos,4)) return 1;
+    unsigned char *codigo=(void *)(uintptr_t)marcos[0];
+    codigo[0]=0x50; codigo[1]=0xcd; codigo[2]=0x80; /* PUSH EAX, INT 80h */
+    if (nxk_espacio_crear_dinamico(marcos,4,&id)) {
+        nxk_paginas_liberar_lista(marcos,4);
+        return 1;
+    }
+    struct nxk_espacio_info mapa;
+    uint32_t borde=NXK_PILA_DINAMICA_TOPE-4096;
+    int fallo=1;
+    if (nxk_espacio_consultar(id,&mapa) || mapa.inicio_pila!=borde ||
+        mapa.fin_pila!=NXK_PILA_DINAMICA_TOPE ||
+        nxk_paginacion_entrada(mapa.directorio,borde-1) ||
+        nxk_espacio_validar_rango(id,borde-4,8,1)!=-2 ||
+        nxk_espacio_reservar_paginas(id,NXK_ESPACIO_DATOS_EXTENDIDO,&datos)) goto limpiar;
+    /* Con 32 MiB, agotar la RAM y comprobar que un rechazo conserva
+     * el borde y la ausencia de la PTE. Reintentar con RAM disponible. */
+    if (libres<=8192) {
+        void *p;
+        while ((p=nxk_pagina_reservar())) {
+            *(uint32_t *)p=cabeza;
+            cabeza=(uint32_t)(uintptr_t)p;
+        }
+        int error=nxk_paginas_libres() || empujar(id,borde,1) ||
+            nxk_espacio_consultar(id,&mapa) || mapa.inicio_pila!=borde ||
+            nxk_paginacion_entrada(mapa.directorio,borde-1);
+        while (cabeza) {
+            uint32_t siguiente=*(uint32_t *)(uintptr_t)cabeza;
+            if (nxk_pagina_liberar((void *)(uintptr_t)cabeza)) error=1;
+            cabeza=siguiente;
+        }
+        if (error) goto limpiar;
+    }
+    uint64_t esperado=7u|(nxk_paginacion_nx() ? NXK_PAGINA_NX : 0);
+    while (borde>NXK_NXE3_PILA) {
+        uint32_t antes=nxk_paginas_libres();
+        if (empujar(id,borde,0) || nxk_paginas_libres()!=antes-1 ||
+            nxk_espacio_validar_rango(id,borde-4,8,1)) goto limpiar;
+        borde-=4096;
+        if (nxk_espacio_consultar(id,&mapa) || mapa.inicio_pila!=borde ||
+            (nxk_paginacion_entrada(mapa.directorio,borde)&(NXK_PAGINA_NX|7u))!=esperado ||
+            nxk_paginacion_entrada(mapa.directorio,borde-1)) goto limpiar;
+    }
+    if (empujar(id,borde,1) || nxk_paginacion_entrada(mapa.directorio,borde-1) ||
+        nxk_paginacion_entrada(mapa.directorio,mapa.fin_pila)) goto limpiar;
+    fallo=0;
+limpiar:
+    return nxk_espacio_destruir(id) || nxk_paginas_libres()!=libres || fallo;
+}
+
 int nxk_usuario_espacios_probar(void) {
     if (!contexto_demo()) return 1;
     uint32_t id=0, libres=nxk_paginas_libres(), guardas=nxk_paginacion_guardas();
@@ -148,6 +213,7 @@ int nxk_usuario_espacios_probar(void) {
     heap=nxk_heap_used();
     if (!fallo && (nxk_usuario_espacios_demo() || nxk_usuario_espacios_demo() || nxk_heap_used()!=heap)) fallo=12;
     if (!fallo && probar_pila_protegida()) fallo=14;
+    if (!fallo && probar_pila_dinamica()) fallo=15;
     if (nxk_paginas_libres()!=libres || nxk_paginacion_guardas()!=guardas || cr3_actual()!=0x200000u) fallo=13;
     return fallo;
 }

@@ -79,7 +79,8 @@ def probar(efi, kernel, memoria, danado=False, reintento=False, autoprueba=False
             registro = serie.read_bytes()
             marca = b"NXK: PAGINAS OK" if ia32 else b"NXK: LONG MODE OK"
             if (salida != 33 or b"NXK: BOOT PASS" not in registro or marca not in registro
-                    or (ia32 and b"NXK: GUARDAS NXE3 OK" not in registro)):
+                    or (ia32 and (b"NXK: GUARDAS NXE3 OK" not in registro
+                                  or b"NXK: PILA DINAMICA OK" not in registro))):
                 raise RuntimeError(f"Autoprueba UEFI, código {salida}. Serie: {registro[-2400:]!r}")
             print(f"UEFI {plataforma} {memoria} MiB: autopruebas del kernel superadas", flush=True)
             return None

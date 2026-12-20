@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 RAIZ = Path(__file__).resolve().parents[1]
-PRUEBAS = ("ventana_extendida", "regiones_privadas", "datos_amplios", "pila_protegida")
+PRUEBAS = ("ventana_extendida", "regiones_privadas", "datos_amplios", "pila_protegida", "pila_dinamica")
 
 def main():
     imagen = RAIZ / "build/x86/nxk.img"

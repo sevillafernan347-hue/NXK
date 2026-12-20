@@ -24,6 +24,13 @@ class Formato(unittest.TestCase):
             with self.assertRaises(ValueError):
                 empaquetar(self.elf(), bytes(n), nxe3=True)
 
+    def test_pila_dinamica(self):
+        with self.assertRaises(ValueError):
+            empaquetar(self.elf(), b'x', dinamica=True)
+        app = empaquetar(self.elf(), b'x', nxe3=True, dinamica=True)
+        self.assertEqual(struct.unpack_from('<I', app, 24)[0], 81920)
+        self.assertEqual(app[36:64], bytes(28))
+
     def test_rechazos(self):
         for datos in (b'',bytes(4033)):
             with self.assertRaises(ValueError):empaquetar(self.elf(),datos)
