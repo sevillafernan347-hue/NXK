@@ -65,6 +65,52 @@ static int intacto(const struct nxk_usuario_resultado *r) {
     for (unsigned i=0;i<sizeof(*r);++i) if (p[i]!=0xa5) return 0;
     return 1;
 }
+/* También se ejecuta en el arranque de prueba IA32. El código de la
+ * cuarta página intenta cruzar cada guarda desde CPL3. */
+__attribute__((minsize)) static int probar_pila_protegida(void) {
+    uint32_t marcos[4],id,datos,libres=nxk_paginas_libres();
+    if (nxk_paginas_reservar_lista(marcos,4)) return 1;
+    unsigned char *codigo=(void *)(uintptr_t)marcos[3];
+    codigo[0]=0x50; /* PUSH EAX con ESP en el primer byte de la pila. */
+    codigo[1]=0x89; codigo[2]=0x04; codigo[3]=0x24; /* MOV [ESP], EAX */
+    if (nxk_espacio_crear_nxe3(marcos,4,&id)) {
+        nxk_paginas_liberar_lista(marcos,4);
+        return 1;
+    }
+    int fallo=1;
+    struct nxk_espacio_info mapa;
+    if (nxk_espacio_consultar(id,&mapa) || mapa.inicio_pila!=NXK_NXE3_PILA ||
+        mapa.fin_pila!=NXK_NXE3_TOPE || mapa.fin_codigo!=NXK_ESPACIO_CODIGO+16384u ||
+        nxk_paginacion_entrada(mapa.directorio,mapa.inicio_pila-1) ||
+        nxk_paginacion_entrada(mapa.directorio,mapa.fin_pila)) goto limpiar;
+    uint64_t nx=nxk_paginacion_nx() ? NXK_PAGINA_NX : 0;
+    for (unsigned j=0;j<4;++j) {
+        uint64_t c=nxk_paginacion_entrada(mapa.directorio,NXK_ESPACIO_CODIGO+4096u*j);
+        uint64_t p=nxk_paginacion_entrada(mapa.directorio,mapa.inicio_pila+4096u*j);
+        if ((c&(NXK_PAGINA_NX|7u))!=5u || (p&(NXK_PAGINA_NX|7u))!=(nx|7u)) goto limpiar;
+    }
+    uint32_t marca=0x12345678,lectura=0,cruce=mapa.inicio_pila+4094;
+    if (nxk_espacio_escribir(id,cruce,&marca,4) || nxk_espacio_leer(id,cruce,&lectura,4) ||
+        lectura!=marca || nxk_espacio_escribir(id,mapa.fin_pila-2,&marca,4)!=-2 ||
+        nxk_espacio_reservar_paginas(id,NXK_ESPACIO_DATOS_EXTENDIDO,&datos)) goto limpiar;
+    uint32_t m[17]={51,51,51,51},cedido,plazo;
+    struct nxk_usuario_resultado r;
+    m[12]=mapa.fin_codigo; m[15]=mapa.fin_pila;
+    if (nxk_usuario_reanudar_espacio(id,m,&r,&cedido,&plazo)!=-6) goto limpiar;
+    m[12]=mapa.fin_codigo-4096; m[15]=mapa.inicio_pila-1;
+    if (nxk_usuario_reanudar_espacio(id,m,&r,&cedido,&plazo)!=-6) goto limpiar;
+    for (unsigned i=0;i<2;++i) {
+        m[12]=mapa.fin_codigo-4096+i;
+        m[15]=i ? mapa.fin_pila : mapa.inicio_pila;
+        if (nxk_usuario_reanudar_espacio(id,m,&r,&cedido,&plazo) || cedido ||
+            !r.fallo || r.vector!=14 || r.error!=6 ||
+            r.direccion!=(i ? mapa.fin_pila : mapa.inicio_pila-4)) goto limpiar;
+    }
+    fallo=0;
+limpiar:
+    return nxk_espacio_destruir(id) || nxk_paginas_libres()!=libres || fallo;
+}
+
 int nxk_usuario_espacios_probar(void) {
     if (!contexto_demo()) return 1;
     uint32_t id=0, libres=nxk_paginas_libres(), guardas=nxk_paginacion_guardas();
@@ -101,6 +147,7 @@ int nxk_usuario_espacios_probar(void) {
     if (!fallo && nxk_usuario_espacios_demo()) fallo=11;
     heap=nxk_heap_used();
     if (!fallo && (nxk_usuario_espacios_demo() || nxk_usuario_espacios_demo() || nxk_heap_used()!=heap)) fallo=12;
+    if (!fallo && probar_pila_protegida()) fallo=14;
     if (nxk_paginas_libres()!=libres || nxk_paginacion_guardas()!=guardas || cr3_actual()!=0x200000u) fallo=13;
     return fallo;
 }

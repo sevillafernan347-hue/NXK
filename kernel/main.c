@@ -531,7 +531,7 @@ void kernel_main(void) {
     print("NXK: NEXTRY USUARIO OK\n");
     int privados=nxk_usuario_espacios_probar();
     if (privados) { print("NXK: EJECUCION PRIVADA FAIL "); number((unsigned)privados); put('\n'); out8(0xf4,0x11); nxk_es_detener(); }
-    print("NXK: EJECUCION PRIVADA OK\n");
+    print("NXK: EJECUCION PRIVADA OK\nNXK: GUARDAS NXE3 OK\n");
     int procesos=nxk_procesos_probar();
     if (procesos) { print("NXK: PROCESOS FAIL "); number((unsigned)procesos); put('\n'); out8(0xf4,0x11); nxk_es_detener(); }
     print("NXK: PROCESOS COOPERATIVOS OK\n");
@@ -1063,7 +1063,13 @@ void kernel_main(void) {
                     if (!nxk_espacio_enumerar(i,&info)) {
                         print("Programa privado ID "); number(info.id);
                         print(" paginas_datos "); number(info.paginas_datos);
-                        print(" cuota_datos "); number(info.cuota_datos); put('\n'); ++n;
+                        print(" cuota_datos "); number(info.cuota_datos);
+                        if (info.inicio_pila==NXK_NXE3_PILA) {
+                            print(" NXE3 paginas_codigo "); number((info.fin_codigo-NXK_ESPACIO_CODIGO)/4096);
+                            print(" paginas_pila "); number((info.fin_pila-info.inicio_pila)/4096);
+                            print(" guardas 2");
+                        }
+                        put('\n'); ++n;
                     }
                 }
                 if (!n) print("Sin programas privados cargados.\n");

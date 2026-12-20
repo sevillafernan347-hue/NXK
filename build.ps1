@@ -103,6 +103,13 @@ if ($Architecture -eq 'x86') {
 Invoke-Zig cc -target $target -c $entrySource -o "$buildDir/entry.o"
 $flags = @('-target',$target,'-ffreestanding','-fno-stack-protector','-fno-pic','-mno-sse','-mno-sse2','-mno-mmx','-fno-vectorize','-fno-slp-vectorize','-Os','-Wall','-Wextra','-Werror','-Ilib')
 if ($Architecture -eq 'x64') { $flags += '-mno-red-zone' }
+$enlaceKernel = @()
+if ($Architecture -eq 'x86') {
+    # Descartar funciones sin uso. Los binarios de NEXTRY ASM incorporan
+    # direcciones resueltas sin reubicaciones ELF, por eso se fijan sus raíces.
+    $flags += '-ffunction-sections'
+    $enlaceKernel = @('--gc-sections','-u','kernel_main','-u','nxk_usuario_pila_guardada','-u','nxk_usuario_cs_guardado')
+}
 if ($Test) { $flags += '-DNXK_TEST' }
 if ($Interfaz) { $flags += '-DNXK_INTERFAZ' }
 if ($ExceptionTest) { $flags += '-DNXK_EXCEPTION_TEST' }
@@ -182,7 +189,7 @@ if ($Test) {
     Invoke-Zig cc @flags -c kernel/pruebas_espacios_fragmentados.c -o "$buildDir/pruebas_espacios_fragmentados.o"
     $objects += "$buildDir/pruebas_espacios_fragmentados.o"
 }
-Invoke-Zig ld.lld -T kernel/linker.ld @objects -o "$buildDir/kernel.elf"
+Invoke-Zig ld.lld -T kernel/linker.ld @enlaceKernel @objects -o "$buildDir/kernel.elf"
 if ($Architecture -eq 'x86') {
     & $python lenguaje/simbolos_elf.py "$buildDir/kernel.elf" "$buildDir/simbolos-entrada.json"
     if ($LASTEXITCODE -ne 0) { throw 'No se resolvieron los simbolos del nucleo.' }
@@ -199,11 +206,11 @@ if ($Architecture -eq 'x86') {
     $usuarioFinal = $usuarioObjeto + '# ' + [IO.File]::ReadAllText((Join-Path $PSScriptRoot "$buildDir/simbolos-entrada.json")) + "`n"
     [IO.File]::WriteAllText((Join-Path $PSScriptRoot "$buildDir/usuario_objeto.S"), $usuarioFinal)
     Invoke-Zig cc -target $target -c "$buildDir/usuario_objeto.S" -o "$buildDir/usuario32.o"
-    Invoke-Zig ld.lld -T kernel/linker.ld @objects -o "$buildDir/kernel.elf"
+    Invoke-Zig ld.lld -T kernel/linker.ld @enlaceKernel @objects -o "$buildDir/kernel.elf"
     & $python lenguaje/simbolos_elf.py "$buildDir/kernel.elf" "$buildDir/simbolos-entrada.json" --comprobar
     if ($LASTEXITCODE -ne 0) { throw 'Las direcciones del enlace no son estables.' }
 }
-Invoke-Zig ld.lld -T kernel/linker.ld --oformat=binary @objects -o "$buildDir/kernel.bin"
+Invoke-Zig ld.lld -T kernel/linker.ld @enlaceKernel --oformat=binary @objects -o "$buildDir/kernel.bin"
 if ($Architecture -eq 'x86') {
     & $python lenguaje/verificar_binarios_nxa.py $buildDir
     if ($LASTEXITCODE -ne 0) { throw 'El enlace no contiene los binarios NEXTRY ASM actuales.' }

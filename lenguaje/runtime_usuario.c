@@ -19,7 +19,12 @@ static uint32_t resultado_buffer(uint32_t resultado) {
 /* El arranque guarda el perfil en la cima de la pila CPL3. Es una ayuda
  * local para detectar errores, nunca una autorización para el núcleo. */
 static int direccion_datos(uint32_t p,uint32_t bytes) {
-    uint32_t capacidad=*(volatile const uint32_t *)(uintptr_t)(NXK_ESPACIO_DATOS-4u);
+#ifdef NXK_USUARIO_NXE3
+    const uint32_t tope=NXK_NXE3_TOPE;
+#else
+    const uint32_t tope=NXK_ESPACIO_DATOS;
+#endif
+    uint32_t capacidad=*(volatile const uint32_t *)(uintptr_t)(tope-4u);
     uint32_t base=NXK_ESPACIO_DATOS;
     if (capacidad==NXK_ESPACIO_DATOS_EXTENDIDO) base=NXK_ESPACIO_EXTENDIDO_BASE;
     else if (capacidad!=NXK_ESPACIO_DATOS_MAX && capacidad!=NXK_ESPACIO_DATOS_AMPLIO) {

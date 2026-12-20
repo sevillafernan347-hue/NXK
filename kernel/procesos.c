@@ -92,11 +92,13 @@ static int asociar(uint32_t id) {
     if (slot>=NXK_ESPACIOS_MAX) return -1;
     depurar(slot); struct proceso *p=&procesos[slot];
     if (p->info.estado) return -2;
+    struct nxk_espacio_info mapa;
+    if (nxk_espacio_consultar(id,&mapa)) return -1;
     memset(p,0,sizeof(*p)); p->info.id=id; p->info.estado=NXK_PROCESO_LISTO;
     p->info.permisos=NXK_PERMISOS_TODOS;
     for (unsigned i=0;i<4;++i) p->contexto[i]=51;
     p->contexto[12]=NXK_ESPACIO_CODIGO; p->contexto[13]=43;
-    p->contexto[14]=0x202; p->contexto[15]=NXK_ESPACIO_PILA+4096; p->contexto[16]=51;
+    p->contexto[14]=0x202; p->contexto[15]=mapa.fin_pila; p->contexto[16]=51;
     return 0;
 }
 int nxk_proceso_crear(const void *codigo,size_t n,uint32_t *id) {
