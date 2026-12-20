@@ -32,6 +32,13 @@ with tempfile.TemporaryDirectory(dir=raiz/"build") as directorio:
                     if b"nxk> " in datos:
                         if esperado.encode() not in datos.splitlines():
                             raise RuntimeError(f"Falta {esperado}, salida {datos[:400]!r}")
+                        bsp = "NXK: BSP APIC 0 base 0xFEE00000"
+                        if n>1:
+                            bsp += f" candidato {n-1}"
+                        if n and bsp.encode() not in datos.splitlines():
+                            raise RuntimeError(f"Falta {bsp}, salida {datos[:400]!r}")
+                        if not n and b"NXK: BSP APIC" in datos:
+                            raise RuntimeError("Se seleccionó un destino sin MADT")
                         print(esperado,flush=True)
                         break
                     time.sleep(0.05)

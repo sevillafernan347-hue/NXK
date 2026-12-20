@@ -63,7 +63,7 @@ también las comprobaciones de detección en QEMU.
 Fuentes de formato [UEFI 2.10, tablas de configuración](https://uefi.org/specs/UEFI/2.10/04_EFI_System_Table.html)
 y [ACPI 6.5, descripción de tablas](https://uefi.org/specs/ACPI/6.5/05_ACPI_Software_Programming_Model.html).
 
-## Resultados en QEMU
+## Resultados en QEMU de la etapa 3ce0ccc
 
 - BIOS x86 y UEFI IA32 identificaron 1, 2 y 4 CPU lógicas y sus IDs APIC.
   BIOS sin ACPI llegó a la consola en modo de una CPU.
@@ -76,3 +76,53 @@ y [ACPI 6.5, descripción de tablas](https://uefi.org/specs/ACPI/6.5/05_ACPI_Sof
   nueva solo está conectada al núcleo de 32 bits. Sin prueba física.
 - Imagen x86 habitual de 102416 bytes y autopruebas de 118800 bytes.
   El límite sigue en 122880 bytes.
+
+## Selección de procesadores desde 3ce0ccc
+
+Contrato interno. Leer la dirección del APIC local y su sustitución de
+64 bits en MADT. Comprobar CPUID y el registro IA32_APIC_BASE del procesador
+de arranque. En la imagen de laboratorio elegir una CPU secundaria de la
+lista verificada. Alcance en madt, paginación, consola y pruebas ACPI y TLB.
+Sin cambio de ABI ni envío de interrupciones en el arranque normal.
+
+Contrato de enlace de la imagen x86. Conservar las direcciones virtuales y
+el límite de disco. Colocar los valores iniciales de .data en el hueco de
+alineación si caben y trasladarlos en entrada32.nxa antes de iniciar C.
+Verificar direcciones y contenido en el enlace. El laboratorio y x64
+mantienen el enlace sin traslado.
+
+El campo de dirección de 32 bits admite una única sustitución de tipo 5.
+Se conservan los 64 bits para detectar direcciones que este puente no puede
+mapear. Para seleccionar un destino se exigen APIC y MSR en CPUID, el bit
+BSP y el APIC activo en IA32_APIC_BASE, x2APIC desactivado, una dirección
+alineada fuera de la identidad de RAM y coincidencia con la MADT. La
+enumeración sigue disponible si falla esta comprobación. Un ID de difusión
+o de más de ocho bits impide usar el modo xAPIC.
+
+En la imagen normal la consola muestra el ID inicial, la base y, si existe,
+un candidato. Para comprobar que la lógica no depende del ID 1 se usa el
+último ID habilitado distinto del BSP. Solo el laboratorio envía INIT,
+SIPI e interrupciones TLB. La máscara lógica del ensayo sigue teniendo dos
+participantes incluso si el firmware informa de cuatro procesadores.
+
+La primera compilación de pruebas excedió el límite debido a la alineación
+de la sección de datos. El empaquetador usa los segmentos PT_LOAD del mismo
+ELF que resolvió NEXTRY ASM y valida la copia. El enlace sin traslado se
+conserva para x64 y para la entrada alternativa del laboratorio.
+
+Referencia técnica para APIC y CPUID en los
+[manuales de Intel, volúmenes 2 y 3](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html).
+Sin dependencias nuevas.
+
+### Verificación de la selección dinámica
+
+- En BIOS x86 con 2 CPU el laboratorio inició el APIC 1. Con 4 CPU inició
+  el APIC 3. En ambos casos pasaron paginación clásica y PAE+NX con cuatro
+  interrupciones confirmadas y una tardía por ensayo.
+- Pasaron los ocho arranques de la matriz BIOS x86, UEFI IA32 y la
+  regresión BIOS y UEFI x64 en QEMU. El arranque habitual usa una CPU.
+- Imagen x86 normal de 103064 bytes y de prueba de 119344 bytes.
+  Las tres pruebas de `lenguaje/pruebas_imagen_elf32.py` pasaron.
+  Se comprobaron rangos, solapamientos, permisos y datos truncados.
+- La dirección de APIC alternativa de 64 bits y los identificadores no
+  consecutivos se probaron con tablas sintéticas. Sin prueba física.

@@ -4,6 +4,7 @@
 #include "paginas.h"
 #include "paginacion.h"
 #include "espacio_datos.h"
+#include "madt.h"
 #if defined(__i386__)
 extern unsigned char __sololectura_fin[];
 static int activa,pae_nx;
@@ -19,12 +20,25 @@ static uint32_t cpuid(uint32_t hoja,uint32_t *caracteristicas) {
     return hoja;
 }
 
-static int cpu_admite_nx(void) {
+static int tiene_cpuid(void) {
     uint32_t original,cambio,edx;
     __asm__ volatile("pushfl; popl %0; movl %0,%1; xorl $0x200000,%1; pushl %1; popfl; "
                      "pushfl; popl %1; pushl %0; popfl"
                      :"=&r"(original),"=&r"(cambio)::"cc");
-    if (!((original^cambio)&0x200000u) || cpuid(0,&edx)<1) return 0;
+    return ((original^cambio)&0x200000u) && cpuid(0,&edx)>=1;
+}
+/* Solo lectura desde el procesador de arranque. No activar APIC por software. */
+int nxk_xapic_detectar(const struct nxk_madt *m,struct nxk_xapic *salida) {
+    uint32_t firma=1,ebx,ecx,edx,bajo,alto;
+    if (!tiene_cpuid()) return -1;
+    __asm__ volatile("cpuid":"+a"(firma),"=b"(ebx),"=c"(ecx),"=d"(edx));
+    if (((firma>>8)&15u)<6 || (edx&0x220u)!=0x220u) return -1;
+    __asm__ volatile("rdmsr":"=a"(bajo),"=d"(alto):"c"(0x1bu));
+    return nxk_madt_xapic(m,ebx>>24,bajo|((uint64_t)alto<<32),salida);
+}
+static int cpu_admite_nx(void) {
+    uint32_t edx;
+    if (!tiene_cpuid()) return 0;
     cpuid(1,&edx);
     if ((edx&0x60u)!=0x60u || cpuid(0x80000000u,&edx)<0x80000001u) return 0;
     cpuid(0x80000001u,&edx);

@@ -1,7 +1,8 @@
-/* Solo QEMU pc con dos vCPU x86, xAPIC 0 y 1. Sin detección de placa.
+/* QEMU pc. Seleccionar dos participantes mediante la MADT de SeaBIOS.
  * Ensayo de las funciones de espacios, paginación y TLB del núcleo normal.
  * Las direcciones bajas de esta prueba son exclusivas de la imagen efímera. */
 #include "espacios.h"
+#include "acpi.h"
 #include "paginas.h"
 #include "tlb.h"
 
@@ -27,7 +28,13 @@ static void esperar(unsigned n) {
     }
     salir(60+n);
 }
-static unsigned indice(void) { return apic[0x20/4]>>24; }
+static struct nxk_xapic par;
+static unsigned indice(void) {
+    unsigned fisico=apic[0x20/4]>>24;
+    if (fisico==par.arranque) return 0;
+    if (fisico==par.secundario) return 1;
+    return NXK_TLB_CPU_MAX;
+}
 static void esperar_icr(void) {
     for (unsigned i=0;i<1000000;++i) {
         if (!(apic[0x300/4]&0x1000u)) return;
@@ -37,7 +44,7 @@ static void esperar_icr(void) {
 }
 static void enviar(uint32_t bajo) {
     esperar_icr();
-    apic[0x310/4]=1u<<24;
+    apic[0x310/4]=par.secundario<<24;
     apic[0x300/4]=bajo;
     esperar_icr();
 }
@@ -111,18 +118,25 @@ void prueba_secundaria(void) {
 }
 void prueba_principal(void) {
     informar("BSP\n");
+    struct nxk_madt cpus;
+    EXIGIR(!nxk_acpi_detectar(&cpus) && !nxk_xapic_detectar(&cpus,&par) &&
+           par.secundario!=UINT32_MAX,41);
+    char destino[]="APIC destino 000\n";
+    for (unsigned n=par.secundario,i=0;i<3;++i,n/=10)
+        destino[sizeof destino-3-i]=(char)('0'+n%10);
+    informar(destino);
     EXIGIR(!nxk_paginas_bios() && !nxk_paginacion_iniciar(),17);
     informar(nxk_paginacion_nx() ? "PAE NX\n" : "CLASICA\n");
     /* Ventana MMIO supervisora sin caché, común a las dos raíces. */
     uint32_t tabla=nxk_paginacion_tabla(NXK_RAIZ_KERNEL,MMIO);
     EXIGIR(tabla,18);
     if (nxk_paginacion_nx())
-        ((uint64_t *)(uintptr_t)tabla)[MMIO>>12]=NXK_PAGINA_NX|0xfee0001bu;
-    else ((uint32_t *)(uintptr_t)tabla)[MMIO>>12]=0xfee0001bu;
+        ((uint64_t *)(uintptr_t)tabla)[MMIO>>12]=NXK_PAGINA_NX|par.base|0x1bu;
+    else ((uint32_t *)(uintptr_t)tabla)[MMIO>>12]=par.base|0x1bu;
     nxk_tlb_cargar(NXK_RAIZ_KERNEL);
     salida(0x21,255); salida(0xa1,255);
-    apic[0xf0/4]=0x1ff;
     EXIGIR(indice()==0 && !nxk_tlb_conectar(2,indice,avisar),19);
+    apic[0xf0/4]=0x1ff;
     uint32_t libres=nxk_paginas_libres(),valor=MARCA;
     unsigned char codigo=0xc3;
     struct nxk_espacio_info info;

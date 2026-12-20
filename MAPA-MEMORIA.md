@@ -21,6 +21,12 @@ El extremo derecho de cada intervalo es exclusivo.
 | Metadatos de paginas | 0x600000 | 0x610000 | Dos mapas de bits, RAM verificada |
 | Paginas asignables | 0x800000 | hasta0x40000000 | Solo RAM util E820, limite1GiB |
 
+En la imagen x86 con entrada NEXTRY ASM, el enlazador puede colocar los
+valores iniciales de `.data` junto a las constantes en disco. Antes de
+inicializar C se copian al inicio de su propia página de escritura en RAM.
+El hueco de alineación solo se aprovecha si cabe la sección completa.
+El empaquetador comprueba el límite de 120 KiB y los bytes del ELF.
+
 La reserva de variables hasta0x40000 no se lee del disco: la entrada32 limpia
 __bss_start..__bss_end. El linker impide exceder tanto el archivo120KiB como la
 reserva192KiB. Los primeros8MiB estan excluidos del asignador fisico. La zona
@@ -29,7 +35,7 @@ amplia el cargador BIOS ni se cambian las direcciones de aplicaciones.
 
 Solo en la imagen de prueba BIOS de dos CPU, la entrada del procesador
 secundario ocupa una página desde 0x8000 y su pila desciende desde 0x60000.
-La página virtual 0x70000 corresponde al APIC local físico 0xfee00000,
+La página virtual 0x70000 corresponde al APIC local validado contra la MADT,
 solo supervisor y sin caché. El mapa normal no contiene esta ventana.
 Los espacios privados gestionados requieren confirmación de las demás CPU
 que usan su raíz antes de modificar tablas o devolver marcos.

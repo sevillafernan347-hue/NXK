@@ -8,9 +8,10 @@ GOP y la prueba con Secure Boot firmado.
 **Memoria y CPU.** NXK 0.0.63 coordina los mapas privados y prueba la
 invalidación remota con dos CPU en una imagen BIOS de laboratorio. Para
 llevarla al arranque normal, la rama [MADT](ENTREGA-MADT.md) ya enumera
-procesadores lógicos en BIOS x86 y UEFI IA32. Falta identificar la CPU de
-arranque, validar la dirección del APIC y separar pilas, TSS y estado de
-excepciones por CPU. Sincronizar el planificador y las retenciones IPC antes
+procesadores lógicos en BIOS x86 y UEFI IA32. Identifica la CPU de arranque
+en modo xAPIC y contrasta la dirección física con el registro de la CPU.
+El laboratorio elige el destino desde la lista. Queda preparar pilas, TSS
+y estado de excepciones por CPU para el arranque habitual. Sincronizar el planificador y las retenciones IPC antes
 de ejecutar procesos en paralelo. Medir latencia bajo contención y evaluar
 la invalidación de mapas compartidos del núcleo.
 [Diseño y pruebas](ENTREGA-SINCRONIZACION-TLB.md).

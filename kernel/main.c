@@ -434,6 +434,15 @@ void kernel_main(void) {
         print("NXK: ACPI CPU detectadas "); number(cpus.cantidad); print(" APIC");
         for (unsigned i=0;i<cpus.cantidad;++i) { put(' '); number(cpus.ids[i]); }
         put('\n');
+        struct nxk_xapic local;
+        if (!nxk_xapic_detectar(&cpus,&local)) {
+            print("NXK: BSP APIC "); number(local.arranque);
+            print(" base "); hexadecimal(local.base);
+            if (local.secundario!=UINT32_MAX) {
+                print(" candidato "); number(local.secundario);
+            }
+            put('\n');
+        } else print("NXK: xAPIC sin verificar\n");
     } else print("NXK: ACPI sin topologia, una CPU\n");
     extern int nxk_paginacion_iniciar(void);
 #ifdef NXK_TEST

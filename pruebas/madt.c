@@ -35,5 +35,31 @@ int main(void) {
     assert(!nxk_madt_leer(p,300,&r) && r.cantidad==32);
     sellar(p,308);
     assert(nxk_madt_leer(p,308,&r)==-2 && r.cantidad==32);
+    /* El BSP puede estar en medio de una lista dispersa. */
+    struct nxk_madt m={.cantidad=3,.ids={2,9,17},.apic_local=0xfee00000u};
+    struct nxk_xapic x;
+    assert(!nxk_madt_xapic(&m,9,0xfee00900u,&x) && x.arranque==9 && x.secundario==17);
+    assert(nxk_madt_xapic(&m,1,0xfee00900u,&x)==-1);
+    assert(nxk_madt_xapic(&m,9,0xfed00900u,&x)==-1);
+    assert(nxk_madt_xapic(&m,9,0xfee00800u,&x)==-1);
+    assert(nxk_madt_xapic(&m,9,0xfee00d00u,&x)==-1);
+    assert(nxk_madt_xapic(&m,9,0xfee00100u,&x)==-1);
+    m.ids[2]=255;
+    assert(nxk_madt_xapic(&m,9,0xfee00900u,&x)==-1 && x.secundario==17);
+    m.cantidad=1;
+    assert(!nxk_madt_xapic(&m,2,0xfee00900u,&x) && x.secundario==UINT32_MAX);
+    uint8_t a[76]={'A','P','I','C',[38]=0xe0,0xfe,[44]=0,8,0,2,1,
+                   [52]=5,12,0,0,0,0,0xd0,0xfe,[64]=5,12};
+    sellar(a,52);
+    assert(!nxk_madt_leer(a,52,&m) && m.apic_local==0xfee00000u);
+    sellar(a,64);
+    assert(!nxk_madt_leer(a,64,&m) && m.apic_local==0xfed00000u);
+    a[60]=1; sellar(a,64);
+    assert(!nxk_madt_leer(a,64,&m) && m.apic_local==UINT64_C(0x1fed00000));
+    assert(nxk_madt_xapic(&m,2,UINT64_C(0x1fed00900),&x)==-1);
+    sellar(a,76);
+    assert(nxk_madt_leer(a,76,&m)==-1);
+    a[53]=8; sellar(a,60);
+    assert(nxk_madt_leer(a,60,&m)==-1);
     puts("MADT OK");
 }
