@@ -1,7 +1,12 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.62** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.63** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+La versión 0.0.63 protege los espacios privados y registra en qué CPU están
+activos. La prueba BIOS de dos CPU en QEMU verifica la invalidación remota
+de la TLB. El arranque normal sigue usando una CPU.
+[Cómo ejecutar la prueba](ENTREGA-SINCRONIZACION-TLB.md).
 
 En x86, `compilar-usuario.ps1 -PilaDinamica` crea un NXE3 cuya pila empieza
 en **4 KiB** y crece hasta **64 KiB**. El comando `usuario listar` muestra

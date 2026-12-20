@@ -2,13 +2,14 @@
  * código y pila. El perfil extendido añade dos tablas para sus datos.
  * Los datos y sus tablas adicionales se reservan y devuelven juntos.
  * Nunca liberar un CR3 activo. Solo codigo, pila y datos propios son usuario.
- * La publicacion de las tablas requiere una sola CPU. */
+ * Orden: cerrojo de espacios, confirmación TLB y asignador físico. */
 #include "espacios.h"
 #include "paginas.h"
 #include "tareas.h"
 #include "paginacion.h"
 #include "procesos.h"
 #if defined(__i386__)
+#include "tlb.h"
 #define KERNEL_CR3 NXK_RAIZ_KERNEL
 struct espacio {
     uint32_t generacion,id,base,apoyo,tabla;
@@ -47,7 +48,7 @@ static void poner_ro(struct espacio *e,unsigned i,int ro) {
     if (ro) e->solo_lectura[i/32]|=bit;
     else e->solo_lectura[i/32]&=~bit;
 }
-static uint32_t cr3(void) { uint32_t n; __asm__ volatile("mov %%cr3,%0":"=r"(n)); return n; }
+static uint32_t cr3(void) { return nxk_tlb_leer(); }
 static int paginado(void) { uint32_t n; __asm__ volatile("mov %%cr0,%0":"=r"(n)); return (n&0x80000000u)!=0; }
 static struct espacio *buscar(uint32_t id) {
     unsigned i=(id&255u)-1;
@@ -91,6 +92,7 @@ int nxk_espacio_crear(const void *codigo,size_t n,uint32_t *id) {
  * sin duplicar la imagen ni exigir RAM física contigua. */
 __attribute__((minsize)) static int crear_mapa(const void *codigo,size_t n,unsigned capacidad,
                                               const uint32_t *marcos,unsigned paginas,int dinamica,uint32_t *id) {
+    NXK_MAPAS();
     int extendido=capacidad==NXK_ESPACIO_DATOS_EXTENDIDO;
     if (!id || (!extendido && capacidad!=NXK_ESPACIO_DATOS_MAX && capacidad!=NXK_ESPACIO_DATOS_AMPLIO)) return -1;
     if (marcos) {
@@ -152,12 +154,14 @@ int nxk_espacio_crear_dinamico(const uint32_t *marcos,unsigned paginas,uint32_t 
  * acepta la página siguiente al borde actual. PUSH y PUSHAD pueden escribir
  * hasta 32 bytes por debajo del ESP anterior a la instrucción. */
 int nxk_espacio_crecer_pila(uint32_t id,uint32_t esp,uint32_t direccion) {
+    NXK_MAPAS();
     struct espacio *e=buscar(id);
     if (!e || !e->dinamica || e->paginas_pila>=NXK_PILA_MAX_PAGINAS ||
         cr3()!=e->base || nxk_tarea_actual()) return 0;
     uint32_t borde=inicio_pila(e),pagina=borde-4096u;
     if (esp<pagina || esp>borde+32u || (direccion&~4095u)!=pagina ||
         direccion<esp-32u || nxk_paginacion_entrada(e->base,pagina)) return 0;
+    if (nxk_tlb_apartar(e->base)) return 0;
     uint32_t marco=(uint32_t)(uintptr_t)nxk_pagina_reservar();
     if (!marco) return 0;
     if (nxk_paginacion_pagina_usuario(e->base,pagina,marco,1,0)) {
@@ -185,6 +189,7 @@ static void retirar_pila(void *contexto) {
 /* Solo a petición del proceso, nunca al cambiar de turno. Conservar
  * el marco activo, 32 bytes de margen para PUSHAD y la página superior. */
 int nxk_espacio_recortar_pila(uint32_t id,uint32_t esp) {
+    NXK_MAPAS();
     struct espacio *e=buscar(id);
     if (!e || !e->dinamica || cr3()!=e->base || nxk_tarea_actual() ||
         esp>NXK_PILA_DINAMICA_TOPE || esp<inicio_pila(e)) return -1;
@@ -198,12 +203,13 @@ int nxk_espacio_recortar_pila(uint32_t id,uint32_t esp) {
         uint64_t pte=nxk_paginacion_entrada(e->base,v);
         /* Ignorar únicamente los bits de acceso y escritura de la CPU. */
         uint64_t esperado=marcos[i]|7u|(nxk_paginacion_nx() ? NXK_PAGINA_NX : 0);
-        if ((pte&~(uint64_t)0x60u)!=esperado || nxk_proceso_pagina_retenida(id,v)) return -1;
+        if ((pte&~(uint64_t)0x60u)!=esperado || nxk_proceso_pagina_viva_retenida(id,v)) return -1;
     }
+    if (nxk_tlb_apartar(e->base)) return -1;
     struct recorte_pila r={e,n};
     return nxk_paginas_liberar_mapeadas(marcos,n,retirar_pila,&r) ? -1 : (int)n;
 }
-int nxk_espacio_consultar(uint32_t id,struct nxk_espacio_info *salida) {
+static int consultar(uint32_t id,struct nxk_espacio_info *salida) {
     struct espacio *e=buscar(id); if (!e || !salida) return -1;
     uint32_t cantidad=usadas(e);
     uint32_t cuota=e->cuota;
@@ -212,10 +218,15 @@ int nxk_espacio_consultar(uint32_t id,struct nxk_espacio_info *salida) {
         fin_codigo(e),inicio_pila(e),inicio_pila(e)+e->paginas_pila*4096u};
     return 0;
 }
+int nxk_espacio_consultar(uint32_t id,struct nxk_espacio_info *salida) {
+    NXK_MAPAS();
+    return consultar(id,salida);
+}
 int nxk_espacio_enumerar(unsigned slot,struct nxk_espacio_info *salida) {
+    NXK_MAPAS();
     if (slot>=NXK_ESPACIOS_MAX || !salida) return -1;
     if (!espacios[slot].base) return -2;
-    return nxk_espacio_consultar(espacios[slot].id,salida);
+    return consultar(espacios[slot].id,salida);
 }
 /* Cambiar una PTE del espacio propio tambien funciona durante INT81: el
  * kernel conserva acceso supervisor al alias fisico. Otro CR3 privado no
@@ -224,14 +235,17 @@ static int contexto_datos(const struct espacio *e) {
     return paginado() && !nxk_tarea_actual() && (cr3()==KERNEL_CR3 || cr3()==e->base);
 }
 uint32_t nxk_espacio_capacidad(uint32_t id) {
+    NXK_MAPAS();
     struct espacio *e=buscar(id);
     return e && contexto_datos(e) ? e->capacidad : 0;
 }
 __attribute__((minsize)) int nxk_espacio_cuota(uint32_t id,uint32_t *salida) {
+    NXK_MAPAS();
     struct espacio *e=buscar(id); if (!e || !salida || e->cuota>e->capacidad) return -1;
     *salida=e->cuota; return 0;
 }
 __attribute__((minsize)) int nxk_espacio_limitar_datos(uint32_t id,uint32_t cuota) {
+    NXK_MAPAS();
     struct espacio *e=buscar(id); if (!e || cuota>e->capacidad) return -1;
     if (!contexto_datos(e)) return -3;
     uint32_t anterior=e->cuota;
@@ -281,10 +295,10 @@ __attribute__((minsize)) static int reservar_en(struct espacio *e,unsigned inici
     return 0;
 }
 
-__attribute__((minsize)) int nxk_espacio_reservar_paginas(uint32_t id,uint32_t cantidad,uint32_t *direccion) {
+__attribute__((minsize)) static int reservar_paginas(uint32_t id,uint32_t cantidad,uint32_t *direccion) {
     struct espacio *e=buscar(id);
     if (!e || !direccion || !cantidad || cantidad>e->capacidad) return -1;
-    if (!contexto_datos(e)) return -3;
+    if (!contexto_datos(e) || nxk_tlb_apartar(e->base)) return -3;
     int r=cuota_disponible(e,cantidad);
     if (r) return r;
     unsigned libres=0;
@@ -298,6 +312,10 @@ __attribute__((minsize)) int nxk_espacio_reservar_paginas(uint32_t id,uint32_t c
         }
     }
     return -2;
+}
+int nxk_espacio_reservar_paginas(uint32_t id,uint32_t cantidad,uint32_t *direccion) {
+    NXK_MAPAS();
+    return reservar_paginas(id,cantidad,direccion);
 }
 int nxk_espacio_reservar_pagina(uint32_t id,uint32_t *direccion) {
     return nxk_espacio_reservar_paginas(id,1,direccion);
@@ -336,7 +354,7 @@ __attribute__((minsize)) static int liberar_en(struct espacio *e,unsigned i,unsi
     uint32_t paginas[NXK_ESPACIO_DATOS_EXTENDIDO+3];
     for (unsigned j=0;j<cantidad;++j) {
         if (!e->datos[i+j]) return -1;
-        if (nxk_proceso_pagina_retenida(e->id,virtual+j*4096)) return -5;
+        if (nxk_proceso_pagina_viva_retenida(e->id,virtual+j*4096)) return -5;
         paginas[j]=e->datos[i+j];
     }
     unsigned primera=en_primera(i,cantidad);
@@ -360,10 +378,11 @@ static unsigned paginas_region(uint32_t bytes) {
 }
 
 __attribute__((minsize)) int nxk_espacio_liberar_paginas(uint32_t id,uint32_t virtual,uint32_t cantidad) {
+    NXK_MAPAS();
     struct espacio *e=buscar(id);
     int inicio=indice_dato(e,virtual);
     if (inicio<0 || !cantidad || cantidad>e->capacidad-(unsigned)inicio) return -1;
-    if (!contexto_datos(e)) return -3;
+    if (!contexto_datos(e) || nxk_tlb_apartar(e->base)) return -3;
     unsigned i=(unsigned)inicio;
     /* La API por páginas no puede cortar una reserva administrada en bytes. */
     for (unsigned j=0;j<i+cantidad;++j)
@@ -376,9 +395,10 @@ int nxk_espacio_liberar_pagina(uint32_t id,uint32_t virtual) {
 }
 
 int nxk_espacio_reservar_region(uint32_t id,uint32_t longitud,uint32_t *direccion) {
+    NXK_MAPAS();
     struct espacio *e=buscar(id);
     if (!e || !longitud || longitud>e->capacidad*4096u) return -1;
-    int r=nxk_espacio_reservar_paginas(id,paginas_region(longitud),direccion);
+    int r=reservar_paginas(id,paginas_region(longitud),direccion);
     if (r) return r;
     unsigned i=(*direccion-e->base_datos)/4096u;
     e->regiones[i]=(uint8_t)paginas_region(longitud);
@@ -395,6 +415,7 @@ static uint32_t bytes_region(const struct espacio *e,unsigned i) {
 }
 
 int nxk_espacio_tamano_region(uint32_t id,uint32_t virtual,uint32_t *longitud) {
+    NXK_MAPAS();
     struct espacio *e=buscar(id);
     int i=indice_dato(e,virtual);
     if (i<0 || !longitud || !e->regiones[i]) return -1;
@@ -404,10 +425,11 @@ int nxk_espacio_tamano_region(uint32_t id,uint32_t virtual,uint32_t *longitud) {
 }
 
 __attribute__((minsize)) int nxk_espacio_redimensionar_region(uint32_t id,uint32_t virtual,uint32_t longitud) {
+    NXK_MAPAS();
     struct espacio *e=buscar(id);
     int indice=indice_dato(e,virtual);
     if (indice<0 || !e->regiones[indice]) return -1;
-    if (!contexto_datos(e)) return -3;
+    if (!contexto_datos(e) || nxk_tlb_apartar(e->base)) return -3;
     unsigned i=(unsigned)indice;
     if (longitud>e->capacidad*4096u) return -1;
     uint32_t anterior=bytes_region(e,i);
@@ -417,7 +439,7 @@ __attribute__((minsize)) int nxk_espacio_redimensionar_region(uint32_t id,uint32
     unsigned desplazamiento=corte%4096u;
     unsigned parcial=i+corte/4096u;
     /* No borrar bytes de una página que contiene una salida pendiente. */
-    if (desplazamiento && nxk_proceso_pagina_retenida(id,virtual+(corte&~4095u))) return -5;
+    if (desplazamiento && nxk_proceso_pagina_viva_retenida(id,virtual+(corte&~4095u))) return -5;
     if (nuevas>viejas) {
         if (nuevas>e->capacidad-i) return -2;
         int r=cuota_disponible(e,nuevas-viejas);
@@ -439,22 +461,24 @@ __attribute__((minsize)) int nxk_espacio_redimensionar_region(uint32_t id,uint32
     return 0;
 }
 __attribute__((minsize)) int nxk_espacio_escritura(uint32_t id,uint32_t virtual,uint32_t *salida) {
+    NXK_MAPAS();
     struct espacio *e=buscar(id); int i=indice_dato(e,virtual);
     if (!e || i<0 || !salida || !e->datos[i]) return -1;
     if (!contexto_datos(e)) return -3;
     *salida=!dato_ro(e,(unsigned)i); return 0;
 }
 __attribute__((minsize)) int nxk_espacio_proteger_paginas(uint32_t id,uint32_t virtual,uint32_t cantidad,uint32_t escritura) {
+    NXK_MAPAS();
     struct espacio *e=buscar(id); int indice=indice_dato(e,virtual);
     if (!e || indice<0 || !cantidad || cantidad>e->capacidad || escritura>1) return -1;
     unsigned i=(unsigned)indice;
     if (cantidad>e->capacidad-i) return -1;
-    if (!contexto_datos(e)) return -3;
+    if (!contexto_datos(e) || nxk_tlb_apartar(e->base)) return -3;
     /* No publicar una proteccion parcial si una pagina posterior es hueco o
      * salida pendiente: el gestor aun debe poder completar la copia IPC. */
     for (unsigned j=0;j<cantidad;++j) {
         if (!e->datos[i+j]) return -1;
-        if (!escritura && nxk_proceso_pagina_retenida(id,virtual+j*4096)) return -5;
+        if (!escritura && nxk_proceso_pagina_viva_retenida(id,virtual+j*4096)) return -5;
     }
     for (unsigned j=0;j<cantidad;++j) {
         poner_ro(e,i+j,!escritura); actualizar_dato(e,i+j);
@@ -472,7 +496,7 @@ static uint32_t respaldo(const struct espacio *e,uint32_t virtual) {
     int i=indice_dato(e,pagina);
     return i<0 ? 0 : e->datos[i];
 }
-int nxk_espacio_validar_rango(uint32_t id,uint32_t virtual,size_t n,int escritura) {
+static int validar_rango(uint32_t id,uint32_t virtual,size_t n,int escritura) {
     struct espacio *e=buscar(id); if (!e || (escritura!=0 && escritura!=1)) return -1;
     if (!contexto_datos(e)) return -3;
     uint32_t minimo=escritura ? inicio_pila(e) : NXK_ESPACIO_CODIGO;
@@ -490,10 +514,16 @@ int nxk_espacio_validar_rango(uint32_t id,uint32_t virtual,size_t n,int escritur
     }
     return 0;
 }
+int nxk_espacio_validar_rango(uint32_t id,uint32_t virtual,size_t n,int escritura) {
+    NXK_MAPAS();
+    return validar_rango(id,virtual,n,escritura);
+}
 static int copiar(uint32_t id,uint32_t virtual,void *buffer,size_t n,int escritura) {
+    NXK_MAPAS();
     struct espacio *e=buscar(id); if (!e || (!buffer && n)) return -1;
     if (cr3()!=KERNEL_CR3) return -3;
-    int r=nxk_espacio_validar_rango(id,virtual,n,escritura); if (r) return r;
+    int r=validar_rango(id,virtual,n,escritura); if (r) return r;
+    if (n && nxk_tlb_apartar(e->base)) return -3;
     while (n) {
         size_t tramo=4096-(virtual&4095u); if (tramo>n) tramo=n;
         void *fisico=(void *)(uintptr_t)(respaldo(e,virtual)+(virtual&4095u));
@@ -505,24 +535,26 @@ static int copiar(uint32_t id,uint32_t virtual,void *buffer,size_t n,int escritu
 int nxk_espacio_leer(uint32_t id,uint32_t virtual,void *destino,size_t n) { return copiar(id,virtual,destino,n,0); }
 int nxk_espacio_escribir(uint32_t id,uint32_t virtual,const void *origen,size_t n) { return copiar(id,virtual,(void *)origen,n,1); }
 int nxk_espacio_activar(uint32_t id) {
+    NXK_MAPAS();
     struct espacio *e=buscar(id); if (!e) return -1;
     if (!contexto()) return -3;
     /* Las PTE de datos se mantienen al reservar, proteger y liberar. */
-    if (cr3()!=e->base) __asm__ volatile("mov %0,%%cr3"::"r"(e->base):"memory");
-    return 0;
+    return nxk_tlb_cambiar(e->base);
 }
 int nxk_espacio_restaurar(void) {
+    NXK_MAPAS();
     if (!contexto()) return -3;
-    if (cr3()!=KERNEL_CR3) __asm__ volatile("mov %0,%%cr3"::"r"(KERNEL_CR3):"memory");
-    return 0;
+    return nxk_tlb_cambiar(KERNEL_CR3);
 }
 int nxk_espacio_destruir(uint32_t id) {
+    NXK_MAPAS();
     struct espacio *e=buscar(id); if (!e) return -1;
-    if (paginado() && cr3()==e->base) return -2;
+    if (nxk_tlb_usuarios(e->base) || (paginado() && cr3()==e->base)) return -2;
     if (!contexto() || cr3()!=KERNEL_CR3) return -3;
     /* Un observador conserva el resultado de este ID hasta consumirlo o
      * cancelar su espera, tambien si entra por la API antigua de espacios. */
-    if (nxk_proceso_retenido(id)) return -5;
+    for (unsigned i=0;i<NXK_ESPACIOS_MAX;++i)
+        if (espacios[i].base && nxk_proceso_observa(espacios[i].id,id)) return -5;
     uint32_t paginas[MARCOS_BASE_EXTENDIDA_MAX+NXK_ESPACIO_DATOS_EXTENDIDO];
     paginas[0]=e->base; paginas[1]=e->tabla;
     unsigned cantidad=2;
@@ -825,16 +857,31 @@ __attribute__((minsize)) int nxk_espacios_probar(void *pagina_guarda) {
         for (unsigned j=1;j<4096;++j) if (((unsigned char *)(uintptr_t)info.codigo_fisico)[j]) return 8;
         for (unsigned j=0;j<4096;++j) if (((unsigned char *)(uintptr_t)info.pila_fisica)[j]) return 9;
     }
+    /* Cada cambio debe retirar la raíz previa y conservar la actual
+     * incluso si se rechaza su destrucción. */
+    struct nxk_espacio_info actual,previo;
+    if (nxk_espacio_consultar(ids[0],&previo)) return 25;
     /* Medir el coste de despacho con cuatro mapas ya creados. */
     uint32_t antes=nxk_prueba_preparaciones;
     for (unsigned turno=0;turno<32;++turno) {
         unsigned i=turno%NXK_ESPACIOS_MAX;
-        if (nxk_espacio_activar(ids[i])) return 21;
+        if (nxk_espacio_consultar(ids[i],&actual) || nxk_espacio_activar(ids[i])) return 21;
+        {
+            NXK_MAPAS();
+            if (nxk_tlb_usuarios(actual.directorio)!=1 || cr3()!=actual.directorio ||
+                (turno && nxk_tlb_usuarios(previo.directorio))) return 26;
+        }
+        previo=actual;
+        if (nxk_espacio_destruir(ids[i])!=-2) return 27;
         volatile uint32_t *marca=(void *)NXK_ESPACIO_PILA;
         if (*marca!=(turno<NXK_ESPACIOS_MAX ? 0u : turno+1-NXK_ESPACIOS_MAX)) return 22;
         *marca=turno+1;
     }
     if (nxk_espacio_restaurar()) return 23;
+    {
+        NXK_MAPAS();
+        if (nxk_tlb_usuarios(previo.directorio) || cr3()!=KERNEL_CR3) return 28;
+    }
     nxk_prueba_medida_mapas(libres-nxk_paginas_libres(),nxk_prueba_preparaciones-antes);
     for (unsigned i=0;i<NXK_ESPACIOS_MAX;++i) {
         uint32_t cero=0;

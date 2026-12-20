@@ -598,10 +598,24 @@ int nxk_proceso_retenido(uint32_t id) {
     }
     return 0;
 }
+/* El directorio de espacios ya comprobó la generación. No llamar a
+ * validar_slot aquí porque vuelve a entrar en nxk_espacio_consultar. */
+static struct proceso *pcb_vivo(uint32_t id) {
+    unsigned i=(id&255u)-1u;
+    if (i>=NXK_ESPACIOS_MAX) return 0;
+    struct proceso *p=&procesos[i];
+    return p->info.estado && p->info.id==id && !terminal(p) ? p : 0;
+}
+int nxk_proceso_observa(uint32_t observador,uint32_t destino) {
+    struct proceso *p=pcb_vivo(observador);
+    return p && p->fin_pendiente && p->info.esperando==destino;
+}
 int nxk_proceso_pagina_retenida(uint32_t id,uint32_t pagina) {
-    if (pagina&4095u) return 0;
-    struct proceso *p=referencia(id);
-    if (!p || terminal(p)) return 0;
+    return !(pagina&4095u) && referencia(id) && nxk_proceso_pagina_viva_retenida(id,pagina);
+}
+int nxk_proceso_pagina_viva_retenida(uint32_t id,uint32_t pagina) {
+    struct proceso *p=pcb_vivo(id);
+    if (!p || (pagina&4095u)) return 0;
     if (p->cantidad_lectura) {
         uint32_t inicio=p->buffer_lectura;
         return pagina==(inicio&~4095u) || pagina==((inicio+p->cantidad_lectura-1)&~4095u);

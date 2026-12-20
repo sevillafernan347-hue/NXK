@@ -1,6 +1,6 @@
 # Distribucion fisica x86 de NXK
 
-Revisada para v0.0.46. Límites de región, no medición de consumo del sistema.
+Revisada para v0.0.63. Límites de región, no medición de consumo del sistema.
 El extremo derecho de cada intervalo es exclusivo.
 
 | Region | Inicio | Fin | Uso |
@@ -24,6 +24,14 @@ __bss_start..__bss_end. El linker impide exceder tanto el archivo120KiB como la
 reserva192KiB. Los primeros8MiB estan excluidos del asignador fisico. La zona
 adicional0x30000..0x40000 no tiene otro consumidor en el codigo actual; no se
 amplia el cargador BIOS ni se cambian las direcciones de aplicaciones.
+
+Solo en la imagen de prueba BIOS de dos CPU, la entrada del procesador
+secundario ocupa una página desde 0x8000 y su pila desciende desde 0x60000.
+La página virtual 0x70000 corresponde al APIC local físico 0xfee00000,
+solo supervisor y sin caché. El mapa normal no contiene esta ventana.
+Los espacios privados gestionados requieren confirmación de las demás CPU
+que usan su raíz antes de modificar tablas o devolver marcos.
+[Prueba de cambio de marco](ENTREGA-SINCRONIZACION-TLB.md).
 
 Cada proceso NXE2 usa otro CR3, código virtual 0x400000 RO, pila 0x401000 RW y
 datos a partir de 0x402000. El perfil normal admite cuatro páginas y el amplio

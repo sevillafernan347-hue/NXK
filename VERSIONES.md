@@ -7,6 +7,7 @@ y los cambios individuales en el [historial de commits](https://github.com/sevil
 
 | Versión | Cambio | Detalles |
 | --- | --- | --- |
+| v0.0.63 | Sincronización de espacios y prueba TLB con dos CPU x86 | [Protocolo y pruebas](ENTREGA-SINCRONIZACION-TLB.md) |
 | v0.0.62 | Recuperación de pila en ejecución y sincronización del asignador | [Uso y pruebas](ENTREGA-RECORTE-PILA.md) |
 | v0.0.61 | Pila dinámica NXE3 con sondeo por página | [Uso y pruebas](ENTREGA-PILA-DINAMICA.md) |
 | v0.0.60 | NXE3 con código multipágina y pila protegida | [Uso y pruebas](ENTREGA-PILA-PROTEGIDA.md) |

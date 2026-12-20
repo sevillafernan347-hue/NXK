@@ -183,8 +183,8 @@ void nxk_paginacion_tablas_datos(uint32_t raiz,uint32_t apoyo,const uint32_t hoj
     if (actual==raiz) __asm__ volatile("mov %0,%%cr3"::"r"(raiz):"memory");
 }
 
-/* Hasta que haya invalidación remota, una raíz privada solo puede estar
- * activa en la CPU que la modifica. Completar antes de devolver el marco. */
+/* Para raíces gestionadas, espacios ya apartó las demás CPU. Completar
+ * la invalidación local antes de devolver el marco al asignador. */
 static void invalidar_local(uint32_t raiz,uint32_t virtual) {
     uint32_t actual;
     __asm__ volatile("mov %%cr3,%0":"=r"(actual)::"memory");

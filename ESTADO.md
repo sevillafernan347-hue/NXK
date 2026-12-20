@@ -1,6 +1,6 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.62. Cuatro procesos CPL3 con memoria privada, preempcion,
+Versión de desarrollo 0.0.63. Cuatro procesos CPL3 con memoria privada, preempcion,
 esperas, mensajes, resultados, permisos y listas de archivos por proceso.
 El perfil extendido x86 ofrece 128 páginas privadas en dos tablas de datos.
 Las tablas altas y su directorio PAE se reservan y liberan bajo demanda.
@@ -12,8 +12,11 @@ Ver ENTREGA-PILA-PROTEGIDA.md.
 El perfil NXE3 dinámico asigna entre una y dieciséis páginas de pila.
 Solo puede crecer a la página contigua mediante una escritura de usuario.
 El proceso puede ceder páginas mediante `recortar_pila()`. El asignador
-físico serializa las reservas, devoluciones y consultas. La ejecución de
-procesos, el acceso a cada espacio y la invalidación TLB siguen en una CPU.
+físico serializa las reservas, devoluciones y consultas. Los espacios privados
+comparten un cerrojo. NXK registra las raíces activas por CPU y puede
+coordinar su invalidación antes de devolver marcos. Se probó el protocolo
+con dos CPU en una imagen BIOS específica. El planificador y el arranque
+normal mantienen una CPU. Ver ENTREGA-SINCRONIZACION-TLB.md.
 Ver ENTREGA-PILA-DINAMICA.md y ENTREGA-RECORTE-PILA.md.
 Ver ENTREGA-VENTANA-VIRTUAL.md.
 Los procesos CPL3 administran regiones de datos medidas en bytes.
