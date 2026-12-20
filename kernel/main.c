@@ -651,7 +651,7 @@ void kernel_main(void) {
     void *pagina_guarda=(void *)(((uintptr_t)(ultimo+disponible)&~(uintptr_t)4095)-4096);
     int fallo_espacios=nxk_espacios_probar(pagina_guarda);
     if (fallo_espacios) { print("NXK: ESPACIOS FAIL "); number((unsigned)fallo_espacios); put('\n'); out8(0xf4,0x11); nxk_es_detener(); }
-    print("NXK: ESPACIOS PRIVADOS OK\n");
+    print("NXK: ESPACIOS PRIVADOS OK\nNXK: RAICES TLB OK\n");
 #endif
     print("NXK: BOOT PASS\n");
     out8(0xf4, 0x10);

@@ -89,6 +89,7 @@ if ($Architecture -eq 'x86') {
     if (!$log.Contains("NXK: MAPAS 4 ESPACIOS 32 TURNOS: paginas=$paginasCuatroEspacios reconstrucciones=0")) {
         throw "Regresion en el coste de los espacios privados con $cpu y $size MiB."
     }
+    if (!$log.Contains('NXK: RAICES TLB OK')) { throw 'Fallo del seguimiento de raíces privadas.' }
     if (!$log.Contains('NXK: RECORTE PILA OK')) { throw 'Fallo al recuperar páginas de pila.' }
     if (!$log.Contains('NXK: PILA DINAMICA OK')) { throw 'Fallo del crecimiento de pila NXE3.' }
     if (!$log.Contains('NXK: GUARDAS NXE3 OK')) { throw 'Fallo de guardas de pila NXE3.' }
@@ -127,4 +128,11 @@ if ($Uefi) {
 if ($Uefi) {
     & $python $prueba --carpeta "$buildDir\uefi" --arquitectura $Architecture
     if ($LASTEXITCODE) { throw 'Fallo de las pruebas del cargador UEFI.' }
+}
+if ($Architecture -eq 'x86' -and $MemoryMatrix) {
+    # El laboratorio reutiliza los objetos normales, nunca el disco del usuario.
+    & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_tlb_hilos.py"
+    if ($LASTEXITCODE) { throw 'Fallo del protocolo de raíces entre hilos.' }
+    & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_tlb_smp.py"
+    if ($LASTEXITCODE) { throw 'Fallo de la invalidación remota con dos CPU.' }
 }
