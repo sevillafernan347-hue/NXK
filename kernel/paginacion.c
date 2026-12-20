@@ -183,23 +183,34 @@ void nxk_paginacion_tablas_datos(uint32_t raiz,uint32_t apoyo,const uint32_t hoj
     if (actual==raiz) __asm__ volatile("mov %0,%%cr3"::"r"(raiz):"memory");
 }
 
+/* Hasta que haya invalidación remota, una raíz privada solo puede estar
+ * activa en la CPU que la modifica. Completar antes de devolver el marco. */
+static void invalidar_local(uint32_t raiz,uint32_t virtual) {
+    uint32_t actual;
+    __asm__ volatile("mov %%cr3,%0":"=r"(actual)::"memory");
+    if (actual==raiz) __asm__ volatile("invlpg (%0)"::"r"(virtual):"memory");
+}
+uint32_t nxk_paginacion_tabla_privada(uint32_t raiz,uint32_t virtual) {
+    uint64_t e=entrada_directorio(raiz,virtual);
+    return raiz!=NXK_RAIZ_KERNEL && (e&0x87u)==7u ? (uint32_t)e&~4095u : 0;
+}
 void nxk_paginacion_guarda_usuario(uint32_t raiz,uint32_t virtual) {
-    uint32_t tabla=nxk_paginacion_tabla(raiz,virtual);
-    if (raiz!=NXK_RAIZ_KERNEL && tabla && (entrada_directorio(raiz,virtual)&4u))
+    uint32_t tabla=nxk_paginacion_tabla_privada(raiz,virtual);
+    if (tabla) {
         escribir_entrada(tabla,indice_tabla(virtual),0);
+        invalidar_local(raiz,virtual);
+    }
 }
 
 int nxk_paginacion_pagina_usuario(uint32_t raiz,uint32_t virtual,uint32_t fisica,
                                   int escritura,int ejecutable) {
-    uint32_t tabla=nxk_paginacion_tabla(raiz,virtual);
-    if (!tabla || raiz==NXK_RAIZ_KERNEL || !(entrada_directorio(raiz,virtual)&4u)) return -1;
+    uint32_t tabla=nxk_paginacion_tabla_privada(raiz,virtual);
+    if (!tabla) return -1;
     uint64_t entrada=fisica ? fisica | (escritura ? 7u : 5u)
                             : nxk_paginacion_entrada(NXK_RAIZ_KERNEL,virtual);
     if (fisica && pae_nx && !ejecutable) entrada|=NXK_PAGINA_NX;
     escribir_entrada(tabla,indice_tabla(virtual),entrada);
-    uint32_t actual;
-    __asm__ volatile("mov %%cr3,%0":"=r"(actual));
-    if (actual==raiz) __asm__ volatile("invlpg (%0)"::"r"(virtual):"memory");
+    invalidar_local(raiz,virtual);
     return 0;
 }
 uint32_t nxk_paginacion_guardas(void) { return guardas; }

@@ -5,11 +5,12 @@ Quedan la validación con firmware físico, la ampliación de formatos y direcci
 GOP y la prueba con Secure Boot firmado.
 [Casos de prueba y límites](ENTREGA-UEFI-X64-GOP.md).
 
-**Memoria.** NXK 0.0.61 añade pilas de crecimiento gradual y comprobaciones
-por página para marcos grandes. Queda evaluar cómo devolver páginas de pila
-durante la vida del proceso sin invalidar punteros que siguen en uso. Antes
-de habilitar varias CPU hay que sincronizar el asignador y las invalidaciones.
-[Diseño y pruebas](ENTREGA-PILA-DINAMICA.md).
+**Memoria.** NXK 0.0.62 introduce el recorte voluntario de pila y un cerrojo
+para el asignador físico. Antes de ejecutar procesos en varias CPU falta
+proteger la vida de cada espacio, registrar qué CPU usan cada raíz e invalidar
+traducciones remotas con confirmación antes de reutilizar marcos. Medir la
+latencia de borrados grandes y del diagnóstico bajo el cerrojo.
+[Diseño y pruebas](ENTREGA-RECORTE-PILA.md).
 
 En v0.0.54 se pueden leer dos generaciones de catálogo NXFC1. El siguiente
 hito de almacenamiento es reservar extensiones para una actualización conservando

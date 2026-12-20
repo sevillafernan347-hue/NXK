@@ -153,3 +153,11 @@ cantidad0 ignora EBX. Retorna0 exito,-1 contrato/IDs/duplicados,-5 ampliacion;
 legacy-2. Sin filtro inicial; despues solo subconjuntos de IDs completos. No
 exige destinatarios vivos al configurar. Revocar envios pendientes devuelve-5
 al despachar, incluso tras plazo. Cabecera/ABI1 se conservan. Consulta entrega.
+
+## Recorte de pila NXE3 dinámico (v0.0.62)
+
+Extensión aditiva de INT 81h, EAX=29, EBX=4, ECX=EDX=0. El ESP se toma
+del marco de la interrupción. EAX devuelve de 0 a 15 páginas liberadas o
+`0xffffffff` al rechazar la petición en un proceso gestionado. El formato
+del archivo no cambia. Los perfiles de pila fija rechazan la operación.
+Ver [memoria dinámica](../ENTREGA-RECORTE-PILA.md).

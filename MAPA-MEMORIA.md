@@ -57,7 +57,11 @@ Comienza solo con la página 0x414000. Las páginas 0x404000 y 0x415000
 permanecen ausentes. Un fallo admisible puede añadir un marco de 4 KiB
 por debajo del tramo respaldado. La destrucción incluye todas las páginas
 acumuladas, hasta 154 marcos en total con código, datos y tablas PAE.
-[Reglas de crecimiento](ENTREGA-PILA-DINAMICA.md).
+Antes de terminar, el proceso puede devolver el tramo bajo en páginas
+completas. Se conservan la página superior y el intervalo desde ESP menos
+32 bytes hasta el tope. Las páginas retiradas vuelven a quedar ausentes.
+[Reglas de crecimiento](ENTREGA-PILA-DINAMICA.md) y
+[recuperación explícita](ENTREGA-RECORTE-PILA.md).
 
 Este mapa describe el prototipo actual. El arranque BIOS aun presupone memoria
 convencional suficiente; las pruebas QEMU no certifican un equipo fisico. La

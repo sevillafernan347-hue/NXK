@@ -22,8 +22,8 @@ void nxk_paginacion_preparar_usuario(uint32_t raiz,uint32_t apoyo,uint32_t tabla
  * En PAE, apoyo existe exactamente mientras quede alguna hoja presente.
  * Los marcos nuevos llegan en cero. Una CPU, también con el CR3 activo. */
 void nxk_paginacion_tablas_datos(uint32_t raiz,uint32_t apoyo,const uint32_t hojas[2]);
-/* Quita una entrada de la tabla privada inferior durante la creación,
- * antes de activar la raíz. No modificar tablas compartidas del kernel. */
+/* Quita una entrada privada e invalida la traducción local si está activa.
+ * Exige propiedad exclusiva de la raíz. No toca tablas compartidas. */
 void nxk_paginacion_guarda_usuario(uint32_t raiz,uint32_t virtual);
 /* Con fisica=0 recupera la entrada supervisor. Los datos siempre llevan NX
  * cuando se admite, incluso si escritura es falso. Devuelve 0 al instalar y
@@ -34,4 +34,5 @@ int nxk_paginacion_pagina_usuario(uint32_t raiz,uint32_t virtual,uint32_t fisica
  * es 0 cuando la entrada de directorio esta ausente o es una pagina grande. */
 uint64_t nxk_paginacion_entrada(uint32_t raiz,uint32_t virtual);
 uint32_t nxk_paginacion_tabla(uint32_t raiz,uint32_t virtual);
+uint32_t nxk_paginacion_tabla_privada(uint32_t raiz,uint32_t virtual);
 #endif

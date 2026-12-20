@@ -3,6 +3,13 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.62 · Recuperación de pila en ejecución
+
+`recortar_pila()` permite devolver páginas de pila NXE3 después de salir
+de una función. El asignador de marcos usa un cerrojo atómico. Se mantienen
+las pilas fijas y la ejecución del kernel en una CPU.
+[Resultados y límites](ENTREGA-RECORTE-PILA.md).
+
 ## v0.0.61 · Pila dinámica x86
 
 El perfil opcional `-PilaDinamica` amplía la pila NXE3 de 4 a 64 KiB por

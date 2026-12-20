@@ -1,6 +1,6 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.61. Cuatro procesos CPL3 con memoria privada, preempcion,
+Versión de desarrollo 0.0.62. Cuatro procesos CPL3 con memoria privada, preempcion,
 esperas, mensajes, resultados, permisos y listas de archivos por proceso.
 El perfil extendido x86 ofrece 128 páginas privadas en dos tablas de datos.
 Las tablas altas y su directorio PAE se reservan y liberan bajo demanda.
@@ -11,7 +11,10 @@ dos guardas sin respaldo. Requiere el perfil extendido y un proceso x86.
 Ver ENTREGA-PILA-PROTEGIDA.md.
 El perfil NXE3 dinámico asigna entre una y dieciséis páginas de pila.
 Solo puede crecer a la página contigua mediante una escritura de usuario.
-Ver ENTREGA-PILA-DINAMICA.md.
+El proceso puede ceder páginas mediante `recortar_pila()`. El asignador
+físico serializa las reservas, devoluciones y consultas. La ejecución de
+procesos, el acceso a cada espacio y la invalidación TLB siguen en una CPU.
+Ver ENTREGA-PILA-DINAMICA.md y ENTREGA-RECORTE-PILA.md.
 Ver ENTREGA-VENTANA-VIRTUAL.md.
 Los procesos CPL3 administran regiones de datos medidas en bytes.
 Ver ENTREGA-REGIONES-PRIVADAS.md.
@@ -172,7 +175,7 @@ la referencia actualizada esta en lenguaje/REGLAS.md.
 
 El gestor fisico x86 reserva y libera bloques contiguos con alineacion en
 paginas. Validacion completa antes de liberar, borrado y pruebas negativas.
-Ver ENTREGA-BLOQUES-MEMORIA.md. Sigue sin sincronizacion ni memoria virtual.
+Ver ENTREGA-BLOQUES-MEMORIA.md y la sincronización añadida en 0.0.62.
 
 Paginacion inicial x86 activada: mapeo identidad 1 GiB, solo supervisor, pagina
 cero ausente y codigo/rodata del kernel protegidos con CR0.WP. Diagnostico CR2

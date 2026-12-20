@@ -2,7 +2,7 @@
  * Reserva los primeros 8 MiB: BIOS, kernel, pilas, heap, NXE, PE32 y metadatos.
  * Dos mapas de bits distinguen paginas libres de paginas entregadas.
  * Las regiones reservadas del BIOS prevalecen incluso si se solapan con RAM.
- * Todavia no es seguro para interrupciones concurrentes ni multiples CPU.
+ * Cerrojo único para mapas, pista y contadores. No reentrar desde retiradas.
  */
 #include "paginas.h"
 #define LIMITE 0x40000000u
@@ -11,10 +11,17 @@
 #define BYTES (CANTIDAD/8)
 static uint32_t libres, total;
 #if defined(__i386__)
+#include "cerrojo.h"
+static struct nxk_cerrojo gestor;
 static uint32_t pista=PRIMERA, entregas_activas;
 static int iniciado;
+#if __STDC_HOSTED__
+/* El proceso de pruebas no controla qué direcciones ocupa Windows. */
+static unsigned char disponibles[BYTES], entregadas[BYTES];
+#else
 static unsigned char *const disponibles=(void *)0x600000;
 static unsigned char *const entregadas=(void *)(0x600000+BYTES);
+#endif
 static struct nxk_region_ram copia[32];
 static int bit(const unsigned char *mapa, uint32_t n) { return !!(mapa[n/8] & (1u<<(n%8))); }
 static void marcar(unsigned char *mapa, uint32_t n, int valor) {
@@ -24,6 +31,7 @@ static void marcar(unsigned char *mapa, uint32_t n, int valor) {
 #endif
 int nxk_paginas_iniciar(const struct nxk_region_ram *mapa, unsigned cantidad) {
 #if defined(__i386__)
+    NXK_GUARDIA(guardia,&gestor);
     /* No reinicializar mientras alguien conserve paginas del gestor anterior. */
     if (!mapa || !cantidad || cantidad>32 || entregas_activas) return -1;
     memcpy(copia,mapa,cantidad*sizeof(*mapa));
@@ -108,6 +116,7 @@ static void prestar(uint32_t p) {
 #endif
 void *nxk_pagina_reservar(void) {
 #if defined(__i386__)
+    NXK_GUARDIA(guardia,&gestor);
     if (!iniciado || !libres) return 0;
     uint32_t p=siguiente_libre(pista);
     if (p<CANTIDAD) {
@@ -122,6 +131,7 @@ void *nxk_pagina_reservar(void) {
 }
 int nxk_paginas_reservar_lista(uint32_t *salida,uint32_t cantidad) {
 #if defined(__i386__)
+    NXK_GUARDIA(guardia,&gestor);
     if (!iniciado) return -3;
     if (!salida || !cantidad || cantidad>NXK_PAGINAS_LISTA_MAX) return -1;
     if (cantidad>libres) return -4;
@@ -154,6 +164,7 @@ int nxk_paginas_reservar_lista(uint32_t *salida,uint32_t cantidad) {
 }
 int nxk_pagina_liberar(void *direccion) {
 #if defined(__i386__)
+    NXK_GUARDIA(guardia,&gestor);
     if (!iniciado) return -3;
     uintptr_t a=(uintptr_t)direccion;
     if ((a&4095) || a<0x800000 || a>=LIMITE || !total) return -1;
@@ -170,6 +181,7 @@ int nxk_pagina_liberar(void *direccion) {
 }
 int nxk_paginas_reservar_region(uint32_t inicio, uint32_t longitud) {
 #if defined(__i386__)
+    NXK_GUARDIA(guardia,&gestor);
     /* Nunca acceder a metadatos fijos antes de validar su RAM mediante BIOS. */
     if (!iniciado) return -3;
     if (!longitud) return 0;
@@ -196,6 +208,7 @@ int nxk_paginas_reservar_region(uint32_t inicio, uint32_t longitud) {
 /* Busca una corrida completa antes de tocar los mapas. */
 void *nxk_paginas_reservar_bloque(uint32_t cantidad,uint32_t alineacion) {
 #if defined(__i386__)
+    NXK_GUARDIA(guardia,&gestor);
     if (!iniciado || !cantidad || cantidad>libres || !alineacion ||
         alineacion>CANTIDAD || (alineacion&(alineacion-1))) return 0;
     uint32_t p=(PRIMERA+alineacion-1)&~(alineacion-1);
@@ -221,6 +234,7 @@ void *nxk_paginas_reservar_bloque(uint32_t cantidad,uint32_t alineacion) {
 }
 int nxk_paginas_liberar_bloque(void *inicio,uint32_t cantidad) {
 #if defined(__i386__)
+    NXK_GUARDIA(guardia,&gestor);
     uintptr_t a=(uintptr_t)inicio;
     if (!iniciado || !cantidad || (a&4095) || a<0x800000 || a>=LIMITE) return -1;
     uint32_t p=(uint32_t)(a/4096);
@@ -237,13 +251,19 @@ int nxk_paginas_liberar_bloque(void *inicio,uint32_t cantidad) {
     (void)inicio; (void)cantidad; return -64;
 #endif
 }
-uint32_t nxk_paginas_libres(void) { return libres; }
+uint32_t nxk_paginas_libres(void) {
+#if defined(__i386__)
+    NXK_GUARDIA(guardia,&gestor);
+#endif
+    return libres;
+}
 int nxk_paginas_liberar_lista(const uint32_t *paginas,uint32_t cantidad) {
     return nxk_paginas_liberar_mapeadas(paginas,cantidad,0,0);
 }
 int nxk_paginas_liberar_mapeadas(const uint32_t *paginas,uint32_t cantidad,
                                  void (*retirar)(void *),void *contexto) {
 #if defined(__i386__)
+    NXK_GUARDIA(guardia,&gestor);
     if (!iniciado) return -3;
     if (!paginas || !cantidad || cantidad>NXK_PAGINAS_LISTA_MAX) return -1;
     /* La entrada puede estar en una de las paginas que vamos a borrar.
@@ -272,9 +292,15 @@ int nxk_paginas_liberar_mapeadas(const uint32_t *paginas,uint32_t cantidad,
     (void)paginas; (void)cantidad; (void)retirar; (void)contexto; return -64;
 #endif
 }
-uint32_t nxk_paginas_total(void) { return total; }
+uint32_t nxk_paginas_total(void) {
+#if defined(__i386__)
+    NXK_GUARDIA(guardia,&gestor);
+#endif
+    return total;
+}
 int nxk_paginas_diagnostico(struct nxk_diagnostico_paginas *salida) {
 #if defined(__i386__)
+    NXK_GUARDIA(guardia,&gestor);
     if (!salida) return -1;
     if (!iniciado) return -3;
     struct nxk_diagnostico_paginas d={0};
