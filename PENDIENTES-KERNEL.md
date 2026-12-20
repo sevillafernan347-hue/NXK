@@ -5,12 +5,14 @@ Quedan la validación con firmware físico, la ampliación de formatos y direcci
 GOP y la prueba con Secure Boot firmado.
 [Casos de prueba y límites](ENTREGA-UEFI-X64-GOP.md).
 
-**Memoria.** NXK 0.0.62 introduce el recorte voluntario de pila y un cerrojo
-para el asignador físico. Antes de ejecutar procesos en varias CPU falta
-proteger la vida de cada espacio, registrar qué CPU usan cada raíz e invalidar
-traducciones remotas con confirmación antes de reutilizar marcos. Medir la
-latencia de borrados grandes y del diagnóstico bajo el cerrojo.
-[Diseño y pruebas](ENTREGA-RECORTE-PILA.md).
+**Memoria y CPU.** NXK 0.0.63 coordina los mapas privados y prueba la
+invalidación remota con dos CPU en una imagen BIOS de laboratorio. Para
+llevarla al arranque normal falta descubrir la topología mediante ACPI MADT,
+configurar el APIC sin direcciones fijas y separar pilas, TSS y estado de
+excepciones por CPU. Sincronizar el planificador y las retenciones IPC antes
+de ejecutar procesos en paralelo. Medir latencia bajo contención y evaluar
+la invalidación de mapas compartidos del núcleo.
+[Diseño y pruebas](ENTREGA-SINCRONIZACION-TLB.md).
 
 En v0.0.54 se pueden leer dos generaciones de catálogo NXFC1. El siguiente
 hito de almacenamiento es reservar extensiones para una actualización conservando

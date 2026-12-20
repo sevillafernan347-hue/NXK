@@ -3,6 +3,14 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.63 · Sincronización de mapas privados x86
+
+El núcleo registra el CR3 de cada CPU y protege los cambios del mapa y su
+liberación. En el laboratorio BIOS, dos CPU virtuales intercambian
+interrupciones para retirar y volver a asignar una página. Si una CPU no
+confirma que ha dejado de usar el mapa, se cancela la devolución.
+[Resultados y límites](ENTREGA-SINCRONIZACION-TLB.md).
+
 ## v0.0.62 · Recuperación de pila en ejecución
 
 `recortar_pila()` permite devolver páginas de pila NXE3 después de salir
