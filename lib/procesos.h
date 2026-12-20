@@ -116,6 +116,12 @@ int nxk_proceso_retenido(uint32_t id);
  * o FIN. Tras un plazo, LISTO conserva el buffer hasta consumir la espera.
  * Cancelar, entregar o liberar retira la retencion. */
 int nxk_proceso_pagina_retenida(uint32_t id,uint32_t pagina);
+#if defined(__i386__)
+/* Solo desde espacios con el cerrojo tomado y la generación verificada.
+ * Consultas de PCB sin volver a tomar el cerrojo de espacios. */
+int nxk_proceso_observa(uint32_t observador,uint32_t destino);
+int nxk_proceso_pagina_viva_retenida(uint32_t id,uint32_t pagina);
+#endif
 /* Cancelar LISTO/DORMIDO o cualquier espera: limpia buzon y espera, retiene ID y
  * memoria hasta liberar. -1 ID, -2 estado terminal, -3 contexto/gestor ocupado. */
 int nxk_proceso_cancelar(uint32_t id);

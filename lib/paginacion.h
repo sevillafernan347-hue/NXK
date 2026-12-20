@@ -1,4 +1,5 @@
-/* Operaciones internas de paginacion x86; solo kernel y una CPU. */
+/* Paginación x86. El llamador mantiene la exclusión de la raíz privada
+ * y aparta las CPU remotas antes de modificar entradas compartidas. */
 #ifndef NXK_PAGINACION_H
 #define NXK_PAGINACION_H
 #include "nxk.h"
@@ -20,7 +21,7 @@ int nxk_paginacion_nx(void);
 void nxk_paginacion_preparar_usuario(uint32_t raiz,uint32_t apoyo,uint32_t tabla,uint32_t codigo);
 /* Sincroniza la ventana alta de un espacio privado. Cero retira una hoja.
  * En PAE, apoyo existe exactamente mientras quede alguna hoja presente.
- * Los marcos nuevos llegan en cero. Una CPU, también con el CR3 activo. */
+ * Los marcos nuevos llegan en cero. Se permite el CR3 activo local. */
 void nxk_paginacion_tablas_datos(uint32_t raiz,uint32_t apoyo,const uint32_t hojas[2]);
 /* Quita una entrada privada e invalida la traducción local si está activa.
  * Exige propiedad exclusiva de la raíz. No toca tablas compartidas. */

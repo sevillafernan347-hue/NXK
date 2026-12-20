@@ -1,5 +1,5 @@
 /* Memoria virtual privada x86: base para futuros procesos, no planificador.
- * Puente C, una CPU, fuera de IRQ y de tareas; punteros kernel confiables. */
+ * Puente C con exclusión de mapas. Fuera de IRQ y tareas. Punteros del núcleo. */
 #ifndef NXK_ESPACIOS_H
 #define NXK_ESPACIOS_H
 #include "nxk.h"
@@ -94,7 +94,8 @@ int nxk_espacio_escribir(uint32_t id,uint32_t virtual,const void *origen,size_t 
  * NO cambia registros CPU, TSS ni pila de retorno de un proceso. */
 int nxk_espacio_activar(uint32_t id);
 int nxk_espacio_restaurar(void);
-/* Destruir: -5 si un observador de proceso retiene el resultado de este ID.
+/* Destruir: -2 si la raíz está activa en cualquier CPU registrada.
+ * -5 si un observador de proceso retiene el resultado de este ID.
  * Debe consumir su espera o cancelarla antes de liberar el destino.
  * Valida todas sus paginas antes de borrarlas; -4 conserva el espacio. */
 int nxk_espacio_destruir(uint32_t id);

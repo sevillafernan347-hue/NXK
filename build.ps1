@@ -124,6 +124,10 @@ Invoke-Zig cc @flags -c kernel/preempcion.c -o "$buildDir/preempcion.o"
 Invoke-Zig cc @flags -c kernel/procesos.c -o "$buildDir/procesos.o"
 Invoke-Zig cc @flags -c kernel/ejecucion_privada.c -o "$buildDir/ejecucion_privada.o"
 Invoke-Zig cc @flags -c kernel/espacios.c -o "$buildDir/espacios.o"
+if ($Architecture -eq 'x86') {
+    Invoke-Zig cc @flags -c kernel/tlb.c -o "$buildDir/tlb.o"
+    $enlaceKernel += @('-u','nxk_tlb_conectar','-u','nxk_tlb_atender')
+}
 Invoke-Zig cc @flags -c kernel/pci.c -o "$buildDir/pci.o"
 Invoke-Zig cc @flags -c kernel/persistencia.c -o "$buildDir/persistencia.o"
 Invoke-Zig cc @flags -c kernel/volumen.c -o "$buildDir/volumen.o"
@@ -155,6 +159,7 @@ $objects += "$buildDir/volumen.o"
 $objects += "$buildDir/persistencia.o"
 $objects += "$buildDir/pci.o"
 $objects += "$buildDir/espacios.o"
+if ($Architecture -eq 'x86') { $objects += "$buildDir/tlb.o" }
 $objects += "$buildDir/ejecucion_privada.o"
 $objects += "$buildDir/procesos.o"
 $objects += "$buildDir/preempcion.o"
