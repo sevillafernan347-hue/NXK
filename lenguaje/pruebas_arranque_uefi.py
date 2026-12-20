@@ -63,6 +63,10 @@ def probar(efi, kernel, memoria, danado=False, reintento=False, autoprueba=False
                 "-drive",f"if=pflash,unit=0,format=raw,readonly=on,file={(QEMU/'share'/firmware).as_posix()}",
                 "-drive","if=pflash,unit=1,format=raw,file=vars.fd",
                 "-drive","if=ide,format=raw,snapshot=on,file=fat:ro:esp","-serial","stdio"]
+        if ia32:
+            cpus = 2 if autoprueba else (4 if memoria == 1024 else 1)
+            args += ["-smp",str(cpus)]
+            marca_cpu = f"NXK: ACPI CPU detectadas {cpus} APIC " + " ".join(map(str,range(cpus)))
         if autoprueba and ia32:
             # El test ATA del kernel espera su imagen BIOS en el IDE primario
             # y ningún esclavo. El firmware arranca desde el maestro secundario.
@@ -74,9 +78,16 @@ def probar(efi, kernel, memoria, danado=False, reintento=False, autoprueba=False
         if autoprueba:
             args += ["-device", "isa-debug-exit,iobase=0xf4,iosize=0x04"]
             with serie.open("wb") as registro:
-                salida = subprocess.run(args, cwd=carpeta, stdout=registro, stderr=registro,
-                                        timeout=45).returncode
+                try:
+                    salida = subprocess.run(args, cwd=carpeta, stdout=registro, stderr=registro,
+                                            timeout=45).returncode
+                except subprocess.TimeoutExpired as error:
+                    raise RuntimeError(f"Tiempo agotado, serie {serie.read_bytes()[-700:]!r}") from error
             registro = serie.read_bytes()
+            if ia32:
+                if marca_cpu.encode() not in registro.splitlines():
+                    raise RuntimeError(f"Falta la topología IA32 esperada {marca_cpu}")
+                print(marca_cpu)
             marca = b"NXK: PAGINAS OK" if ia32 else b"NXK: LONG MODE OK"
             if (salida != 33 or b"NXK: BOOT PASS" not in registro or marca not in registro
                     or (ia32 and (b"NXK: GUARDAS NXE3 OK" not in registro
@@ -144,6 +155,10 @@ def probar(efi, kernel, memoria, danado=False, reintento=False, autoprueba=False
                     salida=esperar(b"nxk> ")
                     hasta_consola = time.perf_counter() - inicio
                     assert b"NXK: ESPANOL OK" in salida
+                    if ia32:
+                        if marca_cpu.encode() not in salida.splitlines():
+                            raise RuntimeError(f"Falta la topología IA32 esperada {marca_cpu}")
+                        print(marca_cpu)
                     for byte in b"version\n":
                         vm.stdin.write(bytes([byte]))
                         vm.stdin.flush()

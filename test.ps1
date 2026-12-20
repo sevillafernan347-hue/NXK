@@ -130,6 +130,8 @@ if ($Uefi) {
     if ($LASTEXITCODE) { throw 'Fallo de las pruebas del cargador UEFI.' }
 }
 if ($Architecture -eq 'x86' -and $MemoryMatrix) {
+    & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_acpi.py"
+    if ($LASTEXITCODE) { throw 'Fallo de detección ACPI.' }
     # El laboratorio reutiliza los objetos normales, nunca el disco del usuario.
     & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_tlb_hilos.py"
     if ($LASTEXITCODE) { throw 'Fallo del protocolo de raíces entre hilos.' }

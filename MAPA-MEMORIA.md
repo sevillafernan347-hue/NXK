@@ -6,10 +6,12 @@ El extremo derecho de cada intervalo es exclusivo.
 | Region | Inicio | Fin | Uso |
 | --- | --- | --- | --- |
 | Mapa BIOS E820 | 0x5000 | 0x5290 | Cabecera y hasta32 registros |
+| Datos ACPI de UEFI IA32 | 0x5600 | 0x5708 | RSDP físico y hasta 32 rangos reservados. Marca 0xac32 en 0x5004. |
 | Sector BIOS | 0x7c00 | 0x7e00 | Cargador NEXTRY ASM |
 | Archivo kernel | 0x10000 | 0x2e000 | Maximo120KiB leidos en32+32+56KiB |
 | Imagen y variables kernel | 0x10000 | 0x40000 | Reserva192KiB; linker exige fin menor |
-| Pila inicial | 0x80000 | 0x90000 | ESP inicial90000; intervalo aceptado por puente PE |
+| Pila alternativa IA32 | 0x70000 | 0x80000 | Solo si UEFI deniega la habitual y concede los 64 KiB alternativos. Tope en 0x5008. |
+| Pila inicial | 0x80000 | 0x90000 | ESP inicial 0x90000. PE32 valida solo el bloque de pila activo. |
 | VGA grafico optativo | 0xa0000 | 0xafa00 | Framebuffer320x200, solo supervisor |
 | Heap de laboratorio | 0x100000 | 0x180000 | Incremental512KiB, pilas y buffers kernel |
 | Aplicacion NXE1 | 0x180000 | 0x1a0000 | Laboratorio ring0, hasta128KiB |

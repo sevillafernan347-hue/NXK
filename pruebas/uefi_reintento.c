@@ -23,7 +23,18 @@ estado efi_main(void *imagen,struct sistema *s) {
     original=s->boot;
     uint64_t obstaculo=0x100000;
     if (original->reservar(2,2,1,&obstaculo)!=EXITO) return INCOMPATIBLE;
+    /* Bloquear la pila habitual y obligar a devolver la alternativa
+     * cuando falle la reserva siguiente. */
+    uint64_t pila=0x80000;
+    if (original->reservar(2,2,16,&pila)!=EXITO) {
+        original->liberar(obstaculo,1);
+        return INCOMPATIBLE;
+    }
     estado r=iniciar_nxk(imagen,s);
+    if (original->liberar(pila,16)!=EXITO) return INVALIDO;
+    uint64_t alternativa=0x70000;
+    if (original->reservar(2,2,16,&alternativa)!=EXITO ||
+        original->liberar(alternativa,16)!=EXITO) return INVALIDO;
     original->liberar(obstaculo,1);
     if (r==EXITO) return INVALIDO;
     for (unsigned i=0;i<3;++i) {

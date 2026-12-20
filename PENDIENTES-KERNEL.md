@@ -7,8 +7,9 @@ GOP y la prueba con Secure Boot firmado.
 
 **Memoria y CPU.** NXK 0.0.63 coordina los mapas privados y prueba la
 invalidación remota con dos CPU en una imagen BIOS de laboratorio. Para
-llevarla al arranque normal falta descubrir la topología mediante ACPI MADT,
-configurar el APIC sin direcciones fijas y separar pilas, TSS y estado de
+llevarla al arranque normal, la rama [MADT](ENTREGA-MADT.md) ya enumera
+procesadores lógicos en BIOS x86 y UEFI IA32. Falta identificar la CPU de
+arranque, validar la dirección del APIC y separar pilas, TSS y estado de
 excepciones por CPU. Sincronizar el planificador y las retenciones IPC antes
 de ejecutar procesos en paralelo. Medir latencia bajo contención y evaluar
 la invalidación de mapas compartidos del núcleo.
