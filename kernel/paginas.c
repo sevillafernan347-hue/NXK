@@ -239,6 +239,10 @@ int nxk_paginas_liberar_bloque(void *inicio,uint32_t cantidad) {
 }
 uint32_t nxk_paginas_libres(void) { return libres; }
 int nxk_paginas_liberar_lista(const uint32_t *paginas,uint32_t cantidad) {
+    return nxk_paginas_liberar_mapeadas(paginas,cantidad,0,0);
+}
+int nxk_paginas_liberar_mapeadas(const uint32_t *paginas,uint32_t cantidad,
+                                 void (*retirar)(void *),void *contexto) {
 #if defined(__i386__)
     if (!iniciado) return -3;
     if (!paginas || !cantidad || cantidad>NXK_PAGINAS_LISTA_MAX) return -1;
@@ -253,6 +257,7 @@ int nxk_paginas_liberar_lista(const uint32_t *paginas,uint32_t cantidad) {
     }
     for (uint32_t i=0;i<cantidad;++i)
         if (!bit(entregadas,lista[i]/4096)) return -2;
+    if (retirar) retirar(contexto);
     /* Ningun miembro se publica libre mientras quede contenido por borrar. */
     for (uint32_t i=0;i<cantidad;++i)
         memset((void *)(uintptr_t)lista[i],0,4096);
@@ -264,7 +269,7 @@ int nxk_paginas_liberar_lista(const uint32_t *paginas,uint32_t cantidad) {
     libres+=cantidad; entregas_activas-=cantidad;
     return 0;
 #else
-    (void)paginas; (void)cantidad; return -64;
+    (void)paginas; (void)cantidad; (void)retirar; (void)contexto; return -64;
 #endif
 }
 uint32_t nxk_paginas_total(void) { return total; }

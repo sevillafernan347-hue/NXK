@@ -24,6 +24,10 @@ funcion inicio
     afirmar leer_entero(cruce - 4) == proceso_actual()
     afirmar leer_entero(cruce) == 0x44434241
     afirmar leer_entero(base + 127 * 4096) == proceso_actual()
+    # La longitud de 128 páginas se conserva incluso con cola parcial.
+    afirmar redimensionar_region(base, 128 * 4096 - 1) == 0
+    afirmar tamano_region(base) == 128 * 4096 - 1
+    afirmar mostrar_memoria(base + 128 * 4096 - 1, 1) == 0xffffffff
     afirmar redimensionar_region(base, 32 * 4096) == 0
     afirmar mostrar_memoria(cruce - 2, 4) == 0xffffffff
     afirmar redimensionar_region(base, 128 * 4096) == 0

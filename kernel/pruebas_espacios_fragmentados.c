@@ -95,9 +95,22 @@ __attribute__((minsize)) int nxk_espacios_fragmentados_probar(void) {
         liberados|=1u<<i;
     }
     fallo=6;
+    /* Con solo los marcos base se crea incluso el perfil alto. Un marco
+     * adicional alcanza para el dato, pero falta como mínimo la hoja. */
     uint32_t salida_extendida=0xdeadbeef;
-    if (nxk_espacio_crear_con_capacidad(&codigo,1,NXK_ESPACIO_DATOS_EXTENDIDO,&salida_extendida)!=-4 ||
-        salida_extendida!=0xdeadbeef || nxk_paginas_libres()!=base) goto limpiar;
+    if (nxk_espacio_crear_con_capacidad(&codigo,1,NXK_ESPACIO_DATOS_EXTENDIDO,&id) ||
+        id!=referencia+256 || nxk_paginas_libres() ||
+        nxk_pagina_liberar((void *)(uintptr_t)huecos[base])) goto limpiar;
+    liberados|=1u<<base;
+    if (nxk_espacio_reservar_pagina(id,&salida_extendida)!=-4 ||
+        salida_extendida!=0xdeadbeef || nxk_paginas_libres()!=1 ||
+        nxk_espacio_consultar(id,&info) || info.paginas_datos ||
+        nxk_paginacion_tabla(info.directorio,NXK_ESPACIO_EXTENDIDO_BASE)) goto limpiar;
+    huecos[base]=(uint32_t)(uintptr_t)nxk_pagina_reservar();
+    liberados&=~(1u<<base);
+    referencia=id;
+    if (!huecos[base] || nxk_espacio_destruir(id)) goto limpiar;
+    id=0;
     if (nxk_paginas_diagnostico(&antes) || antes.libres!=base ||
         antes.mayor_bloque!=1 || antes.bloques_libres!=base ||
         nxk_espacio_crear(&codigo,1,&id) || id!=referencia+256 || nxk_paginas_libres() ||

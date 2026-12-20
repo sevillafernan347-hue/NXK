@@ -340,6 +340,8 @@ static void usuario_servicio(uint32_t *c) {
             c[11]=nxk_espacio_reservar_region(usuario_id_activo,n,&salida) ? 0 : salida;
         else if (p==NXK_REGION_REDIMENSIONAR)
             c[11]=(uint32_t)nxk_espacio_redimensionar_region(usuario_id_activo,n,c[9]);
+        else if (p==NXK_REGION_CAPACIDAD)
+            c[11]=nxk_espacio_capacidad(usuario_id_activo);
         else if (p==NXK_REGION_TAMANO)
             c[11]=nxk_espacio_tamano_region(usuario_id_activo,n,&salida) ? 0 : salida;
         return;

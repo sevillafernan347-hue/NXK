@@ -31,6 +31,10 @@ datos a partir de 0x402000. El perfil normal admite cuatro páginas y el amplio
 región de datos mantiene su longitud lógica en bytes. El perfil extendido usa
 128 páginas de datos entre 0x403e0000 y 0x40460000. Dos tablas privadas cubren
 la ventana, fuera del primer GiB donde el kernel accede a sus alias físicos.
+Desde 0.0.59, cada hoja se mantiene solo mientras haya datos en su tramo.
+La primera cubre 32 páginas y la segunda 96, separadas por 0x40400000.
+En PAE comparten un directorio adicional que se libera al retirar ambas.
+[Coste y ciclo de vida](ENTREGA-TABLAS-DEMANDA.md).
 [Contrato de regiones](ENTREGA-REGIONES-PRIVADAS.md).
 En modo clásico el proceso reserva directorio, tabla de usuario, código y
 pila. Con PAE reserva además el PDPT. Las tablas que cubren las guardas del

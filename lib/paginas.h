@@ -29,6 +29,11 @@ int nxk_paginas_reservar_lista(uint32_t *salida,uint32_t cantidad);
  * 0 exito; -1 null/cantidad/direccion/duplicados, -2 alguna no prestada,
  * -3 no iniciado, -64 x64. Una CPU, sin concurrencia ni llamadas desde IRQ. */
 int nxk_paginas_liberar_lista(const uint32_t *paginas,uint32_t cantidad);
+/* La retirada opcional se ejecuta una sola vez tras validar todo el lote,
+ * antes de borrarlo. Solo kernel, síncrona, infalible y sin reentrar al
+ * asignador. El contexto debe seguir vivo durante toda la llamada. */
+int nxk_paginas_liberar_mapeadas(const uint32_t *paginas,uint32_t cantidad,
+                                 void (*retirar)(void *),void *contexto);
 uint32_t nxk_paginas_libres(void);
 uint32_t nxk_paginas_total(void);
 /* Instantanea en paginas de 4 KiB. total es la capacidad inicial; excluidas

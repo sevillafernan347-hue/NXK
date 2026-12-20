@@ -3,6 +3,7 @@
  * PAE conserva paginas pequenas en la zona que admite mapas privados. */
 #include "paginas.h"
 #include "paginacion.h"
+#include "espacio_datos.h"
 #if defined(__i386__)
 extern unsigned char __sololectura_fin[];
 static int activa,pae_nx;
@@ -165,11 +166,21 @@ void nxk_paginacion_preparar_usuario(uint32_t raiz,uint32_t apoyo,uint32_t tabla
     }
 }
 
-void nxk_paginacion_agregar_tabla_usuario(uint32_t raiz,uint32_t apoyo,uint32_t tabla,uint32_t virtual) {
-    if (pae_nx) {
-        escribir_entrada(apoyo,(virtual>>21)&511u,tabla|7u);
-        escribir_entrada(raiz,virtual>>30,apoyo|1u);
-    } else escribir_entrada(raiz,virtual>>22,tabla|7u);
+void nxk_paginacion_tablas_datos(uint32_t raiz,uint32_t apoyo,const uint32_t hojas[2]) {
+    if (raiz==NXK_RAIZ_KERNEL) return;
+    if (!pae_nx || apoyo) {
+        for (unsigned i=0;i<2;++i) {
+            uint32_t v=i ? NXK_ESPACIO_EXTENDIDO_FIN-1 : NXK_ESPACIO_EXTENDIDO_BASE;
+            unsigned indice=pae_nx ? (v>>21)&511u : v>>22;
+            escribir_entrada(pae_nx ? apoyo : raiz,indice,hojas[i] ? hojas[i]|7u : 0);
+        }
+    }
+    if (pae_nx) escribir_entrada(raiz,NXK_ESPACIO_EXTENDIDO_BASE>>30,apoyo ? apoyo|1u : 0);
+    /* El procesador conserva las entradas del PDPT. Recargar también las
+     * traducciones del mapa activo antes de reutilizar una tabla retirada. */
+    uint32_t actual;
+    __asm__ volatile("mov %%cr3,%0":"=r"(actual));
+    if (actual==raiz) __asm__ volatile("mov %0,%%cr3"::"r"(raiz):"memory");
 }
 
 void nxk_paginacion_pagina_usuario(uint32_t raiz,uint32_t virtual,uint32_t fisica,
