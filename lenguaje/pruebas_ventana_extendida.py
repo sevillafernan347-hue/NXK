@@ -42,7 +42,9 @@ def main():
         pid = cargar(m, "cargar-extendido", "demanda.nxe")
         vacio = libres(m)
         base = inicial - vacio
-        assert base in (4, 5), base
+        pae = b"Paginacion x86: PAE con NX." in memoria
+        assert pae or b"Paginacion x86: clasica." in memoria, memoria
+        assert base == (5 if pae else 4), base
         # Una hoja, más un directorio en PAE. Sobrevive solo la segunda
         # hoja en la segunda pausa y luego se devuelve toda la estructura.
         for paginas in (32, 2, 0):
