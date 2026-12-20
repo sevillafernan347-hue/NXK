@@ -3,6 +3,12 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.60 · Código multipágina y pila protegida
+
+NXE3 añade una pila privada de 16 KiB y dos guardas al perfil extendido de
+procesos x86. El kernel valida los límites al reanudar cada turno. NXE2
+conserva sus direcciones. [Uso y pruebas](ENTREGA-PILA-PROTEGIDA.md).
+
 ## v0.0.59 · Memoria de procesos bajo demanda
 
 El perfil extendido reserva y devuelve las tablas junto con sus datos.

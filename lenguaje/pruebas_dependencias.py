@@ -59,13 +59,13 @@ class Codigo:
         self.imm('b8', valor)
         self.op('fc cd 80')
 
-    def terminar(self):
+    def terminar(self, *, nxe3=False):
         self.etiquetas['fallo'] = len(self.bytes)
         self.op('fc 0f 0b')
         for posicion, destino in self.saltos:
             struct.pack_into('<i', self.bytes, posicion,
                              self.etiquetas[destino] - posicion - 4)
-        return empaquetar(elf, self.bytes)
+        return empaquetar(elf, self.bytes, nxe3=nxe3)
 
 
 def reservar(c, cantidad=8):

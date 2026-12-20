@@ -10,6 +10,7 @@
 #include "volumen.h"
 #include "espacios.h"
 #include "paginacion.h"
+#include "paginas.h"
 #include "tareas.h"
 #include "procesos.h"
 #include "canales.h"
@@ -467,7 +468,7 @@ static int contexto_privado(void) {
 static int ejecutar_privado(uint32_t id,uint32_t *marco,struct nxk_usuario_resultado *salida,uint32_t *cedido,uint32_t *despertar) {
     struct nxk_espacio_info info;
     if (!salida || usuario_activo || nxk_espacio_consultar(id,&info)) return -1;
-    if (!contexto_privado()) return -2;
+    if (!contexto_privado() || (!marco && info.inicio_pila!=NXK_ESPACIO_PILA)) return -2;
     if ((uintptr_t)servicio_nxa_fin-(uintptr_t)servicio_nxa_inicio!=42 || servicio_nxa_inicio[25]!=0xb8) return -4;
     static unsigned char *pila;
     if (!pila) { pila=nxk_alloc(4096); if (!pila) return -3; }
@@ -489,7 +490,7 @@ static int ejecutar_privado(uint32_t id,uint32_t *marco,struct nxk_usuario_resul
         usuario_limite=USUARIO_TURNO_TICKS;
         fallo_vector=fallo_error=fallo_direccion=fallo_eip=fallo_ocurrido=fallo_pila=0;
         usuario_activo=1;
-        uint32_t cr0_antes=preparar_cpl3(NXK_ESPACIO_CODIGO);
+        uint32_t cr0_antes=preparar_cpl3(info.fin_codigo-1u);
         uint32_t resultado=marco ? nxk_usuario_reanudar(marco) : nxk_usuario_entrar(NXK_ESPACIO_CODIGO,NXK_ESPACIO_PILA+4096);
         restaurar_cr0(cr0_antes);
         uint32_t regreso; __asm__ volatile("mov %%cr3,%0":"=r"(regreso));
@@ -517,9 +518,9 @@ static int ejecutar_privado(uint32_t id,uint32_t *marco,struct nxk_usuario_resul
     return 0;
 }
 /* Solo datos controlados vuelven a IRET: selectores y privilegios fijos. */
-static int normalizar_marco(uint32_t *m) {
-    if (m[12]<NXK_ESPACIO_CODIGO || m[12]>=NXK_ESPACIO_PILA ||
-        m[15]<NXK_ESPACIO_PILA || m[15]>NXK_ESPACIO_PILA+4096) return -6;
+static int normalizar_marco(uint32_t *m,const struct nxk_espacio_info *mapa) {
+    if (m[12]<NXK_ESPACIO_CODIGO || m[12]>=mapa->fin_codigo ||
+        m[15]<mapa->inicio_pila || m[15]>mapa->fin_pila) return -6;
     for (unsigned i=0;i<4;++i) {
         m[i]&=0xffffu;
         if (m[i]>3 && m[i]!=43 && m[i]!=51) return -6;
@@ -535,10 +536,12 @@ int nxk_usuario_ejecutar_espacio(uint32_t id,struct nxk_usuario_resultado *salid
 int nxk_usuario_reanudar_espacio(uint32_t id,uint32_t *marco,struct nxk_usuario_resultado *salida,uint32_t *cedido,uint32_t *despertar) {
     if (!marco || !salida || !cedido || !despertar) return -1;
     uint32_t temporal[17]; memcpy(temporal,marco,sizeof(temporal));
-    int r=normalizar_marco(temporal); if (r) return r;
+    struct nxk_espacio_info mapa;
+    if (nxk_espacio_consultar(id,&mapa)) return -1;
+    int r=normalizar_marco(temporal,&mapa); if (r) return r;
     struct nxk_usuario_resultado resultado; uint32_t cesion=0,plazo=0;
     r=ejecutar_privado(id,temporal,&resultado,&cesion,&plazo); if (r) return r;
-    if (cesion && normalizar_marco(temporal)) return -6;
+    if (cesion && normalizar_marco(temporal,&mapa)) return -6;
     if (cesion) memcpy(marco,temporal,sizeof(temporal));
     *salida=resultado; *cedido=cesion; *despertar=plazo; return 0;
 }
@@ -736,16 +739,24 @@ static int usuario_ejecutar(unsigned modo) {
 static uint32_t usuario_u32(const unsigned char *p) {
     return p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;
 }
-static int usuario_validar_nxe(const unsigned char *p,size_t n) {
-    if (!p || n<64 || n>4096 || usuario_activo) return -1;
-    if (usuario_u32(p)!=0x0045584e || usuario_u32(p+4)!=0x00010002u ||
-        usuario_u32(p+8)!=64 || usuario_u32(p+12)!=0x400000 || usuario_u32(p+16) ||
-        !usuario_u32(p+20) || usuario_u32(p+20)!=n-64 || usuario_u32(p+24)!=8192 ||
+static int cabecera_nxe(const unsigned char *p,size_t n,int grande) {
+    if (!p || n<64 || n>(grande ? NXK_NXE3_ARCHIVO_MAX : 4096u) || usuario_activo) return -1;
+    uint32_t memoria=grande ? (NXK_NXE3_CODIGO_PAGINAS+NXK_NXE3_PILA_PAGINAS)*4096u : 8192u;
+    if (usuario_u32(p)!=0x0045584e || usuario_u32(p+4)!=(grande ? 0x00010003u : 0x00010002u) ||
+        usuario_u32(p+8)!=64 || usuario_u32(p+12)!=NXK_ESPACIO_CODIGO || usuario_u32(p+16) ||
+        !usuario_u32(p+20) || usuario_u32(p+20)!=n-64 || usuario_u32(p+24)!=memoria ||
         usuario_u32(p+32)!=1) return -2;
     for (unsigned i=36;i<64;++i) if (p[i]) return -2;
-    uint32_t h=2166136261u; for (size_t i=64;i<n;++i) h=(h^p[i])*16777619u;
-    if (h!=usuario_u32(p+28)) return -3;
     return 0;
+}
+static uint32_t huella_nxe(uint32_t h,const unsigned char *p,size_t n) {
+    for (size_t i=0;i<n;++i) h=(h^p[i])*16777619u;
+    return h;
+}
+static int usuario_validar_nxe(const unsigned char *p,size_t n) {
+    int r=cabecera_nxe(p,n,0);
+    if (r) return r;
+    return huella_nxe(2166136261u,p+64,n-64)==usuario_u32(p+28) ? 0 : -3;
 }
 int nxk_usuario_cargar_nxe(const unsigned char *p,size_t n) {
     int r=usuario_validar_nxe(p,n); if (r) return r;
@@ -762,6 +773,33 @@ static int crear_espacio_nxe(const unsigned char *p,size_t n,unsigned capacidad,
 int nxk_usuario_crear_espacio_nxe(const unsigned char *p,size_t n,uint32_t *id) {
     return crear_espacio_nxe(p,n,NXK_ESPACIO_DATOS_MAX,id);
 }
+/* Los datos llegan directamente a marcos en cero. Solo se publican en
+ * CPL3 después de verificar el último tramo y la huella del programa. */
+__attribute__((minsize)) static int cargar_nxe3(const char *nombre,const unsigned char *cab,
+                                               uint32_t n,uint32_t *id) {
+    int r=cabecera_nxe(cab,n,1);
+    if (r) return r;
+    uint32_t paginas=(n-64+4095)/4096,marcos[NXK_NXE3_CODIGO_PAGINAS];
+    if (nxk_paginas_reservar_lista(marcos,paginas)) return -4;
+    uint32_t h=2166136261u,pos=64;
+    for (unsigned i=0;i<paginas;++i) {
+        uint32_t tramo=n-pos;
+        if (tramo>4096) tramo=4096;
+        unsigned char *destino=(void *)(uintptr_t)marcos[i];
+        /* Una imagen corta ya llegó completa al búfer de NXE2. */
+        if (n<=4096) memcpy(destino,cab+pos,tramo);
+        else if (nxk_volumen_leer_parte(nombre,destino,tramo,pos)!=(int)tramo) {
+            r=-4; goto devolver;
+        }
+        h=huella_nxe(h,destino,tramo);
+        pos+=tramo;
+    }
+    r=h==usuario_u32(cab+28) ? nxk_espacio_crear_nxe3(marcos,paginas,id) : -3;
+    if (!r) return 0;
+devolver:
+    return nxk_paginas_liberar_lista(marcos,paginas) ? -4 : r;
+}
+
 static unsigned char *imagen_archivo;
 int nxk_usuario_preparar_archivo(const char *nombre,uint32_t *id) {
     return nxk_usuario_preparar_archivo_con_capacidad(nombre,NXK_ESPACIO_DATOS_MAX,id);
@@ -769,9 +807,20 @@ int nxk_usuario_preparar_archivo(const char *nombre,uint32_t *id) {
 int nxk_usuario_preparar_archivo_con_capacidad(const char *nombre,unsigned capacidad,uint32_t *id) {
     if (!nombre || !id || usuario_activo) return -1;
     if (!contexto_privado()) return -2;
+    if (capacidad==NXK_ESPACIO_DATOS_EXTENDIDO) {
+        uint32_t n;
+        if (nxk_volumen_tamano(nombre,&n) || n<64 || n>NXK_NXE3_ARCHIVO_MAX) return -4;
+        if (n>4096) {
+            unsigned char cab[64];
+            if (nxk_volumen_leer_parte(nombre,cab,sizeof(cab),0)!=64) return -4;
+            return cargar_nxe3(nombre,cab,n,id);
+        }
+    }
     if (!imagen_archivo) imagen_archivo=nxk_alloc(4096);
     if (!imagen_archivo) return -3;
     int n=nxk_volumen_leer(nombre,imagen_archivo,4096);
+    if (capacidad==NXK_ESPACIO_DATOS_EXTENDIDO && n>=64 && usuario_u32(imagen_archivo+4)==0x00010003u)
+        return cargar_nxe3(nombre,imagen_archivo,(uint32_t)n,id);
     return n<0 ? -4 : crear_espacio_nxe(imagen_archivo,(size_t)n,capacidad,id);
 }
 int nxk_usuario_ejecutar_archivo(const char *nombre) {

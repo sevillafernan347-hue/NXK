@@ -32,6 +32,7 @@ int nxk_usuario_reanudar_espacio(uint32_t id,uint32_t *marco,struct nxk_usuario_
  * ante error. El llamador destruye el espacio tras terminar de usarlo. */
 int nxk_usuario_crear_espacio_nxe(const unsigned char *datos,size_t longitud,uint32_t *id);
 int nxk_usuario_preparar_archivo(const char *nombre,uint32_t *id);
+/* NXE3 requiere el perfil extendido y ejecución reanudable por proceso. */
 int nxk_usuario_preparar_archivo_con_capacidad(const char *nombre,unsigned capacidad,uint32_t *id);
 int nxk_usuario_espacios_demo(void);
 #ifdef NXK_TEST

@@ -183,6 +183,12 @@ void nxk_paginacion_tablas_datos(uint32_t raiz,uint32_t apoyo,const uint32_t hoj
     if (actual==raiz) __asm__ volatile("mov %0,%%cr3"::"r"(raiz):"memory");
 }
 
+void nxk_paginacion_guarda_usuario(uint32_t raiz,uint32_t virtual) {
+    uint32_t tabla=nxk_paginacion_tabla(raiz,virtual);
+    if (raiz!=NXK_RAIZ_KERNEL && tabla && (entrada_directorio(raiz,virtual)&4u))
+        escribir_entrada(tabla,indice_tabla(virtual),0);
+}
+
 void nxk_paginacion_pagina_usuario(uint32_t raiz,uint32_t virtual,uint32_t fisica,
                                   int escritura,int ejecutable) {
     uint32_t tabla=nxk_paginacion_tabla(raiz,virtual);
