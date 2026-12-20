@@ -366,6 +366,15 @@ se aplico la restriccion. NXE1 falla explicitamente. La ruta CPL3 usa servicio20
 con una tabla de filas de24bytes y cantidad0..4; ABI1 no cambia. Consulta el
 ejemplo comentado `ejemplos/proceso_archivos.nxf`.
 
+## Recuperar pila dinámica (v0.0.62)
+
+`entero recuperadas = recortar_pila()` solicita devolver páginas completas
+de 4096 bytes bajo la pila activa de un proceso NXE3 con `-PilaDinamica`.
+Invocarla tras regresar de una función que ocupe mucha pila y cuando ya no
+se necesite el contenido descartado. Devuelve de 0 a 15 páginas o
+`0xffffffff` si se rechaza. No cambia la cuota de datos.
+Ver `ejemplos/recorte_pila.nxf` y [contrato](../ENTREGA-RECORTE-PILA.md).
+
 ## Cuotas de paginas privadas (v0.0.24)
 
 `cuota_memoria()` retorna un entero0..4. `limitar_memoria expresion_entera`
