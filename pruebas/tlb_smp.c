@@ -1,4 +1,4 @@
-/* QEMU pc. Seleccionar todos los participantes mediante la MADT de SeaBIOS.
+/* QEMU pc. Seleccionar todos los participantes mediante la MADT del firmware.
  * Ensayo de las funciones de espacios, paginación y TLB del núcleo normal.
  * Las direcciones bajas de esta prueba son exclusivas de la imagen efímera. */
 #include "espacios.h"
@@ -19,11 +19,11 @@ extern uint32_t sondear_guarda(uint32_t direccion);
 uint32_t nxk_pilas_ap[256];
 static uint32_t fisicos[MAX_CPU],total,todos,listas,habilitadas,restauradas;
 static struct nxk_buzon_smp buzones[MAX_CPU];
-static uint64_t gdt[MAX_CPU][4] __attribute__((aligned(16)));
+static uint64_t gdt[MAX_CPU][6] __attribute__((aligned(16)));
 static uint32_t tss[MAX_CPU][26];
 static uint32_t base_pila(unsigned cpu) { return 0x40000+(cpu-1)*0x4000; }
 
-enum { VECTOR=0xf1, MMIO=0x70000, MARCA=0x1234abcd, NUEVA=0x5678abcd };
+enum { VECTOR=0xf1, MMIO=0x5c000, MARCA=0x1234abcd, NUEVA=0x5678abcd };
 extern const unsigned char ap_inicio[],ap_fin[];
 extern void entrada_ipi(void),entrada_espuria(void);
 static volatile uint32_t *const apic=(void *)MMIO;
@@ -118,6 +118,8 @@ static void instalar_tss(unsigned cpu,uint32_t cima) {
     tss[cpu][25]=sizeof(tss[cpu])<<16;
     gdt[cpu][1]=0x00cf9a000000ffffULL;
     gdt[cpu][2]=0x00cf92000000ffffULL;
+    gdt[cpu][4]=0x00cffa000000ffffULL;
+    gdt[cpu][5]=0x00cff2000000ffffULL;
     gdt[cpu][3]=0x890000000067ULL|((uint64_t)(p&0xffffff)<<16)|((uint64_t)(p>>24)<<56);
     struct __attribute__((packed)) { uint16_t fin; uint32_t base; }
         gd={sizeof(gdt[cpu])-1,(uintptr_t)gdt[cpu]},leida;
@@ -246,6 +248,65 @@ static void lotes(uint32_t libres) {
         EXIGIR(nxk_paginas_libres()==libres,60);
     }
 }
+extern const unsigned char usuario_inicio[],usuario_fin[];
+extern uint32_t ejecutar_usuario(uint32_t *esp0,uint32_t probar_permiso);
+extern void retorno_usuario(void);
+static uint32_t grupo,activos,terminados;
+static uint32_t usuario_ap(unsigned cpu,uint32_t espacio) {
+    EXIGIR(cpu==indice() && !nxk_espacio_activar(espacio),76);
+    marcar(&activos,cpu);
+    esperar_bits(&activos,grupo);
+    uint32_t *esp0=&tss[cpu][1],cima=*esp0;
+    uint32_t resultado=ejecutar_usuario(esp0,0);
+    EXIGIR(resultado==MARCA+cpu+1 && ejecutar_usuario(esp0,1)==UINT32_MAX,77);
+    EXIGIR(ejecutar_usuario(esp0,2)==UINT32_MAX-1,85);
+    if (nxk_paginacion_nx()) EXIGIR(ejecutar_usuario(esp0,3)==UINT32_MAX-2,86);
+    *esp0=cima;
+    marcar(&terminados,cpu);
+    esperar_bits(&terminados,grupo);
+    EXIGIR(!nxk_espacio_restaurar(),78);
+    comprobar_pila(cpu);
+    return resultado;
+}
+static void usuarios(uint32_t libres) {
+    uint32_t ids[MAX_CPU],turnos[MAX_CPU];
+    size_t n=(uintptr_t)usuario_fin-(uintptr_t)usuario_inicio;
+    /* Cada tanda cubre como máximo los cuatro espacios que admite NXK. */
+    for (uint32_t faltan=todos;faltan;) {
+        grupo=activos=terminados=0;
+        for (unsigned k=0;k<NXK_ESPACIOS_MAX && faltan;++k) {
+            unsigned i=__builtin_ctz(faltan);
+            faltan&=faltan-1;
+            grupo|=1u<<i;
+            uint32_t dir,valor=MARCA+i;
+            EXIGIR(!nxk_espacio_crear(usuario_inicio,n,&ids[i]) &&
+                   !nxk_espacio_reservar_pagina(ids[i],&dir) && dir==NXK_ESPACIO_DATOS &&
+                   !nxk_espacio_escribir(ids[i],dir,&valor,4),79);
+        }
+        for (uint32_t m=grupo;m;m&=m-1) {
+            unsigned i=__builtin_ctz(m);
+            turnos[i]=nxk_trabajo_enviar(&buzones[i],usuario_ap,ids[i]);
+            EXIGIR(turnos[i],80);
+            enviar(i,TRABAJO);
+        }
+        for (uint32_t m=grupo;m;m&=m-1) {
+            unsigned i=__builtin_ctz(m),espera=0;
+            uint32_t valor,copia,pila;
+            int estado;
+            while (!(estado=nxk_trabajo_recoger(&buzones[i],turnos[i],&valor))) {
+                EXIGIR(++espera<20000000,81);
+                __asm__ volatile("pause");
+            }
+            EXIGIR(estado==1 && valor==MARCA+i+1 &&
+                   !nxk_espacio_leer(ids[i],NXK_ESPACIO_DATOS,&copia,4) && copia==valor &&
+                   !nxk_espacio_leer(ids[i],NXK_ESPACIO_PILA+4092,&pila,4) && pila==valor-1,82);
+            EXIGIR(!nxk_espacio_destruir(ids[i]) && nxk_espacio_activar(ids[i])==-1,83);
+        }
+        EXIGIR(nxk_paginas_libres()==libres,84);
+    }
+    informar(nxk_paginacion_nx() ? "CPL3 RO NX OK\n" : "CPL3 RO OK\n");
+    informar("CPL3 SMP: aislamiento, pila y fallo supervisor OK\n");
+}
 void prueba_principal(void) {
     informar("BSP\n");
     struct nxk_madt cpus;
@@ -296,19 +357,20 @@ void prueba_principal(void) {
            !nxk_espacio_consultar(id,&info),20);
     raiz=info.directorio;
     EXIGIR(!nxk_espacio_reservar_pagina(id,&dato) && !nxk_espacio_escribir(id,dato,&valor,4),21);
+    idt[0x82]=puerta(retorno_usuario)|(UINT64_C(3)<<45);
     idt[14]=puerta(entrada_fallo);
     idt[TRABAJO]=puerta(entrada_trabajo);
     idt[VECTOR]=puerta(entrada_ipi); idt[255]=puerta(entrada_espuria);
     size_t n=(uintptr_t)ap_fin-(uintptr_t)ap_inicio;
     EXIGIR(n && n<=4096,22);
-    memcpy((void *)0x8000,ap_inicio,n);
+    memcpy((void *)0x5d000,ap_inicio,n);
     for (unsigned i=1;i<total;++i) {
 #ifdef NXK_PROBAR_AUSENCIAS
         if (i==2) continue; /* Sin INIT ni SIPI para este destino. */
 #endif
         enviar(i,0xc500); demora(12000);
-        enviar(i,0x608); demora(250);
-        enviar(i,0x608); demora(250);
+        enviar(i,0x65d); demora(250);
+        enviar(i,0x65d); demora(250);
     }
     /* Presupuesto común de unos 100 ms de PIT tras el último SIPI. */
     for (unsigned n=0;n<100 && nxk_admision_leer(&admision)!=admision.previstos;++n)
@@ -355,6 +417,7 @@ void prueba_principal(void) {
            nxk_paginas_libres()==libres,29);
     informar("TLB SMP OK: 4 IPI confirmadas y 1 tardía por AP, cambio de marco, RAM recuperada\n");
     lotes(libres);
+    usuarios(libres);
     char mensaje[]="SMP 0 CPU: pilas, TSS y 16 rondas de memoria OK\n";
     mensaje[4]=(char)('1'+__builtin_popcount(todos));
     informar(mensaje);

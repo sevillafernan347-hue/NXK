@@ -11,7 +11,8 @@ llevarla al arranque normal, la rama [MADT](ENTREGA-MADT.md) ya enumera
 procesadores lógicos en BIOS x86 y UEFI IA32. Identifica la CPU de arranque
 en modo xAPIC y contrasta la dirección física con el registro de la CPU.
 El [laboratorio paralelo](ENTREGA-PARALELO.md) prepara pilas protegidas,
-GDT, TSS y buzones para los secundarios. Permite continuar si faltan AP
+GDT, TSS y buzones para los secundarios en BIOS y UEFI IA32. Ejecuta
+sondas CPL3 con mapas independientes y permite continuar si faltan AP
 al cerrar la admisión. Queda integrar el arranque de AP en la imagen normal
 con reserva dinámica de pilas, gestión de excepciones y recuperación ante
 el fallo de un AP ya admitido. Sincronizar el planificador y las retenciones IPC antes

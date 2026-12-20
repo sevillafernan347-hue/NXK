@@ -135,6 +135,8 @@ if ($Architecture -eq 'x86' -and $MemoryMatrix) {
     # El laboratorio reutiliza los objetos normales, nunca el disco del usuario.
     & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_tlb_hilos.py"
     if ($LASTEXITCODE) { throw 'Fallo del protocolo de raíces entre hilos.' }
-    & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_tlb_smp.py"
-    if ($LASTEXITCODE) { throw 'Fallo de la invalidación remota con dos CPU.' }
+    $opcionesSmp = @()
+    if ($Uefi) { $opcionesSmp += '--uefi' }
+    & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_tlb_smp.py" @opcionesSmp
+    if ($LASTEXITCODE) { throw 'Fallo del laboratorio SMP de memoria y ejecución CPL3.' }
 }

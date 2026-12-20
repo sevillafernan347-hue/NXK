@@ -1,7 +1,15 @@
-"""Imagen independiente de laboratorio. Requiere build.ps1 -Architecture x86."""
+"""Laboratorio BIOS y, con --uefi, IA32. Requiere build.ps1 -Architecture x86."""
+import argparse
 from pathlib import Path
 import subprocess
+import shutil
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from empaquetar_uefi import empaquetar
 
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--uefi", action="store_true")
+args = parser.parse_args()
 raiz = Path(__file__).resolve().parents[1]
 objetos = raiz/"build/x86"
 carpeta = raiz/"build/tlb-smp"
@@ -38,19 +46,35 @@ def construir(imagen, ausencias=False):
 construir("prueba.img")
 construir("ausencias.img", ausencias=True)
 
+# Empaquetar exactamente el mismo código de laboratorio que carga BIOS.
+if args.uefi:
+    for nombre in ("prueba","ausencias"):
+        empaquetar(carpeta/(nombre+".bin"),carpeta/nombre,raiz/"pruebas/uefi_smp.c")
+firmware = qemu.parent/"share"
 modos = (("CLASICA","-pae,-nx"),("PAE NX","+pae,+nx"))
 casos = [(modo, opciones, n, False) for n in (1,2,4,6,8) for modo, opciones in modos]
 casos.append(("RECHAZO","+pae,+nx",9,False))
 casos.extend((modo, opciones, n, True) for n in (2,4) for modo, opciones in modos)
-for modo,opciones,cantidad,ausencias in casos:
+ensayos = [(False, caso) for caso in casos]
+if args.uefi:
+    ensayos.extend((True,(modo,opciones,n,fallos))
+                   for n,fallos in ((4,False),(8,False),(4,True)) for modo,opciones in modos)
+for uefi,(modo,opciones,cantidad,ausencias) in ensayos:
     imagen = "ausencias.img" if ausencias else "prueba.img"
     activos = max(1,cantidad-2) if ausencias else cantidad
     # Tres núcleos por socket dejan libre el ID 3 en la máquina de seis CPU.
     topologia = "6,sockets=2,cores=3,threads=1" if cantidad==6 else str(cantidad)
     ultimo = 6 if cantidad==6 else cantidad-1
+    medio = ["-drive",f"file={imagen},format=raw,if=ide,snapshot=on","-boot","c"]
+    memoria = "1024M" if uefi and cantidad==8 else "64M"
+    if uefi:
+        shutil.copyfile(firmware/"edk2-i386-vars.fd",carpeta/"vars.fd")
+        medio = ["-drive",f"if=pflash,unit=0,format=raw,readonly=on,file={(firmware/'edk2-i386-code.fd').as_posix()}",
+                 "-drive","if=pflash,unit=1,format=raw,file=vars.fd",
+                 "-drive",f"if=ide,format=raw,snapshot=on,file=fat:ro:{Path(imagen).stem}"]
+    print("UEFI IA32" if uefi else "BIOS", cantidad, modo, memoria, "fallos" if ausencias else "normal", flush=True)
     r = subprocess.run([qemu, "-machine", "pc", "-accel", "tcg,thread=multi", "-smp", topologia,
-                        "-cpu", "qemu32,+apic,"+opciones, "-m", "64M", "-drive",
-                        f"file={imagen},format=raw,if=ide,snapshot=on", "-boot", "c",
+                        "-cpu", "qemu32,+apic,"+opciones, "-m", memoria, *medio,
                         "-display", "none", "-monitor", "none", "-serial", "none",
                         "-debugcon", "stdio", "-no-reboot", "-device",
                         "isa-debug-exit,iobase=0xf4,iosize=0x04"],
@@ -80,5 +104,7 @@ for modo,opciones,cantidad,ausencias in casos:
     if (r.returncode!=33 or b"GUARDAS PF OK" not in r.stdout or modo.encode() not in r.stdout or b"TLB SMP OK" not in r.stdout
             or f"APIC destino {ultimo:03d}".encode() not in r.stdout
             or f"SMP {activos} CPU: pilas, TSS y 16 rondas de memoria OK".encode() not in r.stdout
+            or (b"CPL3 RO NX OK" if modo=="PAE NX" else b"CPL3 RO OK") not in r.stdout
+            or b"CPL3 SMP: aislamiento, pila y fallo supervisor OK" not in r.stdout
             or b"CANCELACION TLB OK" not in r.stdout):
         raise RuntimeError(f"{modo}, salida QEMU {r.returncode}, {r.stderr[-600:]!r}")
