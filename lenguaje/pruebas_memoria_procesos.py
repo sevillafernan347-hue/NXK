@@ -306,12 +306,19 @@ def main():
         m.liberar(id)
         assert m.comando('mem') == memoria
         for operacion in (0, 1):
-            for direccion in (0, 0x400000, BASE + 1, FIN, 0xffffffff):
+            for direccion in (0, 0x400000, BASE + 1, FIN, 0x403e0000, 0xffffffff):
                 id = m.cargar('runtime.nxe')
                 m.enviar(id, operacion)
                 m.enviar(id, direccion)
                 m.paso(id, 3, 1)         # Validacion anterior al acceso CPU.
                 m.liberar(id)
+            # En el perfil alto la ventana baja completa queda fuera.
+            datos = m.comando('proceso cargar-extendido runtime.nxe', b'Proceso ID ')
+            id = int(re.search(rb'Proceso ID (\d+)', datos)[1])
+            m.enviar(id, operacion)
+            m.enviar(id, BASE)
+            m.paso(id, 3, 1)
+            m.liberar(id)
             id = m.cargar('runtime.nxe')
             m.enviar(id, operacion)
             m.enviar(id, BASE)

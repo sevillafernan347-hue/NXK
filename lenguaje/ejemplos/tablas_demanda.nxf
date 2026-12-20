@@ -29,5 +29,14 @@ funcion inicio
     afirmar escritura_pagina(cruce) == 1
     escribir_entero cruce, 789
     afirmar liberar_paginas(base, 33) == 0
+    # La cuota limita el número de páginas, sin desplazar la ventana.
+    afirmar reservar_paginas(33) == base
+    afirmar liberar_paginas(base, 32) == 0
+    limitar_memoria 1
+    afirmar cuota_memoria() == 1
+    afirmar reservar_pagina() == 0
+    escribir_entero cruce, 1234
+    afirmar leer_entero(cruce) == 1234
+    afirmar liberar_pagina(cruce) == 0
     finalizar 59
 fin

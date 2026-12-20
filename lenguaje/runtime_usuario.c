@@ -16,11 +16,21 @@ static uint32_t resultado_buffer(uint32_t resultado) {
     if (resultado==UINT32_C(0xfffffffe)) nxk_es_fallo(0);
     return resultado;
 }
-/* El perfil del proceso lo decide el kernel. Aceptar ambas ventanas sin
- * autorizar huecos ni cruces entre ellas en los punteros del runtime. */
+/* El arranque guarda el perfil en la cima de la pila CPL3. Es una ayuda
+ * local para detectar errores, nunca una autorización para el núcleo. */
 static int direccion_datos(uint32_t p,uint32_t bytes) {
-    return (p>=NXK_ESPACIO_DATOS && p<NXK_ESPACIO_DATOS_FIN && bytes<=NXK_ESPACIO_DATOS_FIN-p) ||
-        (p>=NXK_ESPACIO_EXTENDIDO_BASE && p<NXK_ESPACIO_EXTENDIDO_FIN && bytes<=NXK_ESPACIO_EXTENDIDO_FIN-p);
+    uint32_t capacidad=*(volatile const uint32_t *)(uintptr_t)(NXK_ESPACIO_DATOS-4u);
+    uint32_t base=NXK_ESPACIO_DATOS;
+    if (capacidad==NXK_ESPACIO_DATOS_EXTENDIDO) base=NXK_ESPACIO_EXTENDIDO_BASE;
+    else if (capacidad!=NXK_ESPACIO_DATOS_MAX && capacidad!=NXK_ESPACIO_DATOS_AMPLIO) {
+        /* Un kernel anterior desconoce la consulta. Mantener las ventanas
+         * admitidas entonces y dejar que la MMU aplique el mapa real. */
+        if (capacidad!=UINT32_MAX && capacidad!=UINT32_MAX-1u) return 0;
+        return (p>=base && p<NXK_ESPACIO_DATOS_FIN && bytes<=NXK_ESPACIO_DATOS_FIN-p) ||
+            (p>=NXK_ESPACIO_EXTENDIDO_BASE && p<NXK_ESPACIO_EXTENDIDO_FIN && bytes<=NXK_ESPACIO_EXTENDIDO_FIN-p);
+    }
+    uint32_t fin=base+capacidad*4096u;
+    return p>=base && p<fin && bytes<=fin-p;
 }
 static uint32_t operar_region(uint32_t operacion,uint32_t argumento,uint32_t longitud) {
     uint32_t resultado=NXK_SERVICIO_REGION;
@@ -309,5 +319,10 @@ uint32_t nxk_es_leer_puerto(uint32_t p) { (void)p; nxk_es_fallo(0); }
 void nxk_es_escribir_puerto(uint32_t p,uint32_t v) { (void)p;(void)v; nxk_es_fallo(0); }
 _Noreturn void nxk_es_detener(void) { terminar(0); }
 __attribute__((naked,section(".text.entry"))) void usuario_entrada(void) {
-    __asm__ volatile("call nxk_es_inicio; xor %eax,%eax; int $0x80; ud2");
+    /* Conservar la alineación y evitar una llamada al núcleo por entero.
+     * ESP inicial coincide con el extremo superior exclusivo de la pila. */
+    __asm__ volatile("movl %0,%%eax; movl %1,%%ebx; int $0x81; "
+                     "subl $16,%%esp; movl %%eax,12(%%esp); "
+                     "call nxk_es_inicio; xor %%eax,%%eax; int $0x80; ud2"
+                     :: "i"(NXK_SERVICIO_REGION), "i"(NXK_REGION_CAPACIDAD));
 }

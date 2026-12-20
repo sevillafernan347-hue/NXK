@@ -16,6 +16,11 @@ unsigned nxk_espacio_paginas_base(void);
  * Solo CR3 kernel o propio, fuera de tarea/IRQ. Consulta conserva salida
  * al fallar;0 es una cuota valida. No incluye las paginas base. */
 int nxk_espacio_limitar_datos(uint32_t id,uint32_t cuota);
+#if defined(__i386__)
+/* Capacidad fija del perfil en páginas, independiente de reducciones de
+ * cuota. Cero si el ID o el contexto son inválidos. */
+uint32_t nxk_espacio_capacidad(uint32_t id);
+#endif
 int nxk_espacio_cuota(uint32_t id,uint32_t *salida);
 /* Crear: 1..4096 bytes, codigo RO, pila RW en cero; salida intacta al fallar.
  * Las páginas físicas pueden estar separadas. Un fallo conserva las reservas,

@@ -114,6 +114,10 @@ int nxk_espacio_enumerar(unsigned slot,struct nxk_espacio_info *salida) {
 static int contexto_datos(const struct espacio *e) {
     return paginado() && !nxk_tarea_actual() && (cr3()==KERNEL_CR3 || cr3()==e->base);
 }
+uint32_t nxk_espacio_capacidad(uint32_t id) {
+    struct espacio *e=buscar(id);
+    return e && contexto_datos(e) ? e->capacidad : 0;
+}
 __attribute__((minsize)) int nxk_espacio_cuota(uint32_t id,uint32_t *salida) {
     struct espacio *e=buscar(id); if (!e || !salida || e->cuota>e->capacidad) return -1;
     *salida=e->cuota; return 0;
