@@ -2,6 +2,7 @@
  * Puente C sobre entrada/salida NEXTRY ASM. Una CPU, llamadas desde consola.
  * Cada turno empieza en codigo400000/ESP402000; no reanuda registros anteriores. */
 #include "usuario.h"
+#include "region_abi.h"
 #include "espacios.h"
 #include "paginas.h"
 #include "paginacion.h"
@@ -129,6 +130,7 @@ static int probar_pila_dinamica(void) {
     if (nxk_paginas_reservar_lista(marcos,4)) return 1;
     unsigned char *codigo=(void *)(uintptr_t)marcos[0];
     codigo[0]=0x50; codigo[1]=0xcd; codigo[2]=0x80; /* PUSH EAX, INT 80h */
+    codigo[3]=0xcd; codigo[4]=0x81; codigo[5]=0xcd; codigo[6]=0x80;
     if (nxk_espacio_crear_dinamico(marcos,4,&id)) {
         nxk_paginas_liberar_lista(marcos,4);
         return 1;
@@ -171,6 +173,18 @@ static int probar_pila_dinamica(void) {
     }
     if (empujar(id,borde,1) || nxk_paginacion_entrada(mapa.directorio,borde-1) ||
         nxk_paginacion_entrada(mapa.directorio,mapa.fin_pila)) goto limpiar;
+    /* Solicitar la devolución desde CPL3 y volver a cruzar el borde. */
+    uint32_t antes=nxk_paginas_libres(),cedido,plazo,m[17]={51,51,51,51};
+    struct nxk_usuario_resultado r;
+    m[11]=NXK_SERVICIO_REGION; m[8]=NXK_REGION_RECORTAR_PILA;
+    m[12]=NXK_ESPACIO_CODIGO+3; m[15]=mapa.fin_pila;
+    if (nxk_usuario_reanudar_espacio(id,m,&r,&cedido,&plazo) || cedido || r.fallo ||
+        r.salida!=NXK_PILA_MAX_PAGINAS-1 || nxk_paginas_libres()!=antes+r.salida ||
+        nxk_espacio_consultar(id,&mapa) || mapa.inicio_pila!=mapa.fin_pila-4096u ||
+        nxk_espacio_validar_rango(id,borde,4,0)!=-2 || !contexto_demo()) goto limpiar;
+    for (;borde<mapa.inicio_pila;borde+=4096u)
+        if (nxk_paginacion_entrada(mapa.directorio,borde)) goto limpiar;
+    if (empujar(id,borde,0) || nxk_paginas_libres()!=antes+r.salida-1) goto limpiar;
     fallo=0;
 limpiar:
     return nxk_espacio_destruir(id) || nxk_paginas_libres()!=libres || fallo;

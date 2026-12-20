@@ -1,0 +1,11 @@
+# Compilar con -PilaDinamica y cargar con proceso cargar-extendido.
+funcion inicio
+    entero id = proceso_actual()
+    entero paginas = recortar_pila()
+    # Este ejemplo cabe en una página. No debe liberar la página activa.
+    afirmar paginas == 0
+    ceder
+    afirmar proceso_actual() == id
+    afirmar recortar_pila() == 0
+    finalizar 58
+fin

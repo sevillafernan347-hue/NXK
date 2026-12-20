@@ -13,6 +13,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 if ($Architecture -eq 'x86') {
+    & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_paginas_hilos.py"
+    if ($LASTEXITCODE -ne 0) { throw 'Fallo al compartir el asignador entre hilos.' }
     # El mismo controlador, con puertos simulados: errores que QEMU no inyecta.
     & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_ata_estados.py"
     if ($LASTEXITCODE -ne 0) { throw 'Fallo de las pruebas host de estados ATA.' }
@@ -87,6 +89,7 @@ if ($Architecture -eq 'x86') {
     if (!$log.Contains("NXK: MAPAS 4 ESPACIOS 32 TURNOS: paginas=$paginasCuatroEspacios reconstrucciones=0")) {
         throw "Regresion en el coste de los espacios privados con $cpu y $size MiB."
     }
+    if (!$log.Contains('NXK: RECORTE PILA OK')) { throw 'Fallo al recuperar páginas de pila.' }
     if (!$log.Contains('NXK: PILA DINAMICA OK')) { throw 'Fallo del crecimiento de pila NXE3.' }
     if (!$log.Contains('NXK: GUARDAS NXE3 OK')) { throw 'Fallo de guardas de pila NXE3.' }
     if (!$log.Contains('NXK: ESPACIOS PRIVADOS OK')) { throw 'Fallo de espacios privados.' }

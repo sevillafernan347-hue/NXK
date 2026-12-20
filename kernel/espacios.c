@@ -168,6 +168,41 @@ int nxk_espacio_crecer_pila(uint32_t id,uint32_t esp,uint32_t direccion) {
     e->pila[primera_pila(e)]=marco;
     return 1;
 }
+struct recorte_pila { struct espacio *e; unsigned cantidad; };
+/* El lote ya está validado. Romper cada traducción antes de que el
+ * asignador borre y publique el primer marco. No reentrar al asignador. */
+static void retirar_pila(void *contexto) {
+    struct recorte_pila *r=contexto;
+    struct espacio *e=r->e;
+    unsigned primero=primera_pila(e);
+    uint32_t borde=inicio_pila(e);
+    for (unsigned i=0;i<r->cantidad;++i) {
+        nxk_paginacion_guarda_usuario(e->base,borde+i*4096u);
+        e->pila[primero+i]=0;
+    }
+    e->paginas_pila-=r->cantidad;
+}
+/* Solo a petición del proceso, nunca al cambiar de turno. Conservar
+ * el marco activo, 32 bytes de margen para PUSHAD y la página superior. */
+int nxk_espacio_recortar_pila(uint32_t id,uint32_t esp) {
+    struct espacio *e=buscar(id);
+    if (!e || !e->dinamica || cr3()!=e->base || nxk_tarea_actual() ||
+        esp>NXK_PILA_DINAMICA_TOPE || esp<inicio_pila(e)) return -1;
+    uint32_t borde=inicio_pila(e);
+    if (esp-borde<4096u+32u) return 0;
+    unsigned n=(esp-borde-32u)/4096u;
+    uint32_t *marcos=e->pila+primera_pila(e);
+    if (n>=e->paginas_pila || nxk_paginacion_tabla_privada(e->base,borde)!=e->tabla) return -1;
+    for (unsigned i=0;i<n;++i) {
+        uint32_t v=borde+i*4096u;
+        uint64_t pte=nxk_paginacion_entrada(e->base,v);
+        /* Ignorar únicamente los bits de acceso y escritura de la CPU. */
+        uint64_t esperado=marcos[i]|7u|(nxk_paginacion_nx() ? NXK_PAGINA_NX : 0);
+        if ((pte&~(uint64_t)0x60u)!=esperado || nxk_proceso_pagina_retenida(id,v)) return -1;
+    }
+    struct recorte_pila r={e,n};
+    return nxk_paginas_liberar_mapeadas(marcos,n,retirar_pila,&r) ? -1 : (int)n;
+}
 int nxk_espacio_consultar(uint32_t id,struct nxk_espacio_info *salida) {
     struct espacio *e=buscar(id); if (!e || !salida) return -1;
     uint32_t cantidad=usadas(e);

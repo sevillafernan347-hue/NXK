@@ -33,7 +33,7 @@ PALABRAS = set('funcion fin variable constante si sino mientras repetir veces '
                'escribir_puerto verdadero falso y o no y_bits o_bits xor_bits '
                'memoria_usada proceso_actual enviar_mensaje recibir_mensaje '
                'enviar_esperando esperar_proceso finalizar restringir_permisos permisos_actuales '
-               'reservar_pagina liberar_pagina reservar_paginas liberar_paginas proteger_paginas escritura_pagina leer_entero escribir_entero limitar_archivos limitar_memoria cuota_memoria '
+               'reservar_pagina liberar_pagina reservar_paginas liberar_paginas proteger_paginas escritura_pagina leer_entero escribir_entero limitar_archivos limitar_memoria cuota_memoria recortar_pila '
                'leer_archivo_en guardar_archivo_desde mostrar_memoria recibir_en_memoria esperar_en_memoria limitar_destinos '
                'reservar_region redimensionar_region tamano_region '
                'crear_canal autorizar_canal enviar_canal recibir_canal cerrar_canal '
@@ -148,7 +148,7 @@ class Analizador:
             izq = ('logico', t, t.tipo == 'verdadero')
         elif t.tipo == 'NOMBRE':
             izq = ('nombre', t, t.texto)
-        elif t.tipo in ('memoria_usada', 'proceso_actual', 'permisos_actuales', 'reservar_pagina', 'cuota_memoria'):
+        elif t.tipo in ('memoria_usada', 'proceso_actual', 'permisos_actuales', 'reservar_pagina', 'cuota_memoria', 'recortar_pila'):
             self.tomar('('); self.tomar(')')
             izq = (t.tipo, t)
         elif t.tipo in ('liberar_pagina', 'leer_entero'):
@@ -311,7 +311,7 @@ class Generador:
         if k == 'logico': return 'logico', '1' if e[2] else '0'
         if k == 'nombre':
             tipo, nombre, _ = self.buscar(t); return tipo, nombre
-        if k in ('memoria_usada', 'proceso_actual', 'permisos_actuales', 'reservar_pagina', 'cuota_memoria'): return 'entero', f'nxk_es_{k}()'
+        if k in ('memoria_usada', 'proceso_actual', 'permisos_actuales', 'reservar_pagina', 'cuota_memoria', 'recortar_pila'): return 'entero', f'nxk_es_{k}()'
         if k in ('liberar_pagina', 'leer_entero'):
             tipo, direccion = self.expresion(e[2]); self.tipo(t, tipo, 'entero')
             return 'entero', f'nxk_es_{k}({direccion})'

@@ -259,6 +259,7 @@ void nxk_es_limitar_archivos(uint32_t cantidad,const char *a,const char *b,const
 uint32_t nxk_es_permisos_actuales(void) { nxk_es_fallo(0); }
 void nxk_es_limitar_memoria(uint32_t cuota) { (void)cuota; nxk_es_fallo(0); }
 uint32_t nxk_es_cuota_memoria(void) { nxk_es_fallo(0); }
+uint32_t nxk_es_recortar_pila(void) { nxk_es_fallo(0); }
 /* La memoria privada requiere la ruta CPL3 gestionada, no tareas ring0. */
 uint32_t nxk_es_reservar_pagina(void) { nxk_es_fallo(0); }
 void nxk_es_limitar_destinos(uint32_t n,uint32_t a,uint32_t b,uint32_t c,uint32_t d) {
@@ -531,7 +532,7 @@ void kernel_main(void) {
     print("NXK: NEXTRY USUARIO OK\n");
     int privados=nxk_usuario_espacios_probar();
     if (privados) { print("NXK: EJECUCION PRIVADA FAIL "); number((unsigned)privados); put('\n'); out8(0xf4,0x11); nxk_es_detener(); }
-    print("NXK: EJECUCION PRIVADA OK\nNXK: GUARDAS NXE3 OK\nNXK: PILA DINAMICA OK\n");
+    print("NXK: EJECUCION PRIVADA OK\nNXK: GUARDAS NXE3 OK\nNXK: PILA DINAMICA OK\nNXK: RECORTE PILA OK\n");
     int procesos=nxk_procesos_probar();
     if (procesos) { print("NXK: PROCESOS FAIL "); number((unsigned)procesos); put('\n'); out8(0xf4,0x11); nxk_es_detener(); }
     print("NXK: PROCESOS COOPERATIVOS OK\n");

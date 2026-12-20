@@ -44,6 +44,9 @@ static uint32_t operar_region(uint32_t operacion,uint32_t argumento,uint32_t lon
     __asm__ volatile("int $0x81":"+a"(resultado):"b"(operacion),"c"(argumento),"d"(longitud):"memory","cc");
     return resultado;
 }
+uint32_t nxk_es_recortar_pila(void) {
+    return operar_region(NXK_REGION_RECORTAR_PILA,0,0);
+}
 uint32_t nxk_es_reservar_region(uint32_t longitud) {
     uint32_t r=operar_region(NXK_REGION_RESERVAR,longitud,0);
     if (r && ((r&4095u) || !direccion_datos(r,1))) nxk_es_fallo(0);
