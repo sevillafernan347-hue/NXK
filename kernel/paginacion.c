@@ -9,6 +9,8 @@
 extern unsigned char __sololectura_fin[];
 static int activa,pae_nx;
 static uint32_t guardas;
+/* Una marca independiente por cada una de las 128 páginas del heap. */
+static uint32_t protegidas[4];
 enum { DIRECTORIO_PAE=0x201000, TABLAS_PAE=0x202000, TABLAS_CLASICAS=0x201000,
        CANTIDAD_TABLAS_PAE=3, CANTIDAD_TABLAS_CLASICAS=256,
        FIN_PAE=TABLAS_PAE+CANTIDAD_TABLAS_PAE*4096,
@@ -232,6 +234,50 @@ static int pagina_heap(uintptr_t a) {
     return activa && !(a&4095) && a>=0x100000 && a<0x180000 &&
         a+4096<=0x100000+nxk_heap_used();
 }
+/* Verificar direcciones conocidas antes de leer la tabla. Ignorar únicamente
+ * los bits de acceso y escritura que la propia CPU puede activar. */
+static uint32_t tabla_baja(void) {
+    uint32_t directorio=NXK_RAIZ_KERNEL;
+    if (pae_nx) {
+        /* QEMU puede marcar Accedido también en el primer nivel PAE. */
+        if ((leer_entrada(NXK_RAIZ_KERNEL,0)&~UINT64_C(0x20))!=(DIRECTORIO_PAE|1u)) return 0;
+        directorio=DIRECTORIO_PAE;
+    }
+    uint32_t tabla=pae_nx ? TABLAS_PAE : TABLAS_CLASICAS;
+    return (leer_entrada(directorio,0)&~UINT64_C(0x60))==(tabla|3u) ? tabla : 0;
+}
+static uint32_t marca_guarda(uint32_t a) {
+    unsigned n=(a-0x100000u)>>12;
+    return (protegidas[n/32]>>(n%32))&1u;
+}
+static int coincide_hoja(uint32_t tabla,uint32_t a,int ausente) {
+    uint64_t esperada=a|atributos_identidad(a);
+    if (ausente) esperada&=~UINT64_C(1);
+    return (leer_entrada(tabla,a>>12)&~UINT64_C(0x60))==esperada;
+}
+int nxk_paginacion_diagnostico(void) {
+    uint32_t cr0,cr3,cr4;
+    __asm__ volatile("mov %%cr0,%0; mov %%cr3,%1; mov %%cr4,%2"
+                     :"=r"(cr0),"=r"(cr3),"=r"(cr4));
+    if (!activa || (cr0&0x80010000u)!=0x80010000u || cr3!=NXK_RAIZ_KERNEL ||
+        !!(cr4&32u)!=pae_nx) return -1;
+    if (pae_nx) {
+        uint32_t bajo,alto;
+        __asm__ volatile("rdmsr":"=a"(bajo),"=d"(alto):"c"(0xc0000080u));
+        if (!(bajo&0x800u)) return -1;
+    }
+    uint32_t tabla=tabla_baja(),cantidad=0;
+    if (!tabla) return -2;
+    if (leer_entrada(tabla,0)) return -3;
+    for (uint32_t a=0x10000;a<0x40000;a+=4096)
+        if (!coincide_hoja(tabla,a,0)) return -3;
+    for (uint32_t a=0x100000;a<0x180000;a+=4096) {
+        unsigned marcada=marca_guarda(a);
+        if ((marcada && !pagina_heap(a)) || !coincide_hoja(tabla,a,marcada)) return -4;
+        cantidad+=marcada;
+    }
+    return cantidad==guardas ? 0 : -4;
+}
 int nxk_paginacion_guarda(void *pagina) {
     uintptr_t a=(uintptr_t)pagina;
     uint32_t cr0,cr3;
@@ -240,10 +286,13 @@ int nxk_paginacion_guarda(void *pagina) {
     /* Las guardas se instalan desde la raíz kernel. Los procesos gestionados
      * comparten esta tabla; sus traducciones se renuevan al cambiar de CR3. */
     if (!pagina_heap(a) || !(cr0&0x80000000u) || cr3!=NXK_RAIZ_KERNEL) return -1;
-    uint32_t tabla=nxk_paginacion_tabla(NXK_RAIZ_KERNEL,a);
-    unsigned i=indice_tabla(a);
+    uint32_t tabla=tabla_baja();
+    if (!tabla || !coincide_hoja(tabla,a,marca_guarda(a))) return -1;
+    if (marca_guarda(a)) return 0;
+    unsigned i=indice_tabla(a),n=(a-0x100000u)>>12;
     uint64_t entrada=leer_entrada(tabla,i);
-    if (entrada&1u) ++guardas;
+    protegidas[n/32]|=1u<<(n%32);
+    ++guardas;
     escribir_entrada(tabla,i,entrada&~UINT64_C(1));
     __asm__ volatile("invlpg (%0)" :: "r"(a) : "memory");
     return 0;
@@ -251,7 +300,8 @@ int nxk_paginacion_guarda(void *pagina) {
 int nxk_paginacion_es_guarda(void *pagina) {
     uintptr_t a=(uintptr_t)pagina;
     if (!pagina_heap(a)) return 0;
-    return (nxk_paginacion_entrada(NXK_RAIZ_KERNEL,a)&0xfffff001u)==a;
+    uint32_t tabla=tabla_baja();
+    return tabla && marca_guarda(a) && coincide_hoja(tabla,a,1);
 }
 
 #ifdef NXK_TEST
@@ -292,6 +342,12 @@ int nxk_paginacion_probar(void) {
     --m[0].longitud;
     if (mapa_cubre_tablas(m,1,FIN_PAE)) return 14;
     if (!activa) return 7;
+    if (nxk_paginacion_diagnostico()) return 15;
+    /* Desajustar solo el registro auxiliar sin tocar las protecciones reales. */
+    protegidas[0]^=1u;
+    int fallo=nxk_paginacion_diagnostico();
+    protegidas[0]^=1u;
+    if (fallo!=-4 || nxk_paginacion_diagnostico()) return 16;
     if (pae_nx) {
         uint32_t bajo,alto,cr4;
         __asm__ volatile("mov %%cr4,%0":"=r"(cr4));

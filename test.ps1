@@ -6,12 +6,14 @@ param(
     [string]$FuenteApp = 'lenguaje/ejemplos/hola.nxf',
     [ValidateRange(16, 4096)][int]$MemoryMiB = 64,
     [switch]$MemoryMatrix,
+    [ValidateRange(0,10000)][int]$RondasEstabilidad = 0,
     [switch]$Uefi,
     [ValidateSet('Both','Legacy','Pae')][string]$X86Paging = 'Both',
     [ValidateSet('x86','x64')][string]$Architecture = 'x86'
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
+if ($RondasEstabilidad -and $Architecture -ne 'x86') { throw 'La prueba de resistencia requiere x86.' }
 if ($Architecture -eq 'x86') {
     & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_paginas_hilos.py"
     if ($LASTEXITCODE -ne 0) { throw 'Fallo al compartir el asignador entre hilos.' }
@@ -42,7 +44,7 @@ $cpu = switch ($modo) {
 foreach ($size in $sizes) {
 $out = "$buildDir\test-serial-$modo-$size-MiB.log"
 $err = "$buildDir\test-qemu-$modo-$size-MiB.log"
-$argsQemu = @('-machine','pc','-accel','tcg','-cpu',$cpu,'-m',($size.ToString()+'M'),'-drive',('file="'+$buildDir+'\nxk-test.img",format=raw,if=ide'),'-boot','c','-display','none','-serial','stdio','-monitor','none','-no-reboot','-device','isa-debug-exit,iobase=0xf4,iosize=0x04')
+$argsQemu = @('-machine','pc','-accel','tcg','-cpu',$cpu,'-m',($size.ToString()+'M'),'-drive',('file="'+$buildDir+'\nxk-test.img",format=raw,if=ide,snapshot=on'),'-boot','c','-display','none','-serial','stdio','-monitor','none','-no-reboot','-device','isa-debug-exit,iobase=0xf4,iosize=0x04')
 $info = New-Object System.Diagnostics.ProcessStartInfo
 $info.FileName = $qemu
 $info.Arguments = $argsQemu -join ' '
@@ -56,10 +58,15 @@ $process.StartInfo = $info
 $null = $process.Start()
 $readOut = $process.StandardOutput.ReadToEndAsync()
 $readErr = $process.StandardError.ReadToEndAsync()
-if (!$process.WaitForExit(30000)) { $process.Kill(); throw "NXK no completo el arranque con $size MiB en 30 segundos. Consulta build\." }
+$agotado = !$process.WaitForExit(30000)
+if ($agotado) {
+    if (!$process.HasExited) { $process.Kill() }
+    $process.WaitForExit()
+}
 $log = $readOut.GetAwaiter().GetResult()
 [IO.File]::WriteAllText($out, $log)
 [IO.File]::WriteAllText($err, $readErr.GetAwaiter().GetResult())
+if ($agotado) { throw "Tiempo agotado con $size MiB en $modo. Consulta $out y $err." }
 if ($process.ExitCode -ne 33 -or $log -notmatch 'NXK: BOOT PASS' -or !$log.Contains($modeMarker) -or !$log.Contains('NXK: ESPANOL OK') -or !$log.Contains('NXK: NXE OK')) { throw "Fallo de arranque con $size MiB: $log" }
 if ($Architecture -eq 'x86' -and !$log.Contains('NXK: PE32 OK')) { throw "Fallo del puente Win32: $log" }
 if (!$log.Contains('NXK: FORMATOS OK')) { throw "Fallo al rechazar ejecutables incorrectos: $log" }
@@ -67,6 +74,7 @@ if (!$log.Contains('NXK: LLENADO OK') -or !$log.Contains('NXK: COPIA OK')) { thr
 if (!$log.Contains('NXK: MOVER OK')) { throw "Fallo en copia con solapamiento: $log" }
 if (!$log.Contains('NXK: HEAP LIMITES OK')) { throw "Fallo en limites del heap: $log" }
 if ($Architecture -eq 'x86') {
+    if (!$log.Contains('NXK: SALUD OK')) { throw "Fallo de integridad de memoria en $modo. Consulta $out." }
     $paginacion = if ($modo -eq 'Pae') { 'NXK: PAGINACION PAE NX' } else { 'NXK: PAGINACION CLASICA' }
     if (!$log.Contains($paginacion)) { throw "Paginacion incorrecta en $cpu con $size MiB. Se esperaba $paginacion." }
     if (!$log.Contains('NXK: MUTEX ROBUSTOS OK')) { throw 'Fallo de propiedad y recuperacion de mutex.' }
@@ -139,4 +147,11 @@ if ($Architecture -eq 'x86' -and $MemoryMatrix) {
     if ($Uefi) { $opcionesSmp += '--uefi' }
     & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_tlb_smp.py" @opcionesSmp
     if ($LASTEXITCODE) { throw 'Fallo del laboratorio SMP de memoria y ejecución CPL3.' }
+}
+
+if ($RondasEstabilidad) {
+    $opciones = @('--rondas', $RondasEstabilidad)
+    if ($Uefi) { $opciones += '--uefi' }
+    & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_estabilidad.py" @opciones
+    if ($LASTEXITCODE) { throw 'Fallo de resistencia de la consola x86.' }
 }

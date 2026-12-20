@@ -1,5 +1,9 @@
 # Trabajo restante del kernel
 
+**Estabilidad x86.** [Diagnóstico y pruebas de resistencia](ENTREGA-ESTABILIDAD-X86.md).
+Pendientes las series de varias horas, los cortes controlados de escritura
+y la validación en hardware físico.
+
 **Arranque.** NXK 0.0.56 añade UEFI x64 y consola GOP al arranque BIOS e IA32.
 Quedan la validación con firmware físico, la ampliación de formatos y direcciones
 GOP y la prueba con Secure Boot firmado.

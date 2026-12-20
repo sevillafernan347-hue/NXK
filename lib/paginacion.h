@@ -16,6 +16,11 @@ int nxk_paginacion_guarda(void *pagina);
 int nxk_paginacion_es_guarda(void *pagina);
 uint32_t nxk_paginacion_guardas(void);
 int nxk_paginacion_nx(void);
+#if defined(__i386__)
+/* Solo en la raíz del núcleo, fuera de interrupciones y sin mutar mapas.
+ * 0 correcto, -1 control, -2 jerarquía, -3 permisos, -4 guardas. */
+int nxk_paginacion_diagnostico(void);
+#endif
 /* Raíz y tabla privadas alineadas. PAE requiere además una página de apoyo
  * para su directorio. En modo clásico se ignora apoyo (puede ser cero). */
 void nxk_paginacion_preparar_usuario(uint32_t raiz,uint32_t apoyo,uint32_t tabla,uint32_t codigo);

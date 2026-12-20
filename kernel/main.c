@@ -667,6 +667,10 @@ void kernel_main(void) {
     void *pagina_guarda=(void *)(((uintptr_t)(ultimo+disponible)&~(uintptr_t)4095)-4096);
     int fallo_espacios=nxk_espacios_probar(pagina_guarda);
     if (fallo_espacios) { print("NXK: ESPACIOS FAIL "); number((unsigned)fallo_espacios); put('\n'); out8(0xf4,0x11); nxk_es_detener(); }
+    if (nxk_paginacion_diagnostico()) {
+        print("NXK: SALUD FAIL\n"); out8(0xf4,0x11); nxk_es_detener();
+    }
+    print("NXK: SALUD OK\n");
     print("NXK: ESPACIOS PRIVADOS OK\nNXK: RAICES TLB OK\n");
 #endif
     print("NXK: BOOT PASS\n");
@@ -689,6 +693,7 @@ void kernel_main(void) {
     print("Escribe help y pulsa Enter. Teclado basico sin Shift.\n");
 #endif
     char line[80]; unsigned length = 0;
+    int descartando=0, retorno=0;
     /* Bucle de comandos: recoge una linea y ejecuta una accion al pulsar Enter.
        No es un planificador: aqui todavia corre una sola tarea del kernel. */
     print("nxk> ");
@@ -701,9 +706,19 @@ void kernel_main(void) {
             __asm__ volatile("pause");
             continue;
         }
+        /* CRLF constituye una sola orden. Una línea desbordada nunca
+         * debe ejecutar su prefijo, aunque se reciba retroceso después. */
+        if (retorno && ch=='\n') { retorno=0; continue; }
+        retorno=ch=='\r';
         if (ch == '\r' || ch == '\n') {
-            put('\n'); line[length] = 0;
-            if (nxk_equal(line, "help")) print("help | version | mem | tiempo | semaforos | mutex | tareas | usuario | usuario fallos | archivos | discos | discos estado | espacios | pci | pci red | pci almacenamiento | halt\nejecutar hola.nxe | ejecutar hola.exe\nproceso resumen | proceso dependencias | proceso dormir | proceso preempcion | proceso demo | proceso cargar nombre.nxe | proceso cargar-amplio nombre.nxe | proceso listar | proceso paso ID\nproceso ejecutar | proceso liberar ID\nproceso enviar ID VALOR | proceso cancelar ID\nproceso permisos ID MASCARA\nproceso memoria ID LIMITE\nproceso proteger ID BASE CANTIDAD ESCRITURA\nproceso destinos ID [ID1,ID2]\nproceso archivos ID [nombre1,nombre2]\nusuario espacios | usuario listar | usuario cargar archivo.nxe | usuario turno ID | usuario liberar ID\nusuario estado | usuario historial | usuario nulo | usuario bucle | usuario texto | usuario nextry\nejecutar usuario nombre.nxe\nvolumen montar | volumen estado | volumen desmontar | volumen listar | volumen leer nombre\n"
+            put('\n');
+            if (descartando) {
+                descartando=0; length=0;
+                print("Linea demasiado larga. Orden descartada.\nnxk> ");
+                continue;
+            }
+            line[length] = 0;
+            if (nxk_equal(line, "help")) print("help | version | mem | salud | tiempo | semaforos | mutex | tareas | usuario | usuario fallos | archivos | discos | discos estado | espacios | pci | pci red | pci almacenamiento | halt\nejecutar hola.nxe | ejecutar hola.exe\nproceso resumen | proceso dependencias | proceso dormir | proceso preempcion | proceso demo | proceso cargar nombre.nxe | proceso cargar-amplio nombre.nxe | proceso listar | proceso paso ID\nproceso ejecutar | proceso liberar ID\nproceso enviar ID VALOR | proceso cancelar ID\nproceso permisos ID MASCARA\nproceso memoria ID LIMITE\nproceso proteger ID BASE CANTIDAD ESCRITURA\nproceso destinos ID [ID1,ID2]\nproceso archivos ID [nombre1,nombre2]\nusuario espacios | usuario listar | usuario cargar archivo.nxe | usuario turno ID | usuario liberar ID\nusuario estado | usuario historial | usuario nulo | usuario bucle | usuario texto | usuario nextry\nejecutar usuario nombre.nxe\nvolumen montar | volumen estado | volumen desmontar | volumen listar | volumen leer nombre\n"
 #if defined(__i386__)
                 "proceso cargar-extendido nombre.nxe\nvolumen montar anterior | volumen verificar | discos reiniciar\nproceso canales\nvolumen iniciar nombre | volumen paso | volumen progreso | volumen cancelar\nproceso ejecutar N (1..1024)\n"
 #endif
@@ -1221,6 +1236,28 @@ void kernel_main(void) {
             else if (nxk_equal(line, "tiempo")) {
                 print("Ticks PIT (~100 Hz; contador de 32 bits): "); number(nxk_reloj_ticks()); put('\n');
             }
+            else if (nxk_equal(line, "salud")) {
+#if defined(__i386__)
+                struct nxk_diagnostico_paginas d;
+                int r=nxk_paginacion_diagnostico();
+                if (r) { print("SALUD ERROR mapas "); number((unsigned)-r); }
+                else if (nxk_heap_used()>0x80000u) print("SALUD ERROR heap");
+                else if ((r=nxk_paginas_diagnostico(&d))) {
+                    print("SALUD ERROR paginas "); number((unsigned)-r);
+                } else {
+                    print("SALUD OK libres="); number(d.libres);
+                    print(" prestadas="); number(d.prestadas);
+                    print(" excluidas="); number(d.excluidas);
+                    print(" bloques="); number(d.bloques_libres);
+                    print(" mayor="); number(d.mayor_bloque);
+                    print(" heap="); number(nxk_heap_used());
+                    print(" guardas="); number(nxk_paginacion_guardas());
+                }
+                put('\n');
+#else
+                print("Diagnostico disponible en x86 de 32 bits.\n");
+#endif
+            }
             else if (nxk_equal(line, "mem")) {
                 if (sizeof(void*)==4) print(nxk_paginacion_nx() ? "Paginacion x86: PAE con NX.\n" : "Paginacion x86: clasica.\n");
                 print("Paginas de guarda activas: "); number(nxk_paginacion_guardas()); put('\n');
@@ -1235,9 +1272,12 @@ void kernel_main(void) {
                 for (;;) __asm__ volatile("cli; hlt");
             } else if (length) print("Comando desconocido. Usa help.\n");
             length = 0; print("nxk> ");
+        } else if (descartando) {
+            continue;
         } else if ((ch == '\b' || ch == 127) && length) {
             --length; put('\b');
-        } else if (ch >= 32 && ch < 127 && length < sizeof(line)-1) {
+        } else if (ch >= 32 && ch < 127) {
+            if (length==sizeof(line)-1) { descartando=1; continue; }
             line[length++] = ch; put(ch);
         }
     }
