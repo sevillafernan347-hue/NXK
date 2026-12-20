@@ -1,7 +1,12 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.59** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.60** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+NXE3 permite programas x86 de hasta **16.320 bytes** y pilas de **16 KiB**
+con dos páginas de guarda. Usa `compilar-usuario.ps1 -Nxe3` y carga el
+archivo con `proceso cargar-extendido`. NXE2 sigue siendo el formato
+predeterminado. [Ejemplo y pruebas](ENTREGA-PILA-PROTEGIDA.md).
 
 El perfil optativo `proceso cargar-extendido nombre.nxe` ofrece **512 KiB**
 de datos privados repartidos en dos tablas de páginas. El kernel asigna

@@ -25,7 +25,7 @@ reserva192KiB. Los primeros8MiB estan excluidos del asignador fisico. La zona
 adicional0x30000..0x40000 no tiene otro consumidor en el codigo actual; no se
 amplia el cargador BIOS ni se cambian las direcciones de aplicaciones.
 
-Cada proceso usa otro CR3, código virtual 0x400000 RO, pila 0x401000 RW y
+Cada proceso NXE2 usa otro CR3, código virtual 0x400000 RO, pila 0x401000 RW y
 datos a partir de 0x402000. El perfil normal admite cuatro páginas y el amplio
 24. Los respaldos físicos se obtienen bajo demanda a partir de 8 MiB. Cada
 región de datos mantiene su longitud lógica en bytes. El perfil extendido usa
@@ -44,6 +44,13 @@ Durante el arranque, E820 debe cubrir el intervalo de tablas correspondiente
 al modo elegido en la tabla anterior. Los datos pueden ser RO/RW. Pila y datos
 son NX con PAE. El resto de alias permanece supervisor. La dirección
 virtual 0x400000 de CPL3 no comparte el PE del mapa kernel.
+
+NXE3 conserva el inicio del código y la ventana alta de 128 páginas.
+El intervalo 0x400000..0x404000 admite hasta cuatro páginas de código RO.
+0x404000 y 0x409000 son entradas ausentes en la tabla privada. La pila
+ocupa 0x405000..0x409000 y crece hacia abajo. Los marcos adicionales se
+retiran junto con los datos al destruir el espacio.
+[Contrato y límites](ENTREGA-PILA-PROTEGIDA.md).
 
 Este mapa describe el prototipo actual. El arranque BIOS aun presupone memoria
 convencional suficiente; las pruebas QEMU no certifican un equipo fisico. La
