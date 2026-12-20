@@ -87,6 +87,7 @@ if ($Architecture -eq 'x86') {
     if (!$log.Contains("NXK: MAPAS 4 ESPACIOS 32 TURNOS: paginas=$paginasCuatroEspacios reconstrucciones=0")) {
         throw "Regresion en el coste de los espacios privados con $cpu y $size MiB."
     }
+    if (!$log.Contains('NXK: GUARDAS NXE3 OK')) { throw 'Fallo de guardas de pila NXE3.' }
     if (!$log.Contains('NXK: ESPACIOS PRIVADOS OK')) { throw 'Fallo de espacios privados.' }
     if (!$log.Contains('NXK: PCI INVENTARIO OK')) { throw 'Fallo del inventario PCI.' }
     if (!$log.Contains('NXK: ATA LECTURA OK')) { throw 'Fallo de lectura ATA.' }
