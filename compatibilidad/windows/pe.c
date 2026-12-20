@@ -22,8 +22,10 @@ static int rango(uint32_t inicio, uint32_t cantidad, size_t total) {
     return inicio<=total && cantidad<=total-inicio;
 }
 static int puntero_valido(uintptr_t p, uint32_t n) {
+    /* Solo el bloque de 64 KiB donde se guardó el ESP de entrada. */
+    uintptr_t pila=nxk_pe_pila&0xffff0000u;
     return (p>=BASE && rango(p-BASE,n,imagen_longitud)) ||
-           (p>=0x80000 && rango(p-0x80000,n,0x10000));
+           ((pila==0x70000 || pila==0x80000) && p>=pila && rango(p-pila,n,0x10000));
 }
 static void *__attribute__((stdcall)) obtener_salida(uint32_t tipo) {
     if (tipo==(uint32_t)-11) return (void *)1;

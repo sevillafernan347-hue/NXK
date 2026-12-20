@@ -7,6 +7,7 @@
 #include "nxe.h"
 #include "pe.h"
 #include "paginas.h"
+#include "acpi.h"
 #include "archivos.h"
 #include "paginacion.h"
 #include "usuario.h"
@@ -428,6 +429,12 @@ void kernel_main(void) {
     extern void nxk_excepciones_iniciar(void);
     nxk_excepciones_iniciar();
 #if defined(__i386__)
+    struct nxk_madt cpus;
+    if (!nxk_acpi_detectar(&cpus)) {
+        print("NXK: ACPI CPU detectadas "); number(cpus.cantidad); print(" APIC");
+        for (unsigned i=0;i<cpus.cantidad;++i) { put(' '); number(cpus.ids[i]); }
+        put('\n');
+    } else print("NXK: ACPI sin topologia, una CPU\n");
     extern int nxk_paginacion_iniciar(void);
 #ifdef NXK_TEST
     if (nxk_paginacion_guarda((void *)0x100000)!=-1 ||

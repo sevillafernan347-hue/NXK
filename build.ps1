@@ -110,7 +110,11 @@ if ($Architecture -eq 'x86') {
     $flags += '-ffunction-sections'
     $enlaceKernel = @('--gc-sections','-u','kernel_main','-u','nxk_usuario_pila_guardada','-u','nxk_usuario_cs_guardado')
 }
-if ($Test) { $flags += '-DNXK_TEST' }
+if ($Test) {
+    $flags += '-DNXK_TEST'
+    # Conservar las autopruebas dentro de los 120 KiB que admite el sector BIOS.
+    if ($Architecture -eq 'x86') { $flags += @('-Oz','-fdata-sections','-fomit-frame-pointer') }
+}
 if ($Interfaz) { $flags += '-DNXK_INTERFAZ' }
 if ($ExceptionTest) { $flags += '-DNXK_EXCEPTION_TEST' }
 if ($ExceptionTest) { $flags += "-DNXK_EXCEPTION_VECTOR=$ExceptionVector" }
@@ -125,6 +129,8 @@ Invoke-Zig cc @flags -c kernel/procesos.c -o "$buildDir/procesos.o"
 Invoke-Zig cc @flags -c kernel/ejecucion_privada.c -o "$buildDir/ejecucion_privada.o"
 Invoke-Zig cc @flags -c kernel/espacios.c -o "$buildDir/espacios.o"
 if ($Architecture -eq 'x86') {
+    Invoke-Zig cc @flags -Oz -c kernel/acpi.c -o "$buildDir/acpi.o"
+    Invoke-Zig cc @flags -Oz -c kernel/madt.c -o "$buildDir/madt.o"
     Invoke-Zig cc @flags -c kernel/tlb.c -o "$buildDir/tlb.o"
     $enlaceKernel += @('-u','nxk_tlb_conectar','-u','nxk_tlb_atender')
 }
@@ -159,7 +165,7 @@ $objects += "$buildDir/volumen.o"
 $objects += "$buildDir/persistencia.o"
 $objects += "$buildDir/pci.o"
 $objects += "$buildDir/espacios.o"
-if ($Architecture -eq 'x86') { $objects += "$buildDir/tlb.o" }
+if ($Architecture -eq 'x86') { $objects += "$buildDir/tlb.o","$buildDir/acpi.o","$buildDir/madt.o" }
 $objects += "$buildDir/ejecucion_privada.o"
 $objects += "$buildDir/procesos.o"
 $objects += "$buildDir/preempcion.o"

@@ -28,6 +28,8 @@ struct servicios {
     estado (*localizar)(const void *,void *,void **);
 #endif
 };
+#include "../lib/acpi.h"
+struct configuracion { uint8_t guid[16]; const void *tabla; };
 struct sistema {
     struct cabecera h;
     void *fabricante; uint32_t revision;
@@ -35,6 +37,8 @@ struct sistema {
     struct consola *salida;
     void *error_handle,*error,*runtime;
     struct servicios *boot;
+    size_t cantidad;
+    const struct configuracion *tablas;
 };
 struct descriptor {
     uint32_t tipo,relleno;
@@ -75,7 +79,25 @@ static void aviso_direccion(struct sistema *s,uint32_t direccion) {
 /* Solo se entrega RAM convencional. El área fija 1..8 MiB, reservada por
  * nosotros, debe figurar como RAM para que NXK valide sus tablas y mapas.
  * El asignador del kernel excluye los primeros 8 MiB por diseño. */
-static int construir_mapa(size_t bytes,size_t paso,uint32_t version) {
+/* GUID de ACPI 2 y 1 en el orden de bytes de EFI. Preferir XSDT. */
+static uint32_t buscar_rsdp(const struct sistema *s) {
+    static const uint8_t firmas[2][16]={
+        {0x71,0xe8,0x68,0x88,0xf1,0xe4,0xd3,0x11,0xbc,0x22,0,0x80,0xc7,0x3c,0x88,0x81},
+        {0x30,0x2d,0x9d,0xeb,0x88,0x2d,0xd3,0x11,0x9a,0x16,0,0x90,0x27,0x3f,0xc1,0x4d}
+    };
+    if (s->h.tamano<sizeof(*s) || !s->tablas || s->cantidad>1024) return 0;
+    for (unsigned k=0;k<2;++k) for (size_t i=0;i<s->cantidad;++i) {
+        unsigned j=0;
+        while (j<16 && firmas[k][j]==s->tablas[i].guid[j]) ++j;
+        if (j==16) return (uintptr_t)s->tablas[i].tabla;
+    }
+    return 0;
+}
+static int construir_mapa(size_t bytes,size_t paso,uint32_t version,const struct sistema *s) {
+    struct nxk_acpi *a=(void *)NXK_ACPI_BASE;
+    a->cantidad=0;
+    a->rsdp=buscar_rsdp(s);
+    *(volatile uint16_t *)0x5004=NXK_ACPI_EFI;
     struct mapa_nxk *m=(void *)0x5000;
     m->valido=0;
     if (version!=1 || paso<sizeof(struct descriptor) || paso%8 || bytes>sizeof descriptores ||
@@ -84,6 +106,12 @@ static int construir_mapa(size_t bytes,size_t paso,uint32_t version) {
     m->regiones[0]=(struct region){0x100000,0x700000,1};
     for (size_t pos=0;pos<bytes;pos+=paso) {
         const struct descriptor *d=(const void *)(descriptores+pos);
+        /* ACPI recuperable y NVS se conservan fuera del asignador. */
+        if ((d->tipo==9 || d->tipo==10) && d->base<UINT32_MAX && d->paginas &&
+            d->paginas<=(UINT32_MAX-d->base)/4096u && a->cantidad<32) {
+            a->rangos[a->cantidad].inicio=(uint32_t)d->base;
+            a->rangos[a->cantidad++].fin=(uint32_t)(d->base+d->paginas*4096u);
+        }
         if (d->tipo!=7 || d->atributos>>63 || d->base>=0x40000000u || !d->paginas) continue;
         if ((d->base&4095u) || d->paginas>(UINT64_MAX-d->base)/4096u) return 0;
         uint64_t fin=d->base+d->paginas*4096u;
@@ -181,11 +209,19 @@ estado efi_main(void *imagen,struct sistema *s) {
         return INVALIDO;
     }
     struct servicios *bs=s->boot;
+    uint32_t pila=0x80000;
     unsigned tomadas=0;
     estado r;
     for (;tomadas<sizeof fijas/sizeof fijas[0];++tomadas) {
         uint64_t base=fijas[tomadas].base;
         r=bs->reservar(2,fijas[tomadas].tipo,fijas[tomadas].paginas,&base);
+#if defined(__i386__)
+        /* Algunos firmware reservan la zona de 0x80000 para otras CPU. */
+        if (r!=EXITO && fijas[tomadas].base==0x80000) {
+            base=pila=0x70000;
+            r=bs->reservar(2,2,16,&base);
+        }
+#endif
         if (r!=EXITO) {
             aviso(s,u"NXK UEFI: memoria fija no disponible en ");
             aviso_direccion(s,fijas[tomadas].base);
@@ -203,6 +239,7 @@ estado efi_main(void *imagen,struct sistema *s) {
     }
     aviso(s,u"NXK UEFI x64: kernel verificado.\r\n");
 #else
+    *(volatile uint32_t *)0x5008=pila+0x10000;
     aviso(s,u"NXK UEFI IA32: kernel verificado.\r\n");
 #endif
     for (unsigned intento=0;intento<3;++intento) {
@@ -210,7 +247,7 @@ estado efi_main(void *imagen,struct sistema *s) {
         uint32_t version=0;
         r=bs->mapa(&bytes,descriptores,&clave,&paso,&version);
 #if defined(__i386__)
-        if (r==EXITO && !construir_mapa(bytes,paso,version)) r=INCOMPATIBLE;
+        if (r==EXITO && !construir_mapa(bytes,paso,version,s)) r=INCOMPATIBLE;
 #endif
         if (r!=EXITO) {
             if (intento) break;
@@ -227,7 +264,8 @@ estado efi_main(void *imagen,struct sistema *s) {
 liberar:
     while (tomadas) {
         --tomadas;
-        bs->liberar(fijas[tomadas].base,fijas[tomadas].paginas);
+        uint32_t base=fijas[tomadas].base;
+        bs->liberar(base==0x80000 ? pila : base,fijas[tomadas].paginas);
     }
     return r;
 }

@@ -70,6 +70,8 @@ segmento es, ax
 cargar16 bp, 0
 escribir_memoria16 0x5000, bp
 escribir_memoria16 0x5002, bp
+# No hay bloque de configuración UEFI.
+escribir_memoria16 0x5004, bp
 cargar32 ebx, 0
 cargar16 di, 0x5010
 consultar_ram:

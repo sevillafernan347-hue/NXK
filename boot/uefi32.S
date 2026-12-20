@@ -14,7 +14,8 @@ segmentos_nxk:
     movw %ax, %ss
     movw %ax, %fs
     movw %ax, %gs
-    movl $0x90000, %esp
+    # Tope de la pila realmente reservada por el cargador IA32.
+    movl 0x5008, %esp
     movl %cr0, %eax
     andl $0x7fffffff, %eax
     movl %eax, %cr0
