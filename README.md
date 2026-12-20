@@ -1,7 +1,11 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.60** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.61** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+En x86, `compilar-usuario.ps1 -PilaDinamica` crea un NXE3 cuya pila empieza
+en **4 KiB** y crece hasta **64 KiB**. El comando `usuario listar` muestra
+las páginas asignadas. [Cómo probarlo](ENTREGA-PILA-DINAMICA.md).
 
 NXE3 permite programas x86 de hasta **16.320 bytes** y pilas de **16 KiB**
 con dos páginas de guarda. Usa `compilar-usuario.ps1 -Nxe3` y carga el

@@ -3,6 +3,13 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.61 · Pila dinámica x86
+
+El perfil opcional `-PilaDinamica` amplía la pila NXE3 de 4 a 64 KiB por
+demanda. La entrada de excepciones permite reintentar escrituras válidas
+y el compilador comprueba los marcos grandes página a página.
+[Contrato y pruebas](ENTREGA-PILA-DINAMICA.md).
+
 ## v0.0.60 · Código multipágina y pila protegida
 
 NXE3 añade una pila privada de 16 KiB y dos guardas al perfil extendido de

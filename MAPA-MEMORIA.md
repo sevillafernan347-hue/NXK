@@ -45,12 +45,19 @@ al modo elegido en la tabla anterior. Los datos pueden ser RO/RW. Pila y datos
 son NX con PAE. El resto de alias permanece supervisor. La dirección
 virtual 0x400000 de CPL3 no comparte el PE del mapa kernel.
 
-NXE3 conserva el inicio del código y la ventana alta de 128 páginas.
+NXE3 con pila fija conserva el inicio del código y la ventana alta de 128 páginas.
 El intervalo 0x400000..0x404000 admite hasta cuatro páginas de código RO.
 0x404000 y 0x409000 son entradas ausentes en la tabla privada. La pila
 ocupa 0x405000..0x409000 y crece hacia abajo. Los marcos adicionales se
 retiran junto con los datos al destruir el espacio.
 [Contrato y límites](ENTREGA-PILA-PROTEGIDA.md).
+
+En NXE3 dinámico la pila ocupa como máximo [0x405000, 0x415000).
+Comienza solo con la página 0x414000. Las páginas 0x404000 y 0x415000
+permanecen ausentes. Un fallo admisible puede añadir un marco de 4 KiB
+por debajo del tramo respaldado. La destrucción incluye todas las páginas
+acumuladas, hasta 154 marcos en total con código, datos y tablas PAE.
+[Reglas de crecimiento](ENTREGA-PILA-DINAMICA.md).
 
 Este mapa describe el prototipo actual. El arranque BIOS aun presupone memoria
 convencional suficiente; las pruebas QEMU no certifican un equipo fisico. La

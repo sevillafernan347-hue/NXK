@@ -1,14 +1,17 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.60. Cuatro procesos CPL3 con memoria privada, preempcion,
+Versión de desarrollo 0.0.61. Cuatro procesos CPL3 con memoria privada, preempcion,
 esperas, mensajes, resultados, permisos y listas de archivos por proceso.
 El perfil extendido x86 ofrece 128 páginas privadas en dos tablas de datos.
 Las tablas altas y su directorio PAE se reservan y liberan bajo demanda.
 En NXE2 el espacio vacío ocupa cuatro marcos en clásico y cinco con PAE,
 en los tres perfiles. Ver ENTREGA-TABLAS-DEMANDA.md.
-En NXE3 se asignan entre una y cuatro páginas de código, cuatro de pila y
+En NXE3 fijo se asignan entre una y cuatro páginas de código, cuatro de pila y
 dos guardas sin respaldo. Requiere el perfil extendido y un proceso x86.
 Ver ENTREGA-PILA-PROTEGIDA.md.
+El perfil NXE3 dinámico asigna entre una y dieciséis páginas de pila.
+Solo puede crecer a la página contigua mediante una escritura de usuario.
+Ver ENTREGA-PILA-DINAMICA.md.
 Ver ENTREGA-VENTANA-VIRTUAL.md.
 Los procesos CPL3 administran regiones de datos medidas en bytes.
 Ver ENTREGA-REGIONES-PRIVADAS.md.
