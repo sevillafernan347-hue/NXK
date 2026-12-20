@@ -7,7 +7,15 @@ modo 32
 externo __bss_start
 externo __bss_end
 externo kernel_main
+externo __datos_origen
+externo __datos_destino
+externo __datos_copiar
 direccion_adelante
+# Restaurar datos iniciales en su página escribible antes de activar CR0.WP.
+cargar32 esi, __datos_origen
+cargar32 edi, __datos_destino
+cargar32 ecx, __datos_copiar
+copiar_bytes
 # BSS contiene variables sin valor inicial; deben empezar en cero.
 cargar32 edi, __bss_start
 cargar32 ecx, __bss_end

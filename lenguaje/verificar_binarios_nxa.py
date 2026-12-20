@@ -24,4 +24,15 @@ for nombre,archivo in (('usuario_nxf_inicio','usuario-nxf/programa.bin'),('kerne
     s=next(s for s in secciones if s[1]!=8 and s[3]<=direccion and direccion+len(esperado)<=s[3]+s[5])
     p=s[4]+direccion-s[3]
     if datos[p:p+len(esperado)]!=esperado: raise SystemExit('Objeto NXA obsoleto: '+nombre)
-print('Binarios NEXTRY ASM enlazados verificados.')
+# La dirección de carga en disco puede diferir de la dirección en RAM.
+origen=simbolos['__datos_origen']
+destino=simbolos['__datos_destino']
+cantidad=simbolos['__datos_copiar']
+imagen=(raiz/'kernel.bin').read_bytes()
+inicio=origen-simbolos['kernel_entry']
+s=next(s for s in secciones if s[1]==1 and s[3]==destino and s[2]&1)
+if (inicio<0 or destino%4096 or destino+s[5]>simbolos['__bss_start'] or
+        cantidad!=(0 if destino==origen else s[5]) or origen+cantidad>destino or
+        imagen[inicio:inicio+s[5]]!=datos[s[4]:s[4]+s[5]]):
+    raise SystemExit('El enlace no conserva los datos iniciales del núcleo')
+print('Binarios NEXTRY ASM y datos iniciales verificados.')

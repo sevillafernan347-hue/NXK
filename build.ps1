@@ -108,7 +108,7 @@ if ($Architecture -eq 'x86') {
     # Descartar funciones sin uso. Los binarios de NEXTRY ASM incorporan
     # direcciones resueltas sin reubicaciones ELF, por eso se fijan sus raíces.
     $flags += '-ffunction-sections'
-    $enlaceKernel = @('--gc-sections','-u','kernel_main','-u','nxk_usuario_pila_guardada','-u','nxk_usuario_cs_guardado')
+    $enlaceKernel = @('--defsym=nxk_compacto=1','--gc-sections','-u','kernel_main','-u','nxk_usuario_pila_guardada','-u','nxk_usuario_cs_guardado')
 }
 if ($Test) {
     $flags += '-DNXK_TEST'
@@ -221,7 +221,13 @@ if ($Architecture -eq 'x86') {
     & $python lenguaje/simbolos_elf.py "$buildDir/kernel.elf" "$buildDir/simbolos-entrada.json" --comprobar
     if ($LASTEXITCODE -ne 0) { throw 'Las direcciones del enlace no son estables.' }
 }
-Invoke-Zig ld.lld -T kernel/linker.ld @enlaceKernel --oformat=binary @objects -o "$buildDir/kernel.bin"
+if ($Architecture -eq 'x86') {
+    # Usar el ELF ya verificado. Un segundo enlace binario puede cambiar las direcciones.
+    & $python lenguaje/imagen_elf32.py $buildDir
+    if ($LASTEXITCODE) { throw 'Error al empaquetar el núcleo x86.' }
+} else {
+    Invoke-Zig ld.lld -T kernel/linker.ld @enlaceKernel --oformat=binary @objects -o "$buildDir/kernel.bin"
+}
 if ($Architecture -eq 'x86') {
     & $python lenguaje/verificar_binarios_nxa.py $buildDir
     if ($LASTEXITCODE -ne 0) { throw 'El enlace no contiene los binarios NEXTRY ASM actuales.' }
