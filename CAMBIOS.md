@@ -3,6 +3,13 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.65 · Reparación de copias NXPD1 en x86
+
+- Comparación de archivos por nombre y contenido binario sin escribir.
+- Reparación explícita desde una sola copia válida sin tocar la RAM del usuario.
+- Anulación verificada de cabeceras inválidas antes de reutilizar un banco.
+- [Pruebas de interrupción, reinicio y estabilidad](ENTREGA-ESTABILIDAD-V065.md).
+
 ## v0.0.64 · Estabilidad, arranque y recuperación de archivos
 
 - [NXPD1](ENTREGA-PERSISTENCIA.md) verifica los sectores antes de confirmar,

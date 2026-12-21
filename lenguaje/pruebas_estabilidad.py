@@ -8,6 +8,9 @@ import shutil
 import subprocess
 import tempfile
 import time
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from crear_persistencia import crear
 
 RAIZ = Path(__file__).resolve().parents[1]
 BUILD = RAIZ/"build/x86"
@@ -80,6 +83,9 @@ def ejecutar(carpeta, caso, rondas, uefi, pae, progreso):
                  "-drive","if=ide,format=raw,snapshot=on,file=fat:ro:esp"]
     else:
         args += ["-drive",f"if=ide,format=raw,snapshot=on,file={imagen.as_posix()}","-boot","c"]
+    # Cada arranque usa un esclavo NXPD1 descartable, también bajo OVMF.
+    (carpeta/"datos.img").write_bytes(crear())
+    args += ["-drive","if=ide,index=1,format=raw,cache=writeback,file=datos.img"]
     log = carpeta/"serie.log"
     with log.open("wb",buffering=0) as salida, log.open("rb",buffering=0) as lector:
         vm = subprocess.Popen(args,cwd=carpeta,stdin=subprocess.PIPE,stdout=salida,stderr=salida)
@@ -93,12 +99,20 @@ def ejecutar(carpeta, caso, rondas, uefi, pae, progreso):
             for sufijo in ("x","x\b\r"):
                 comprobar(vm,lector,prefijo+"b"*len(datos)+sufijo,b"Linea demasiado larga. Orden descartada.")
                 comprobar(vm,lector,"leer s.txt",datos.encode())
+            comprobar(vm,lector,"persistencia guardar",b"Instantanea guardada en disco.")
             comprobar(vm,lector,"borrar s.txt",b"Archivo borrado.")
+            comprobar(vm,lector,"persistencia reparar",b"Respaldo reparado desde disco. RAM conservada.")
+            comprobar(vm,lector,"persistencia comparar",b"RAM vs disco: nuevos=0 modificados=0 ausentes=1")
+            comprobar(vm,lector,"persistencia cargar anterior",b"Copia anterior recuperada; RAM reemplazada. Disco sin cambios.")
+            comprobar(vm,lector,"leer s.txt",datos.encode())
+            comprobar(vm,lector,"borrar s.txt",b"Archivo borrado.")
+            caso["recuperacion_nxpd1"] = True
             caso["inicio"] = estado(vm,lector)
             # Primer uso: se permiten reservas permanentes de las pilas de tareas.
             for vuelta in range(rondas+1):
                 for comando,marca in CARGA:
                     comprobar(vm,lector,comando,marca)
+                comprobar(vm,lector,"persistencia estado",b"NXPD1 actual=2 anterior=1")
                 actual = estado(vm,lector)
                 if not vuelta:
                     for campo in ("libres","prestadas","excluidas","bloques","mayor"):

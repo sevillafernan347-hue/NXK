@@ -1,7 +1,9 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.64. La consola x86 permite consultar NXPD1 y
-cargar su copia anterior en RAM. El arranque habitual conserva una CPU.
+Versión de desarrollo 0.0.65. La consola x86 compara RAM con NXPD1,
+recupera la generación anterior y reconstruye un respaldo vacío o dañado
+a partir de la copia válida. [Pruebas y límites](ENTREGA-ESTABILIDAD-V065.md).
+El arranque habitual conserva una CPU.
 Las pruebas con hasta ocho CPU son de laboratorio (ENTREGA-PARALELO.md).
 
 Cuatro procesos CPL3 con memoria privada, preempcion,

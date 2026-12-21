@@ -44,6 +44,8 @@ def comprobar(nombre,datos,esperado=b'ANTERIOR_0',fallo=False):
     with Maquina(p) as m:
         if fallo:
             m.comando('persistencia estado',b'Persistencia fallo')
+            m.comando('persistencia comparar',b'Persistencia fallo')
+            m.comando('persistencia reparar',b'Persistencia fallo')
             m.comando('persistencia cargar anterior',b'Persistencia fallo')
             m.comando('escribir testigo CONSERVADO',b'Archivo guardado')
             m.comando('persistencia cargar',b'Persistencia fallo')
@@ -61,6 +63,9 @@ with Maquina(p) as m:
     m.comando('persistencia estado',b'Disco de datos sin instantanea')
     m.comando('persistencia cargar anterior',b'Sin copia anterior valida')
     m.comando('persistencia resolver',b'No hay un guardado pendiente.')
+    m.comando('persistencia reparar',b'Disco de datos sin instantanea')
+    m.comando('persistencia comparar',b'Disco de datos sin instantanea')
+    assert p.read_bytes()==crear()
     for i in range(8):m.comando(f'escribir f{i} ANTERIOR_{i}',b'Archivo guardado')
     m.comando('persistencia guardar',b'Instantanea guardada')
 antigua=p.read_bytes()
@@ -107,6 +112,54 @@ with Maquina(p) as m:
 assert p.read_bytes()==tercera
 print('PERSISTENCIA ambas direcciones y RAM anterior sin escritura: OK',flush=True)
 print('PERSISTENCIA reinicios, recuperacion IDE, 8 archivos, vacio y memoria estable: OK',flush=True)
+# Comparar RAM por contenido, incluso con huecos y ocho archivos ocupados.
+p=imagen('diferencias',nueva)
+with Maquina(p) as m:
+    m.comando('persistencia cargar',b'Instantanea recuperada')
+    m.comando('persistencia comparar',b'nuevos=0 modificados=0 ausentes=0')
+    m.comando('borrar f1',b'Archivo borrado')
+    m.comando('escribir extra TESTIGO',b'Archivo guardado')
+    m.comando('escribir f7 NUEVO_X',b'Archivo guardado')
+    m.comando('persistencia comparar',b'nuevos=1 modificados=1 ausentes=1')
+    m.comando('persistencia reparar',b'Ya hay dos copias validas')
+    m.comando('leer extra',b'TESTIGO')
+    m.comando('leer f7',b'NUEVO_X')
+assert p.read_bytes()==nueva
+print('PERSISTENCIA comparacion y respaldo sano sin escrituras: OK',flush=True)
+
+# Ambas direcciones, incluyendo un destino vacío y pérdida posterior del origen.
+for caso,origen,danar in [('vacio',0,None),('datos-b',0,11*512+32),('cabecera-a',1,512)]:
+    b=bytearray(antigua if danar is None else nueva)
+    if danar is not None:b[danar]^=1
+    p=imagen('reparar-'+caso,b)
+    inicio=(1+9*origen)*512
+    otro=(1+9*(1-origen))*512
+    contenido=b'ANTERIOR_7' if not origen else b'NUEVO_7'
+    with Maquina(p) as m:
+        m.comando('escribir testigo NO_GUARDAR',b'Archivo guardado')
+        m.comando('persistencia reparar',b'Respaldo reparado desde disco')
+        m.comando('leer testigo',b'NO_GUARDAR')
+        m.comando('persistencia comparar',b'nuevos=1 modificados=0 ausentes=8')
+        m.comando('persistencia estado',f'actual={origen+2} anterior={origen+1}'.encode())
+    copia=p.read_bytes()
+    assert copia[:512]==b[:512] and copia[inicio:inicio+4608]==b[inicio:inicio+4608]
+    assert copia[otro+512:otro+4608]==b[inicio+512:inicio+4608]
+    with Maquina(p) as m:
+        m.comando('persistencia cargar anterior',b'Copia anterior recuperada')
+        m.comando('leer f7',contenido)
+        m.comando('persistencia reparar',b'Ya hay dos copias validas')
+    assert p.read_bytes()==copia
+    solo_replica=bytearray(copia)
+    solo_replica[inicio]^=1
+    p.write_bytes(solo_replica)
+    with Maquina(p) as m:
+        m.comando('persistencia cargar',b'Instantanea recuperada')
+        m.comando('leer f7',contenido)
+        m.comando('leer testigo',b'No se pudo leer')
+        m.comando('persistencia comparar',b'nuevos=0 modificados=0 ausentes=0')
+    assert p.read_bytes()==solo_replica
+    print('PERSISTENCIA reparacion y perdida del origen '+caso+': OK',flush=True)
+
 # Reinicios reales de QEMU con sectores de una primera operación interrumpida.
 # Una lectura nunca debe reemplazar la RAM con la copia parcial.
 def reintentar(nombre,datos):
@@ -114,6 +167,7 @@ def reintentar(nombre,datos):
     with Maquina(p) as m:
         m.comando('escribir testigo VIVO',b'Archivo guardado')
         m.comando('persistencia estado',b'Primer guardado interrumpido')
+        m.comando('persistencia reparar',b'Disco de datos sin instantanea')
         m.comando('persistencia cargar anterior',b'Sin copia anterior valida')
         m.comando('persistencia cargar',b'Disco de datos sin instantanea')
         m.comando('leer testigo',b'VIVO')
@@ -193,6 +247,13 @@ with Maquina(p) as m:
     m.comando('persistencia estado',b'Generacion agotada; solo lectura.')
     m.comando('persistencia guardar',b'Persistencia fallo; codigo 5')
 assert p.read_bytes()==b
+b[512]^=1
+p=imagen('sin-generaciones',b)
+with Maquina(p) as m:
+    m.comando('persistencia reparar',b'Persistencia fallo; codigo 5')
+    m.comando('persistencia cargar',b'Instantanea recuperada')
+    m.comando('persistencia comparar',b'nuevos=0 modificados=0 ausentes=0')
+assert p.read_bytes()==b
 # Archivo binario completo, incluyendo NUL, debe sobrevivir importacion/exportacion.
 b=bytearray(antigua); contenido=bytes(range(256))
 struct.pack_into('<I',b,1024+24,256); b[1024+32:1024+288]=contenido
@@ -202,6 +263,7 @@ p=imagen('binario',b)
 with Maquina(p) as m:
     m.comando('persistencia cargar',b'Instantanea recuperada')
     m.comando('persistencia guardar',b'Instantanea guardada')
+    m.comando('persistencia comparar',b'nuevos=0 modificados=0 ausentes=0')
 assert p.read_bytes()[11*512+32:11*512+288]==contenido
 print('PERSISTENCIA binario de 256 bytes: OK',flush=True)
 assert arranque.read_bytes()==original,'Se altero disco de arranque'

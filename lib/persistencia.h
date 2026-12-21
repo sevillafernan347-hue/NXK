@@ -25,5 +25,11 @@ struct nxk_estado_persistencia {
 int nxk_persistencia_consultar(struct nxk_estado_persistencia *salida);
 /* Solo reemplaza RAM si hay dos copias válidas. 1 si falta la anterior. */
 int nxk_persistencia_cargar_anterior(void);
+/* Diferencias respecto al disco. 1 sin copia, salida intacta si no hay éxito. */
+struct nxk_diferencias { unsigned nuevos, modificados, ausentes; };
+int nxk_persistencia_comparar(struct nxk_diferencias *salida);
+/* Reconstruir desde disco sin exportar ni reemplazar la RAM.
+ * 1 sin origen, 2 ya hay redundancia, -9 confirmada pero sin dos copias. */
+int nxk_persistencia_reparar(void);
 #endif
 #endif

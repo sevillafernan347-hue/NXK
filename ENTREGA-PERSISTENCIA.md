@@ -39,6 +39,25 @@ un archivo en RAM no lo guarda automaticamente. No hay montaje NXPD1 automatico.
 `-Volumen` NXFS y `-Persistencia` son excluyentes porque ambos usan el esclavo IDE.
 El lector NXFS existente sigue siendo de solo lectura y se rechaza para guardar.
 
+## Comprobar los cambios y recuperar el respaldo en x86
+
+Antes de cargar, usa `persistencia comparar`. Compara con la generación más
+reciente por nombre, tamaño y contenido. Los archivos **nuevos** solo están
+en RAM, los **modificados** difieren y los **ausentes** solo están en el
+disco. Una carga descarta los cambios en RAM. La comparación no escribe.
+
+Si `persistencia estado` muestra una sola generación válida, incluso tras el
+primer guardado, puedes usar `persistencia reparar`. Escribe en el otro banco
+una réplica con generación nueva. **No guarda los cambios de RAM**. Después
+de reparar, las dos generaciones contienen los mismos archivos. No recupera
+los datos que ya estaban dañados. Con dos copias sanas preserva el historial.
+Sin una copia válida no reconstruye nada. Si el resultado queda pendiente,
+usa `persistencia resolver` y consulta de nuevo el estado. El código 9 indica
+que se confirmó el destino pero falló la comprobación conjunta de las dos
+copias. Conserva la imagen y revisa el estado antes de volver a escribir.
+
+[Pruebas y límites de la reparación](ENTREGA-ESTABILIDAD-V065.md).
+
 ## Formato y confirmacion
 
 Enteros little endian, sectores de 512 bytes:
@@ -63,8 +82,10 @@ datos256 en32..287 (relleno0 desde longitud), ceros288..511. Slot vacio: todo0.
 Se rechazan duplicados, nombres invalidos, longitudes excesivas y relleno sucio.
 
 Antes de guardar se leen y verifican ambos bancos. Se elige el valido de mayor
-generacion; generaciones iguales validas se rechazan por ambiguedad. Se escriben
-los ocho sectores del banco inactivo, se ejecuta FLUSH CACHE, se escribe su
+generación. Se rechazan generaciones iguales válidas por ambigüedad. Si hay
+una sola copia válida, primero se pone a cero la cabecera del destino,
+se sincroniza y se comprueba por lectura. Se escriben los ocho sectores del
+banco inactivo, se ejecuta FLUSH CACHE, se releen y comparan, se escribe su
 cabecera como confirmacion y se vuelve a ejecutar FLUSH CACHE. Finalmente se
 relee y verifica. La generacion UINT32_MAX impide nuevos guardados, sin wrap.
 El banco anterior permanece disponible mientras se prepara el siguiente.

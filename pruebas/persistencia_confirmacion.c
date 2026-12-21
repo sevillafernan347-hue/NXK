@@ -20,7 +20,8 @@ static unsigned char anterior[SECTORES][TAMANO];
 static struct nxk_archivo_imagen ram[8];
 static enum fallo fallo;
 static unsigned objetivo,cortar_en,bytes_corte,fallar_barrera;
-static unsigned barreras, escrituras, lecturas, importaciones;
+static unsigned barreras, escrituras, lecturas, importaciones, exportaciones, tarea;
+static unsigned barrera_lectura=1;
 static int error_lectura,error_barrera;
 
 static void poner32(unsigned char *p,uint32_t n) {
@@ -37,9 +38,10 @@ static void archivo(const char *valor) {
     ram[0].longitud=(uint32_t)strlen(valor);
     memcpy(ram[0].datos,valor,ram[0].longitud);
 }
-uint32_t nxk_tarea_actual(void) { return 0; }
+uint32_t nxk_tarea_actual(void) { return tarea; }
 int nxk_equal(const char *a,const char *b) { return !strcmp(a,b); }
 int nxk_archivos_exportar(struct nxk_archivo_imagen *salida) {
+    ++exportaciones;
     memcpy(salida,ram,sizeof(ram));
     return 0;
 }
@@ -56,7 +58,7 @@ int nxk_ata_identificar(unsigned unidad,struct nxk_ata_info *info) {
 int nxk_ata_leer_sector(unsigned unidad,uint32_t lba,void *destino) {
     assert(unidad==1 && lba<SECTORES);
     ++lecturas;
-    if (error_lectura || (fallo==LECTURA_DATOS && barreras==1 && lba==objetivo)) return -3;
+    if (error_lectura || (fallo==LECTURA_DATOS && barreras==barrera_lectura && lba==objetivo)) return -3;
     memcpy(destino,cache[lba],TAMANO);
     return 0;
 }
@@ -69,7 +71,7 @@ int nxk_ata_escribir_sector(unsigned unidad,uint32_t lba,const void *origen) {
         return -3;
     }
     if (fallo==ANTES_CABECERA && lba==11) return -3;
-    if (fallo==CABECERA_PARCIAL && lba==CABECERA_NUEVA) {
+    if (fallo==CABECERA_PARCIAL && lba==CABECERA_NUEVA && barreras==2) {
         memcpy(cache[lba],origen,32);
         return -3;
     }
@@ -86,7 +88,7 @@ int nxk_ata_sincronizar(unsigned unidad) {
     assert(unidad==1);
     ++barreras;
     if (error_barrera || barreras==fallar_barrera) return -3;
-    if (barreras==2) {
+    if (barreras==3) {
         if (fallo==FLUSH_PIERDE) {
             memcpy(cache,estable,sizeof(cache));
             return -3;
@@ -95,14 +97,15 @@ int nxk_ata_sincronizar(unsigned unidad) {
         if (fallo==RELECTURA) error_lectura=1;
     }
     memcpy(estable,cache,sizeof(estable));
-    return barreras==2 && fallo==FLUSH_PERSISTE ? -3 : 0;
+    return barreras==3 && fallo==FLUSH_PERSISTE ? -3 : 0;
 }
 
 static void preparar(void) {
     memcpy(estable,anterior,sizeof(estable));
     memcpy(cache,anterior,sizeof(cache));
     fallo=NINGUNO;
-    barreras=escrituras=lecturas=importaciones=0;
+    barreras=escrituras=lecturas=importaciones=exportaciones=0;
+    barrera_lectura=1;
     error_lectura=0;
     archivo("nueva");
 }
@@ -114,6 +117,9 @@ static void comprobar(enum fallo modo,int esperado,const char *contenido) {
     struct nxk_estado_persistencia estado={42,43,0,0};
     assert(nxk_persistencia_consultar(&estado)==NXK_PERSISTENCIA_INCIERTA);
     assert(nxk_persistencia_cargar_anterior()==NXK_PERSISTENCIA_INCIERTA);
+    struct nxk_diferencias d={0};
+    assert(nxk_persistencia_comparar(&d)==NXK_PERSISTENCIA_INCIERTA);
+    assert(nxk_persistencia_reparar()==NXK_PERSISTENCIA_INCIERTA);
     assert(estado.actual==42 && estado.anterior==43);
     assert(nxk_persistencia_cargar()==NXK_PERSISTENCIA_INCIERTA);
     assert(nxk_persistencia_guardar()==NXK_PERSISTENCIA_INCIERTA);
@@ -155,13 +161,15 @@ static void cortes(void) {
                     ram[k].datos[0]=(unsigned char)('A'+k);
                 }
                 barreras=escrituras=0;
+                /* B aún vacío requiere anulación previa, A válido no. */
+                barrera_lectura=1+banco;
                 objetivo=2+9*banco+i;
                 fallo=(enum fallo)modo;
                 assert(nxk_persistencia_guardar()==-4);
                 assert(!importaciones && !strcmp((char *)ram[0].datos,"intento"));
                 if (modo==CORTE_DATOS) assert(estable[objetivo][32]==ram[i].datos[0]);
-                assert(escrituras==(modo==CORTE_DATOS ? i+1 : 8));
-                assert(barreras==(modo==CORTE_DATOS ? 0u : 1u));
+                assert(escrituras==banco+(modo==CORTE_DATOS ? i+1 : 8));
+                assert(barreras==banco+(modo==CORTE_DATOS ? 0u : 1u));
                 assert(nxk_persistencia_resolver()==NXK_PERSISTENCIA_SIN_PENDIENTE);
                 for (unsigned j=0;j<SECTORES;++j)
                     if (j<2+9*banco || j>=10+9*banco)
@@ -235,6 +243,125 @@ static void primer_guardado(void) {
     memcpy(estable,limpio,sizeof(estable));
     barreras=escrituras=importaciones=0;
 }
+static void comparar(void) {
+    preparar();
+    struct nxk_diferencias d={41,42,43};
+    assert(nxk_persistencia_comparar(0)==-1);
+    tarea=1;
+    assert(nxk_persistencia_comparar(&d)==-7 && nxk_persistencia_reparar()==-7 && !lecturas);
+    tarea=0;
+    error_lectura=1;
+    assert(nxk_persistencia_comparar(&d)==-4 && nxk_persistencia_reparar()==-4);
+    assert(d.nuevos==41 && d.modificados==42 && d.ausentes==43);
+    error_lectura=0;
+    archivo("anterior");
+    ram[7]=ram[0];
+    memset(ram,0,sizeof(ram[0]));
+    assert(!nxk_persistencia_comparar(&d) && !d.nuevos && !d.modificados && !d.ausentes);
+    ram[7].datos[7]='X';
+    assert(!nxk_persistencia_comparar(&d) && d.modificados==1);
+    ram[7].longitud=0;
+    assert(!nxk_persistencia_comparar(&d) && d.modificados==1);
+    ram[7].nombre[0]='m';
+    assert(!nxk_persistencia_comparar(&d) && d.nuevos==1 && !d.modificados && d.ausentes==1);
+    assert(!escrituras && !importaciones && !barreras);
+    assert(!memcmp(anterior,cache,sizeof(cache)));
+    preparar();
+    ram[0].longitud=256;
+    ram[0].datos[255]=0x80;
+    assert(!nxk_persistencia_guardar());
+    assert(!nxk_persistencia_comparar(&d) && !d.modificados);
+    ram[0].datos[255]=0x81;
+    assert(!nxk_persistencia_comparar(&d) && d.modificados==1);
+    preparar();
+    ram[0].longitud=257;
+    assert(nxk_persistencia_guardar()==-6 && !escrituras);
+    puts("NXPD1 comparacion por nombre y rechazo de RAM invalida OK");
+}
+
+/* Reintentar sin apagar: la caché ya puede devolver ceros aunque la
+ * primera barrera de anulación haya fallado. No emitir datos todavía. */
+static void barrera_destino(void) {
+    for (unsigned reparar=0;reparar<=1;++reparar) {
+        int (*operacion)(void)=reparar ? nxk_persistencia_reparar : nxk_persistencia_guardar;
+        for (unsigned modo=0;modo<3;++modo) {
+            preparar();
+            cache[10][0]=0x44;
+            memcpy(estable,cache,sizeof(cache));
+            objetivo=10;
+            if (!modo) fallar_barrera=1;
+            else fallo=modo==1 ? DATOS_CAMBIADOS : LECTURA_DATOS;
+            assert(operacion()==-4 && escrituras==1 && barreras==1);
+            assert(!memcmp(estable[11],anterior[11],512));
+            if (!modo) assert(estable[10][0]==0x44 && !cache[10][0]);
+            fallo=NINGUNO;
+            fallar_barrera=2;
+            assert(operacion()==-4 && escrituras==2 && barreras==2);
+            fallar_barrera=0;
+            assert(!operacion() && escrituras==12 && barreras==5);
+            assert(!memcmp(estable[1],anterior[1],512));
+            assert(!nxk_persistencia_cargar());
+            assert(!strcmp((char *)ram[0].datos,reparar ? "anterior" : "nueva"));
+        }
+    }
+    puts("NXPD1 anulacion: barrera, corrupcion y lectura fallida sin reiniciar OK");
+}
+
+/* El destino tiene una cabecera de generación 99 cuya huella se volvería
+ * válida al recuperar los datos. Tras cada corte solo admitir 1 o 2. */
+static void reparaciones(void) {
+    unsigned casos=0;
+    for (unsigned b=0;b<2;++b) {
+        unsigned origen=1+9*b,destino=1+9*(1-b);
+        for (unsigned paso=1;paso<=13;++paso) {
+            unsigned limite=paso>10 ? 0 : 512;
+            for (unsigned bytes=0;bytes<=limite;++bytes) {
+                preparar();
+                memcpy(cache[10],anterior[1],512);
+                for (unsigned i=0;i<8;++i)
+                    memcpy(cache[11+i],anterior[2+i],512);
+                poner32(cache[destino]+8,99);
+                poner32(cache[destino]+508,huella(cache[destino],508));
+                for (unsigned i=1;i<=8;++i) cache[destino+i][32]^=1;
+                memcpy(estable,cache,sizeof(cache));
+                cortar_en=paso<=10 ? paso : 0;
+                fallar_barrera=paso>10 ? paso-10 : 0;
+                bytes_corte=bytes;
+                int r=nxk_persistencia_reparar();
+                assert(r==((paso==10 || paso==13) ? NXK_PERSISTENCIA_INCIERTA : -4));
+                cortar_en=fallar_barrera=0;
+                memcpy(cache,estable,sizeof(cache));
+                if (r==NXK_PERSISTENCIA_INCIERTA) {
+                    assert(nxk_persistencia_reparar()==NXK_PERSISTENCIA_INCIERTA);
+                    int res=nxk_persistencia_resolver();
+                    assert(res==0 || res==NXK_PERSISTENCIA_ANTERIOR);
+                }
+                struct nxk_estado_persistencia e;
+                assert(!nxk_persistencia_consultar(&e));
+                assert(e.actual==1 || (paso==10 && e.actual==2 && e.anterior==1));
+                if (e.actual==1) assert(!nxk_persistencia_reparar());
+                assert(!nxk_persistencia_consultar(&e) && e.actual==2 && e.anterior==1);
+                unsigned esc=escrituras;
+                assert(nxk_persistencia_reparar()==2 && escrituras==esc);
+                assert(!importaciones && !exportaciones && !strcmp((char *)ram[0].datos,"nueva"));
+                assert(!memcmp(estable[0],anterior[0],512));
+                for (unsigned i=0;i<=8;++i) {
+                    assert(!memcmp(estable[origen+i],anterior[1+i],512));
+                    if (i) assert(!memcmp(estable[destino+i],anterior[1+i],512));
+                }
+                ++casos;
+            }
+        }
+    }
+    preparar();
+    fallo=FLUSH_PERSISTE;
+    assert(nxk_persistencia_reparar()==NXK_PERSISTENCIA_INCIERTA);
+    cache[1][0]=0;
+    assert(nxk_persistencia_resolver()==-9);
+    assert(nxk_persistencia_resolver()==NXK_PERSISTENCIA_SIN_PENDIENTE);
+    assert(!nxk_persistencia_cargar() && !strcmp((char *)ram[0].datos,"anterior"));
+    printf("NXPD1 reparacion bidireccional: %u cortes y reintentos OK\n",casos);
+}
 int main(void) {
     memcpy(cache[0],"NXPD0001",8);
     poner32(cache[0]+8,1); poner32(cache[0]+12,SECTORES);
@@ -245,6 +372,9 @@ int main(void) {
     archivo("anterior");
     assert(!nxk_persistencia_guardar());
     memcpy(anterior,estable,sizeof(anterior));
+    comparar();
+    barrera_destino();
+    reparaciones();
     cortes();
     preparar();
     struct nxk_estado_persistencia estado={0};
@@ -271,7 +401,7 @@ int main(void) {
     preparar();
     fallo=ANTES_CABECERA;
     assert(nxk_persistencia_guardar()==-4);
-    assert(nxk_persistencia_resolver()==NXK_PERSISTENCIA_SIN_PENDIENTE && !barreras);
+    assert(nxk_persistencia_resolver()==NXK_PERSISTENCIA_SIN_PENDIENTE && barreras==1);
     assert(!memcmp(estable,anterior,sizeof(anterior)));
 
     comprobar(CABECERA_PARCIAL,NXK_PERSISTENCIA_ANTERIOR,"anterior");
@@ -290,11 +420,11 @@ int main(void) {
     cache[11][32]='X';
     poner32(cache[CABECERA_NUEVA]+16,huella((const unsigned char *)cache+11*TAMANO,4096));
     poner32(cache[CABECERA_NUEVA]+508,huella(cache[CABECERA_NUEVA],508));
-    assert(nxk_persistencia_resolver()==NXK_PERSISTENCIA_INCIERTA && barreras==2);
+    assert(nxk_persistencia_resolver()==NXK_PERSISTENCIA_INCIERTA && barreras==3);
     cache[11][32]='n';
     memcpy(cache[CABECERA_NUEVA],cabecera,sizeof(cabecera));
     fallo=NINGUNO;
-    assert(!nxk_persistencia_resolver() && barreras==3);
+    assert(!nxk_persistencia_resolver() && barreras==4);
     puts("NXPD1 HOST OK: cabecera parcial, caché volátil, FLUSH incierto y relectura.");
     return 0;
 }

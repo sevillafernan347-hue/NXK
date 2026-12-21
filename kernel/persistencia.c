@@ -14,7 +14,7 @@ static int validos[2];
  * Conservamos las identidades de ambas instantáneas mientras lo resolvemos. */
 static struct {
     uint32_t anterior,huella_anterior,nueva,huella_nueva;
-    unsigned banco;
+    unsigned banco, reparacion;
 } pendiente;
 static uint32_t u32(const unsigned char *p) { return p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24; }
 static void poner(unsigned char *p,uint32_t n) { for (unsigned i=0;i<4;++i) p[i]=(unsigned char)(n>>(i*8)); }
@@ -118,6 +118,37 @@ int nxk_persistencia_consultar(struct nxk_estado_persistencia *salida) {
     int actual;
     return inspeccionar_estado(&actual,salida);
 }
+/* El orden de los huecos en RAM no cambia el contenido de un archivo.
+ * Contar por nombre y comparar también bytes posteriores a un NUL. */
+int nxk_persistencia_comparar(struct nxk_diferencias *salida) {
+    if (!salida) return -1;
+    if (nxk_tarea_actual()) return -7;
+    if (pendiente.nueva) return NXK_PERSISTENCIA_INCIERTA;
+    int actual,r=inspeccionar(&actual); if (r) return r;
+    if (actual<0) return 1;
+    if (nxk_archivos_exportar(imagen)) return -6;
+    struct nxk_diferencias d={0};
+    unsigned vistos=0;
+    for (unsigned i=0;i<8;++i) {
+        const struct nxk_archivo_imagen *a=&imagen[i];
+        if (!a->nombre[0]) continue;
+        unsigned j=0;
+        for (;j<8;++j) {
+            const unsigned char *p=datos[actual]+512*j;
+            if (!nxk_equal(a->nombre,(const char *)p)) continue;
+            vistos|=1u<<j;
+            if (a->longitud!=u32(p+24)) ++d.modificados;
+            else for (unsigned k=0;k<a->longitud;++k)
+                if (a->datos[k]!=p[32+k]) { ++d.modificados; break; }
+            break;
+        }
+        if (j==8) ++d.nuevos;
+    }
+    for (unsigned i=0;i<8;++i)
+        if (datos[actual][512*i] && !(vistos&(1u<<i))) ++d.ausentes;
+    *salida=d;
+    return 0;
+}
 static int resultado_confirmacion(int actual) {
     if (actual>=0) {
         uint32_t h=huella(datos[actual],4096);
@@ -130,6 +161,17 @@ static int resultado_confirmacion(int actual) {
     }
     return NXK_PERSISTENCIA_INCIERTA;
 }
+/* La confirmación de la réplica no basta si se perdió el origen. */
+static int completar(int resultado) {
+    if (resultado<0) return resultado;
+    pendiente.nueva=0;
+    if (!resultado && pendiente.reparacion) {
+        if (generaciones[1-pendiente.banco]!=pendiente.anterior) return -9;
+        for (unsigned i=0;i<4096;++i)
+            if (datos[0][i]!=datos[1][i]) return -9;
+    }
+    return resultado;
+}
 int nxk_persistencia_resolver(void) {
     if (nxk_tarea_actual()) return -7;
     if (!pendiente.nueva) return NXK_PERSISTENCIA_SIN_PENDIENTE;
@@ -139,25 +181,32 @@ int nxk_persistencia_resolver(void) {
     /* Una lectura puede devolver bytes de la caché. Exigir una nueva
      * barrera antes de atribuir durabilidad a la instantánea observada. */
     if (nxk_ata_sincronizar(1) || inspeccionar(&actual)) return NXK_PERSISTENCIA_INCIERTA;
-    int r=resultado_confirmacion(actual);
-    if (r>=0) pendiente.nueva=0;
-    return r;
+    return completar(resultado_confirmacion(actual));
 }
-int nxk_persistencia_guardar(void) {
+static int guardar(int reparar) {
     if (nxk_tarea_actual()) return -7;
     if (pendiente.nueva) return NXK_PERSISTENCIA_INCIERTA;
     int actual,r=inspeccionar(&actual); if (r) return r;
     uint32_t gen=actual<0 ? 0 : generaciones[actual];
     if (gen==UINT32_MAX) return -5; /* No volver a una generacion vieja. */
-    if (nxk_archivos_exportar(imagen)) return -6;
-    unsigned banco=actual<0 ? 0 : 1u-(unsigned)actual, n=0;
-    memset(datos[banco],0,4096);
-    for (unsigned i=0;i<8;++i) {
-        unsigned char *p=datos[banco]+i*512;
-        if (!imagen[i].nombre[0]) continue;
-        memcpy(p,imagen[i].nombre,24); poner(p+24,imagen[i].longitud);
-        memcpy(p+32,imagen[i].datos,256); ++n;
+    unsigned banco=actual<0 ? 0 : 1u-(unsigned)actual;
+    if (reparar) {
+        if (actual<0) return 1;
+        if (validos[banco]) return 2;
+        memcpy(datos[banco],datos[actual],4096);
+    } else {
+        if (nxk_archivos_exportar(imagen)) return -6;
+        memset(datos[banco],0,4096);
+        for (unsigned i=0;i<8;++i) {
+            unsigned char *p=datos[banco]+i*512;
+            if (!imagen[i].nombre[0]) continue;
+            memcpy(p,imagen[i].nombre,24); poner(p+24,imagen[i].longitud);
+            memcpy(p+32,imagen[i].datos,256);
+        }
     }
+    int cantidad=validar_datos(banco);
+    if (cantidad<0) return -6;
+    unsigned n=(unsigned)cantidad;
     unsigned char h[512];
     if (actual<0) {
         /* Antes de tocar los datos, exigir marca durable y relectura exacta.
@@ -166,6 +215,13 @@ int nxk_persistencia_guardar(void) {
         if (nxk_ata_escribir_sector(1,1,h) || nxk_ata_sincronizar(1) ||
             nxk_ata_leer_sector(1,1,h)) return -4;
         for (unsigned j=0;j<512;++j) if (h[j]!=INICIO) return -4;
+    } else if (!validos[banco]) {
+        /* Una cabecera huérfana podría volver a ser válida al restaurar
+         * los datos, incluso con una generación mayor. Anularla primero.
+         * Repetir la barrera aunque la caché muestre ceros al reintentar. */
+        memset(h,0,512);
+        if (nxk_ata_escribir_sector(1,1+9*banco,h) || nxk_ata_sincronizar(1) ||
+            nxk_ata_leer_sector(1,1+9*banco,h) || !cero(h,512)) return -4;
     }
     /* Escribir solo el banco inactivo. La cabecera anterior sigue intacta. */
     for (unsigned i=0;i<8;++i)
@@ -184,15 +240,17 @@ int nxk_persistencia_guardar(void) {
     pendiente.nueva=gen+1;
     pendiente.huella_nueva=huella(datos[banco],4096);
     pendiente.banco=banco;
+    pendiente.reparacion=(unsigned)reparar;
     cabecera(h,gen+1,n,pendiente.huella_nueva);
     if (nxk_ata_escribir_sector(1,1+9*banco,h) || nxk_ata_sincronizar(1))
         return NXK_PERSISTENCIA_INCIERTA;
     int comprobado;
     if (inspeccionar(&comprobado) || resultado_confirmacion(comprobado))
         return NXK_PERSISTENCIA_INCIERTA;
-    pendiente.nueva=0;
-    return 0;
+    return completar(0);
 }
+int nxk_persistencia_guardar(void) { return guardar(0); }
+int nxk_persistencia_reparar(void) { return guardar(1); }
 static int cargar(int anterior) {
     if (nxk_tarea_actual()) return -7;
     if (pendiente.nueva) return NXK_PERSISTENCIA_INCIERTA;

@@ -1,9 +1,13 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.64** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.65** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
 
-En x86, `persistencia estado` muestra las generaciones de NXPD1 sin
+En x86, `persistencia comparar` cuenta las diferencias entre RAM y disco.
+`persistencia reparar` recupera la redundancia desde la única copia válida,
+sin guardar ni descartar los cambios en RAM. [Pruebas de recuperación](ENTREGA-ESTABILIDAD-V065.md).
+
+`persistencia estado` muestra las generaciones de NXPD1 sin
 escribir. `persistencia cargar anterior` **reemplaza los archivos en RAM**
 con la segunda copia válida. [Uso y precauciones](ENTREGA-PERSISTENCIA.md).
 La orden `salud` comprueba memoria y guardas.

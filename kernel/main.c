@@ -724,7 +724,7 @@ void kernel_main(void) {
 #endif
                 "escribir nombre texto | agregar nombre texto\nleer nombre | archivo info nombre | borrar nombre | renombrar nombre nuevo\ncopiar origen destino (a RAM, sin reemplazar)\npersistencia guardar | persistencia cargar (reemplaza RAM)"
 #if defined(__i386__)
-                " | persistencia resolver\npersistencia estado | persistencia cargar anterior (reemplaza RAM)"
+                " | persistencia resolver\npersistencia estado | persistencia cargar anterior (reemplaza RAM)\npersistencia comparar | persistencia reparar (escribe respaldo)"
 #endif
                 "\nmutex recuperar | tareas resumen | tareas estadisticas | tareas bloqueos | tareas resultados | tareas mensajes | tareas flujo | tareas ocho | tareas preparar | tareas listar | tareas paso\ntareas ejecutar | tareas cancelar ID | tareas limpiar\n");
             else if (nxk_equal(line, "ejecutar hola.nxe")) {
@@ -795,6 +795,21 @@ void kernel_main(void) {
                     print(" anterior="); number(estado.anterior); put('\n');
                     if (estado.banco_danado) print("Aviso: un banco no es valido.\n");
                     if (estado.actual==UINT32_MAX) print("Generacion agotada; solo lectura.\n");
+                }
+            }
+            else if (nxk_equal(line,"persistencia comparar") || nxk_equal(line,"persistencia reparar")) {
+                int reparar=nxk_equal(line,"persistencia reparar");
+                struct nxk_diferencias d;
+                int r=reparar ? nxk_persistencia_reparar() : nxk_persistencia_comparar(&d);
+                if (r==NXK_PERSISTENCIA_INCIERTA) print("Confirmacion pendiente; use persistencia resolver.\n");
+                else if (r==1) print("Disco de datos sin instantanea.\n");
+                else if (r==2) print("Ya hay dos copias validas. Disco sin cambios.\n");
+                else if (r) { print("Persistencia fallo; codigo "); number((unsigned)(-r)); put('\n'); }
+                else if (reparar) print("Respaldo reparado desde disco. RAM conservada.\n");
+                else {
+                    print("RAM vs disco: nuevos="); number(d.nuevos);
+                    print(" modificados="); number(d.modificados);
+                    print(" ausentes="); number(d.ausentes); put('\n');
                 }
             }
             else if (nxk_equal(line,"persistencia resolver")) {
