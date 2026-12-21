@@ -87,6 +87,43 @@ with Maquina(p) as m:
     m.comando('leer temporal',b'No se pudo leer')
 tercera=p.read_bytes()
 print('PERSISTENCIA reinicios, recuperacion IDE, 8 archivos, vacio y memoria estable: OK',flush=True)
+# Reinicios reales de QEMU con sectores de una primera operación interrumpida.
+# Una lectura nunca debe reemplazar la RAM con la copia parcial.
+def reintentar(nombre,datos):
+    p=imagen(nombre,datos)
+    with Maquina(p) as m:
+        m.comando('escribir testigo VIVO',b'Archivo guardado')
+        m.comando('persistencia cargar',b'Disco de datos sin instantanea')
+        m.comando('leer testigo',b'VIVO')
+        assert p.read_bytes()==datos
+        m.comando('persistencia guardar',b'Instantanea guardada')
+    with Maquina(p) as m:
+        m.comando('persistencia cargar',b'Instantanea recuperada')
+        m.comando('leer testigo',b'VIVO')
+        m.comando('leer f0',b'No se pudo leer')
+    print('PERSISTENCIA '+nombre+': OK',flush=True)
+
+marca=bytes([0xa5])*512
+for n in (1,255,511):
+    b=bytearray(crear()); b[512:512+n]=marca[:n]
+    reintentar('marca-'+str(n),b)
+for n in (0,1,512,2049,4096):
+    b=bytearray(crear()); b[512:1024]=marca
+    b[1024:1024+n]=antigua[1024:1024+n]
+    reintentar('inicio-datos-'+str(n),b)
+for n in (1,20,507):
+    b=bytearray(antigua); b[512+n:1024]=marca[n:]
+    reintentar('inicio-cabecera-'+str(n),b)
+# Si el corte solo deja bytes finales en la huella, no adivinar su origen.
+for n in (508,509,510,511):
+    b=bytearray(antigua); b[512+n:1024]=marca[n:]
+    if b!=antigua: comprobar('inicio-ambiguo-'+str(n),b,fallo=True)
+b=bytearray(antigua); b[512:1024]=marca; b[11*512]=1
+comprobar('marca-con-otro-banco',b,fallo=True)
+b=bytearray(antigua); b[512+20:1024]=marca[20:]; b[512+16]^=1
+comprobar('marca-huella-incorrecta',b,fallo=True)
+b=bytearray(crear()); b[512:1024]=marca; b[700]^=1
+comprobar('marca-alterada',b,fallo=True)
 # Interrumpir el segundo guardado tras 0..8 sectores conserva el primero.
 for n in range(9):
     b=bytearray(antigua);b[11*512:(11+n)*512]=nueva[11*512:(11+n)*512]

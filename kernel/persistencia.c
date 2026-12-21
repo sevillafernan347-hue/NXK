@@ -42,6 +42,32 @@ static int validar_datos(unsigned banco) {
     }
     return (int)n;
 }
+/* Solo en el primer guardado. La marca ocupa el sector de cabecera A
+ * hasta que se publica NXPS. Nunca es una instantánea importable. */
+enum { INICIO=0xa5 };
+static void cabecera(unsigned char *h,uint32_t gen,unsigned n,uint32_t suma) {
+    memset(h,0,512);
+    poner(h,0x5350584e); poner(h+4,1); poner(h+8,gen); poner(h+12,n);
+    poner(h+16,suma); poner(h+508,huella(h,508));
+}
+static int inicio_interrumpido(const unsigned char *h) {
+    unsigned i=0;
+    while (i<512 && h[i]==INICIO) ++i;
+    if (i==512) return 1;
+    /* Marca cortada antes de que se escriban datos. */
+    if (i && cero(h+i,512-i) && cero(datos[0],4096)) return 1;
+    /* Una cabecera parcialmente publicada debe coincidir con los datos
+     * ya sincronizados. Exigir marca en la zona reservada, no solo CRC. */
+    unsigned fin=512;
+    while (fin && h[fin-1]==INICIO) --fin;
+    if (!fin || fin>507) return 0;
+    int n=validar_datos(0);
+    if (n<0) return 0;
+    unsigned char esperado[512];
+    cabecera(esperado,1,(unsigned)n,huella(datos[0],4096));
+    for (;i<fin;++i) if (h[i]!=esperado[i]) return 0;
+    return 1;
+}
 /* Lee siempre ambos bancos; un error de E/S no equivale a banco invalido.
  * -1 disco, -2 formato, -3 sin copia valida/ambiguo, -4 E/S. */
 static int inspeccionar(int *actual) {
@@ -52,13 +78,14 @@ static int inspeccionar(int *actual) {
     if (u32(h)!=0x4450584eu || u32(h+4)!=0x31303030u || u32(h+8)!=1 ||
         u32(h+12)!=19 || u32(h+16)!=8 || u32(h+20)!=512 ||
         !cero(h+24,484) || u32(h+508)!=huella(h,508)) return -2;
-    int vacios=0;
+    int vacios=0, inicio=0;
     for (unsigned b=0;b<2;++b) {
         validos[b]=0; generaciones[b]=0;
         if (nxk_ata_leer_sector(1,1+9*b,h)) return -4;
         for (unsigned i=0;i<8;++i)
             if (nxk_ata_leer_sector(1,2+9*b+i,datos[b]+512*i)) return -4;
         if (cero(h,512) && cero(datos[b],4096)) { ++vacios; continue; }
+        if (!b && inicio_interrumpido(h)) { inicio=1; continue; }
         int n=validar_datos(b);
         if (u32(h)!=0x5350584eu || u32(h+4)!=1 || !u32(h+8) || n<0 || u32(h+12)!=(uint32_t)n ||
             u32(h+16)!=huella(datos[b],4096) || !cero(h+20,488) || u32(h+508)!=huella(h,508)) continue;
@@ -68,6 +95,8 @@ static int inspeccionar(int *actual) {
     if (validos[0] && validos[1] && generaciones[0]==generaciones[1]) return -3;
     if (validos[0]) *actual=0;
     if (validos[1] && (*actual<0 || generaciones[1]>generaciones[0])) *actual=1;
+    /* La única excepción al rechazo de medios ambiguos exige B vacío. */
+    if (inicio && vacios==1) return 0;
     return *actual<0 && vacios!=2 ? -3 : 0;
 }
 static int resultado_confirmacion(int actual) {
@@ -110,6 +139,15 @@ int nxk_persistencia_guardar(void) {
         memcpy(p,imagen[i].nombre,24); poner(p+24,imagen[i].longitud);
         memcpy(p+32,imagen[i].datos,256); ++n;
     }
+    unsigned char h[512];
+    if (actual<0) {
+        /* Antes de tocar los datos, exigir marca durable y relectura exacta.
+         * Repetir la barrera al reintentar tras un fallo de caché. */
+        memset(h,INICIO,512);
+        if (nxk_ata_escribir_sector(1,1,h) || nxk_ata_sincronizar(1) ||
+            nxk_ata_leer_sector(1,1,h)) return -4;
+        for (unsigned j=0;j<512;++j) if (h[j]!=INICIO) return -4;
+    }
     /* Escribir solo el banco inactivo. La cabecera anterior sigue intacta. */
     for (unsigned i=0;i<8;++i)
         if (nxk_ata_escribir_sector(1,2+9*banco+i,datos[banco]+i*512)) return -4;
@@ -117,20 +155,17 @@ int nxk_persistencia_guardar(void) {
     /* Una escritura aceptada puede devolver datos distintos. Comprobar
      * cada sector antes de emitir la cabecera, reutilizando su búfer.
      * La relectura no sustituye a ninguna de las dos barreras de disco. */
-    unsigned char h[512];
     for (unsigned i=0;i<8;++i) {
         if (nxk_ata_leer_sector(1,2+9*banco+i,h)) return -4;
         for (unsigned j=0;j<512;++j)
             if (h[j]!=datos[banco][512*i+j]) return -4;
     }
-    memset(h,0,512);
-    poner(h,0x5350584e); poner(h+4,1); poner(h+8,gen+1); poner(h+12,n);
     pendiente.anterior=gen;
     pendiente.huella_anterior=actual<0 ? 0 : huella(datos[actual],4096);
     pendiente.nueva=gen+1;
     pendiente.huella_nueva=huella(datos[banco],4096);
     pendiente.banco=banco;
-    poner(h+16,pendiente.huella_nueva); poner(h+508,huella(h,508));
+    cabecera(h,gen+1,n,pendiente.huella_nueva);
     if (nxk_ata_escribir_sector(1,1+9*banco,h) || nxk_ata_sincronizar(1))
         return NXK_PERSISTENCIA_INCIERTA;
     int comprobado;

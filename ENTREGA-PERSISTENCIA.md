@@ -71,13 +71,59 @@ El banco anterior permanece disponible mientras se prepara el siguiente.
 
 Una lectura ATA fallida aborta toda la operacion; no se trata como checksum
 incorrecto. Un banco corrupto puede descartarse si el otro es valido. Si ambos
-estan totalmente en cero se permite el primer guardado. Si no hay ninguno
-valido y contienen datos, se rechaza: la primera escritura interrumpida puede
-requerir recrear un disco virtual nuevo. No se borra o repara silenciosamente.
+estan totalmente en cero se permite el primer guardado. Sin copia valida
+solo se permite reintentar con la marca reconocida que se describe abajo.
+El resto se rechaza sin modificar el medio ni la RAM.
 
 Cargar valida disco y contenido antes de importar. Importar prepara y valida
 los ocho archivos antes de reservar la tabla o modificarla; un error conserva
 la RAM anterior. La tabla se reutiliza y una importacion vacia inicial no la crea.
+
+## Recuperación del primer guardado
+
+Base edc2779, rama kernel/estabilidad-x86. Alcance de Codex en
+kernel/persistencia.c, pruebas/persistencia_confirmacion.c y
+lenguaje/pruebas_persistencia.py. Se propone una marca transitoria en la
+cabecera A antes del primer guardado. No cambia la disposición de sectores,
+las cabeceras confirmadas ni la ABI. Los lectores anteriores rechazan
+la marca si se interrumpe la primera operación.
+
+En un medio nuevo el núcleo escribe 512 bytes A5 hexadecimales en el
+sector 1, ejecuta FLUSH y relee el sector completo antes de escribir datos.
+Tras sincronizar y verificar los datos, la cabecera NXPS de generación 1
+sustituye la marca. Los guardados posteriores conservan su protocolo.
+
+Con B completamente vacío y sin copia válida se reconoce la marca íntegra
+o su prefijo seguido de ceros si los datos siguen vacíos. Con cabecera
+parcial se requieren registros válidos, bytes intermedios coincidentes con
+la cabecera calculada y un sufijo A5 desde al menos el último byte reservado
+(desplazamiento 507). Puede quedar un prefijo A5 si se cortó otro reintento.
+Si solo quedan indicios en la huella final se rechaza la cabecera inválida
+como ambigua. El marcador no autentica el disco.
+
+Cargar en un estado reconocido devuelve 1 y deja intactos los archivos RAM.
+Guardar otra vez escribe el contenido actual de RAM. No se recuperan datos
+que nunca llegaron a confirmarse. Tras un fallo incierto en la misma sesión,
+usar primero persistencia resolver. Un disco antiguo incompleto sin marca
+se conserva sin reparación automática. Mantener una copia antes de intervenir.
+
+### Pruebas de recuperación inicial
+
+- En memoria, 5128 cortes con reintento. Nueve sectores (marca y ocho
+  datos) por 513 longitudes de prefijo, más 508 prefijos de cabecera
+  y tres barreras fallidas. Se descarta la caché y se verifica la lectura
+  del guardado siguiente. Dos pruebas adicionales de marca fallida
+  comprueban que no se llega a escribir datos.
+- Pasaron también los 48 fallos con una copia anterior y la resolución
+  de confirmaciones inciertas. La simulación conserva el estado del
+  controlador para probar la resolución en sesión.
+- En QEMU, lenguaje/pruebas_persistencia.py pasó 56 comprobaciones.
+  Las imágenes preparadas con cortes parciales se arrancan en máquinas
+  nuevas. Se comprueban por separado los prefijos de 508 a 511 bytes
+  ambiguos, las marcas incoherentes y la conservación del disco de arranque.
+- La prueba cubre prefijos y estados concretos del disco. No reproduce
+  cortes eléctricos físicos, escrituras arbitrariamente reordenadas ni
+  dispositivos que ignoren FLUSH.
 
 ## API y errores
 

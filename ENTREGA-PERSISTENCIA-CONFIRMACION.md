@@ -34,9 +34,9 @@ Puede terminar de hacer persistente una cabecera todavía en caché al
 ejecutar la barrera ATA.
 
 El registro del intento es volátil. Tras reiniciar NXK, la lectura aplica
-la selección habitual de bancos. Si el primer guardado se interrumpe y el
-disco queda sin una instantánea válida, se conserva el rechazo del medio
-incompleto. El mecanismo depende de que ATA respete FLUSH y usa FNV para
+la selección habitual de bancos. Si el primer guardado se interrumpe,
+la [marca inicial](ENTREGA-PERSISTENCIA.md) permite reintentar en estados
+reconocibles. Se mantiene el rechazo de medios ambiguos. El mecanismo depende de que ATA respete FLUSH y usa FNV para
 detectar daños accidentales. La prueba no simula las garantías de todo
 disco físico. El formato NXFS escribible sigue pendiente.
 
