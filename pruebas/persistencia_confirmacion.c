@@ -13,12 +13,13 @@
 
 enum fallo {
     NINGUNO, ANTES_CABECERA, CABECERA_PARCIAL, FLUSH_PIERDE, FLUSH_CONSERVA,
-    FLUSH_PERSISTE, RELECTURA
+    FLUSH_PERSISTE, RELECTURA, DATOS_CAMBIADOS, LECTURA_DATOS, CORTE_DATOS
 };
 static unsigned char estable[SECTORES][TAMANO], cache[SECTORES][TAMANO];
 static unsigned char anterior[SECTORES][TAMANO];
 static struct nxk_archivo_imagen ram[8];
 static enum fallo fallo;
+static unsigned objetivo;
 static unsigned barreras, escrituras, lecturas, importaciones;
 static int error_lectura,error_barrera;
 
@@ -55,7 +56,7 @@ int nxk_ata_identificar(unsigned unidad,struct nxk_ata_info *info) {
 int nxk_ata_leer_sector(unsigned unidad,uint32_t lba,void *destino) {
     assert(unidad==1 && lba<SECTORES);
     ++lecturas;
-    if (error_lectura) return -3;
+    if (error_lectura || (fallo==LECTURA_DATOS && barreras==1 && lba==objetivo)) return -3;
     memcpy(destino,cache[lba],TAMANO);
     return 0;
 }
@@ -67,7 +68,13 @@ int nxk_ata_escribir_sector(unsigned unidad,uint32_t lba,const void *origen) {
         memcpy(cache[lba],origen,32);
         return -3;
     }
+    if (fallo==CORTE_DATOS && lba==objetivo) {
+        memcpy(cache[lba],origen,64);
+        memcpy(estable,cache,sizeof(estable));
+        return -3;
+    }
     memcpy(cache[lba],origen,TAMANO);
+    if (fallo==DATOS_CAMBIADOS && lba==objetivo) cache[lba][511]^=1;
     return 0;
 }
 int nxk_ata_sincronizar(unsigned unidad) {
@@ -118,6 +125,51 @@ static void comprobar(enum fallo modo,int esperado,const char *contenido) {
     assert(!nxk_persistencia_cargar() && importaciones==1);
     assert(!strcmp((const char *)ram[0].datos,contenido));
 }
+/* Fallar en ambos sentidos, perder la caché y comprobar la copia previa.
+ * Después de cada fallo se debe poder volver a guardar. */
+static void cortes(void) {
+    for (unsigned banco=0;banco<2;++banco)
+        for (unsigned i=0;i<8;++i)
+            for (unsigned modo=DATOS_CAMBIADOS;modo<=CORTE_DATOS;++modo) {
+                preparar();
+                if (!banco) {
+                    archivo("segunda");
+                    assert(!nxk_persistencia_guardar());
+                }
+                unsigned char original[SECTORES][TAMANO];
+                memcpy(original,estable,sizeof(original));
+                archivo("intento");
+                /* Todas las escrituras cambian bytes, incluso el último sector. */
+                for (unsigned k=1;k<8;++k) {
+                    ram[k]=ram[0];
+                    ram[k].nombre[3]=(char)('0'+k);
+                    ram[k].datos[0]=(unsigned char)('A'+k);
+                }
+                barreras=escrituras=0;
+                objetivo=2+9*banco+i;
+                fallo=(enum fallo)modo;
+                assert(nxk_persistencia_guardar()==-4);
+                assert(!importaciones && !strcmp((char *)ram[0].datos,"intento"));
+                if (modo==CORTE_DATOS) assert(estable[objetivo][32]==ram[i].datos[0]);
+                assert(escrituras==(modo==CORTE_DATOS ? i+1 : 8));
+                assert(barreras==(modo==CORTE_DATOS ? 0u : 1u));
+                assert(nxk_persistencia_resolver()==NXK_PERSISTENCIA_SIN_PENDIENTE);
+                for (unsigned j=0;j<SECTORES;++j)
+                    if (j<2+9*banco || j>=10+9*banco)
+                        assert(!memcmp(estable[j],original[j],TAMANO));
+                fallo=NINGUNO;
+                memcpy(cache,estable,sizeof(cache));
+                assert(!nxk_persistencia_cargar());
+                assert(!strcmp((char *)ram[0].datos,banco ? "anterior" : "segunda"));
+                archivo("reintento");
+                assert(!nxk_persistencia_guardar());
+                memcpy(cache,estable,sizeof(cache));
+                archivo("temporal");
+                assert(!nxk_persistencia_cargar());
+                assert(!strcmp((char *)ram[0].datos,"reintento"));
+            }
+    puts("NXPD1: 48 fallos de datos, recuperaciones y reintentos OK");
+}
 int main(void) {
     memcpy(cache[0],"NXPD0001",8);
     poner32(cache[0]+8,1); poner32(cache[0]+12,SECTORES);
@@ -127,6 +179,7 @@ int main(void) {
     archivo("anterior");
     assert(!nxk_persistencia_guardar());
     memcpy(anterior,estable,sizeof(anterior));
+    cortes();
 
     preparar();
     fallo=ANTES_CABECERA;

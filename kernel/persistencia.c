@@ -114,7 +114,16 @@ int nxk_persistencia_guardar(void) {
     for (unsigned i=0;i<8;++i)
         if (nxk_ata_escribir_sector(1,2+9*banco+i,datos[banco]+i*512)) return -4;
     if (nxk_ata_sincronizar(1)) return -4;
-    unsigned char h[512]; memset(h,0,512);
+    /* Una escritura aceptada puede devolver datos distintos. Comprobar
+     * cada sector antes de emitir la cabecera, reutilizando su búfer.
+     * La relectura no sustituye a ninguna de las dos barreras de disco. */
+    unsigned char h[512];
+    for (unsigned i=0;i<8;++i) {
+        if (nxk_ata_leer_sector(1,2+9*banco+i,h)) return -4;
+        for (unsigned j=0;j<512;++j)
+            if (h[j]!=datos[banco][512*i+j]) return -4;
+    }
+    memset(h,0,512);
     poner(h,0x5350584e); poner(h+4,1); poner(h+8,gen+1); poner(h+12,n);
     pendiente.anterior=gen;
     pendiente.huella_anterior=actual<0 ? 0 : huella(datos[actual],4096);

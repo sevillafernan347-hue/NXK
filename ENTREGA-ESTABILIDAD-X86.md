@@ -1,5 +1,9 @@
 # Diagnóstico y resistencia x86
 
+Continuación desde 3884a74. Verificar los datos del banco inactivo antes
+de publicar la cabecera en kernel/persistencia.c. Ampliar las pruebas de
+pruebas/persistencia_confirmacion.c. Sin cambios de formato ni ABI.
+
 Base a4ec65c, rama kernel/estabilidad-x86. Alcance de Codex antes de editar:
 kernel/paginacion.c y lib/paginacion.h para comprobar la raíz de kernel,
 las guardas y los permisos. kernel/main.c para consultar el estado en consola.
@@ -72,3 +76,20 @@ de energía, el funcionamiento durante días ni una laptop física.
   de que salud requiere x86 de 32 bits.
 - La primera versión del diagnóstico dio un falso positivo en PAE.
   Tras acotar la máscara del PDPT se repitieron las pruebas en ambos modos.
+
+## Verificación de escritura NXPD1
+
+Tras la primera barrera se releen los ocho sectores del banco de destino.
+Una diferencia, incluso en el relleno, o un error de lectura devuelve -4
+sin emitir la cabecera. Se reutiliza el búfer de 512 bytes. Son ocho
+lecturas adicionales en un guardado correcto. La caché del dispositivo
+puede responder a la lectura, por lo que se conservan ambas barreras y
+la comprobación posterior. No se garantiza durabilidad en hardware físico.
+Si se corta el primer guardado antes de confirmar una copia y quedan datos
+parciales, se rechaza el medio ambiguo sin reformatearlo automáticamente.
+
+Pasaron pruebas_persistencia_host.py (dos bancos por ocho sectores por
+tres fallos, con vuelta a la copia anterior y reintento), test.ps1
+-Architecture x86 -Uefi (BIOS clásica y PAE a 64 MiB y UEFI IA32 a
+64 y 1024 MiB) y las 38 comprobaciones de pruebas_persistencia.py
+en QEMU con discos desechables, incluido el disco de arranque intacto.
