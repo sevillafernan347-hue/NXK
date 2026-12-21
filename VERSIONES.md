@@ -1,30 +1,32 @@
 # Versiones e historial de NXK
 
-Consulta la entrega más reciente en [GitHub Releases](https://github.com/sevillafernan347-hue/NXK/releases)
-y los cambios individuales en el [historial de commits](https://github.com/sevillafernan347-hue/NXK/commits/main/).
+[Todas las etiquetas](https://github.com/sevillafernan347-hue/NXK/tags) ·
+[Historial de main](https://github.com/sevillafernan347-hue/NXK/commits/main/) ·
+[Publicaciones con notas](https://github.com/sevillafernan347-hue/NXK/releases)
 
 ## Cambios recientes
 
 | Versión | Cambio | Detalles |
 | --- | --- | --- |
-| v0.0.63 | Sincronización de espacios y prueba TLB con dos CPU x86 | [Protocolo y pruebas](ENTREGA-SINCRONIZACION-TLB.md) |
-| v0.0.62 | Recuperación de pila en ejecución y sincronización del asignador | [Uso y pruebas](ENTREGA-RECORTE-PILA.md) |
-| v0.0.61 | Pila dinámica NXE3 con sondeo por página | [Uso y pruebas](ENTREGA-PILA-DINAMICA.md) |
-| v0.0.60 | NXE3 con código multipágina y pila protegida | [Uso y pruebas](ENTREGA-PILA-PROTEGIDA.md) |
-| v0.0.59 | Tablas bajo demanda y regiones compactas | [Memoria y pruebas](ENTREGA-TABLAS-DEMANDA.md) |
-| v0.0.58 | Ventana privada de 512 KiB con varias tablas | [Diseño y pruebas](ENTREGA-VENTANA-VIRTUAL.md) |
-| v0.0.57 | Regiones privadas redimensionables para NEXTRY | [Contrato y pruebas](ENTREGA-REGIONES-PRIVADAS.md) |
-| v0.0.56 | Arranque UEFI x64 y consola GOP | [Pruebas y alcance](ENTREGA-UEFI-X64-GOP.md) |
-| v0.0.55 | Arranque UEFI IA32 y verificación CRC-32 acelerada | [Pruebas y pendientes](ENTREGA-ARRANQUE-UEFI.md) |
-| v0.0.54 (rama de desarrollo) | Recuperación de catálogos NXFC1 en x86 | [Formato y pruebas](ENTREGA-CATALOGOS-NXFC.md) |
-| v0.0.53 (rama de desarrollo) | Resolución de confirmaciones inciertas en NXPD1 | [Contrato y pruebas](ENTREGA-PERSISTENCIA-CONFIRMACION.md) |
-| v0.0.52 (rama de desarrollo) | Aislamiento de fallos en la precarga NXFS2 y visita corta en una pasada | [Revisión y pruebas](ENTREGA-NXFS-INTEGRIDAD.md) |
-| v0.0.51 (rama de desarrollo) | Canales IPC no bloqueantes para aplicaciones NXE2 | [Contrato y pruebas](ENTREGA-IPC-USUARIO.md) |
-| v0.0.50 (rama de desarrollo) | Canales internos con permisos por objeto | [Diseño y pruebas](ENTREGA-IPC-CANALES.md) |
-| v0.0.49 (rama de desarrollo) | Perfil NXE2 de 96 KiB de datos privados | [Diseño y pruebas](ENTREGA-DATOS-AMPLIOS.md) |
-| v0.0.48 (rama de desarrollo) | Lectura contigua desde procesos y consola | [Mediciones en host, QEMU y VirtualBox](ENTREGA-NXFS-LECTURA-CONTIGUA.md) |
-| [v0.0.47 (rama)](https://github.com/sevillafernan347-hue/NXK/tree/kernel/nxfs-stream-v047) | Lectura NXFS2 de archivos extensos | [Formato, resultados y pendientes](ENTREGA-NXFS-EXTENSO.md) |
-| v0.0.46 (desarrollo local) | Reservas físicas dispersas, mapas de proceso persistentes y límites E820 | [Guía y pruebas](ENTREGA-MEMORIA-TURNOS.md) |
+| [v0.0.64](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.64) | Diagnóstico y recuperación de la generación anterior NXPD1 | [Uso y pruebas](ENTREGA-PERSISTENCIA.md) |
+| [v0.0.63](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.63) | Sincronización de espacios y prueba TLB con dos CPU x86 | [Protocolo y pruebas](ENTREGA-SINCRONIZACION-TLB.md) |
+| [v0.0.62](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.62) | Recuperación de pila en ejecución y sincronización del asignador | [Uso y pruebas](ENTREGA-RECORTE-PILA.md) |
+| [v0.0.61](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.61) | Pila dinámica NXE3 con sondeo por página | [Uso y pruebas](ENTREGA-PILA-DINAMICA.md) |
+| [v0.0.60](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.60) | NXE3 con código multipágina y pila protegida | [Uso y pruebas](ENTREGA-PILA-PROTEGIDA.md) |
+| [v0.0.59](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.59) | Tablas bajo demanda y regiones compactas | [Memoria y pruebas](ENTREGA-TABLAS-DEMANDA.md) |
+| [v0.0.58](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.58) | Ventana privada de 512 KiB con varias tablas | [Diseño y pruebas](ENTREGA-VENTANA-VIRTUAL.md) |
+| [v0.0.57](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.57) | Regiones privadas redimensionables para NEXTRY | [Contrato y pruebas](ENTREGA-REGIONES-PRIVADAS.md) |
+| [v0.0.56](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.56) | Arranque UEFI x64 y consola GOP | [Pruebas y alcance](ENTREGA-UEFI-X64-GOP.md) |
+| [v0.0.55](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.55) | Arranque UEFI IA32 y verificación CRC-32 acelerada | [Pruebas y pendientes](ENTREGA-ARRANQUE-UEFI.md) |
+| [v0.0.54](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.54) | Recuperación de catálogos NXFC1 en x86 | [Formato y pruebas](ENTREGA-CATALOGOS-NXFC.md) |
+| [v0.0.53](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.53) | Resolución de confirmaciones inciertas en NXPD1 | [Contrato y pruebas](ENTREGA-PERSISTENCIA-CONFIRMACION.md) |
+| [v0.0.52](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.52) | Aislamiento de fallos en la precarga NXFS2 y visita corta en una pasada | [Revisión y pruebas](ENTREGA-NXFS-INTEGRIDAD.md) |
+| [v0.0.51](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.51) | Canales IPC no bloqueantes para aplicaciones NXE2 | [Contrato y pruebas](ENTREGA-IPC-USUARIO.md) |
+| [v0.0.50](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.50) | Canales internos con permisos por objeto | [Diseño y pruebas](ENTREGA-IPC-CANALES.md) |
+| [v0.0.49](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.49) | Perfil NXE2 de 96 KiB de datos privados | [Diseño y pruebas](ENTREGA-DATOS-AMPLIOS.md) |
+| [v0.0.48](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.48) | Lectura contigua desde procesos y consola | [Mediciones en host, QEMU y VirtualBox](ENTREGA-NXFS-LECTURA-CONTIGUA.md) |
+| [v0.0.47](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.47) | Lectura NXFS2 de archivos extensos | [Formato, resultados y pendientes](ENTREGA-NXFS-EXTENSO.md) |
+| [v0.0.46](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.46) | Reservas físicas dispersas, mapas de proceso persistentes y límites E820 | [Guía y pruebas](ENTREGA-MEMORIA-TURNOS.md) |
 | [v0.0.45](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.45) | Protección de ejecución por página con PAE y NX | [Guía y pruebas](ENTREGA-PAGINACION-NX.md) |
 | [v0.0.44](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.44) | Endurecimiento de la ejecución de usuario x86 | [Auditoría y pruebas](ENTREGA-SEGURIDAD-CPL3.md) |
 | [v0.0.43](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.43) | Lecturas ATA por pasos entre turnos | [Guía y pruebas](ENTREGA-ATA-COOPERATIVA.md) |
@@ -33,11 +35,12 @@ y los cambios individuales en el [historial de commits](https://github.com/sevil
 | [v0.0.40](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.40) | Reinicio del canal IDE y recuperación de NXFS | [Guía y pruebas](ENTREGA-REINICIO-ATA.md) |
 | [v0.0.39](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.39) | Plazos de espera y diagnóstico ATA | [Guía y pruebas](ENTREGA-PLAZOS-ATA.md) |
 | [v0.0.38](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.38) | Verificación de archivos NXFS desde la consola | [Guía y pruebas](ENTREGA-VERIFICAR-NXFS.md) |
-| [0.0.37](https://github.com/sevillafernan347-hue/NXK/commit/6e77d4296db02f3384c571efc447025a603be6c3) | Estado y desmontaje de un volumen NXFS | [Guía y pruebas](ENTREGA-CICLO-VOLUMEN.md) |
-| [0.0.36](https://github.com/sevillafernan347-hue/NXK/commit/c6a593e1be7e0430c2d1a98c9392894e53bf5187) | Auditoría de procedencia y nuevos glifos de MINI NXK | [Informe](AUDITORIA-PROCEDENCIA.md) |
+| [v0.0.37](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.37) | Estado y desmontaje de un volumen NXFS | [Guía y pruebas](ENTREGA-CICLO-VOLUMEN.md) |
+| [v0.0.36](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.36) | Auditoría de procedencia y nuevos glifos de MINI NXK | [Informe](AUDITORIA-PROCEDENCIA.md) |
 
-Los números 0.0.36 y 0.0.37 identifican hitos de desarrollo incluidos
-en v0.0.38. Las otras versiones del índice tienen su propia etiqueta.
+Las etiquetas v0.0.36, v0.0.37 y v0.0.46 a v0.0.63 se añadieron
+retroactivamente al historial publicado, comprobando la versión declarada
+en cada commit. Las etiquetas de desarrollo no implican aprobación en main.
 
 ## Versiones anteriores
 
@@ -84,12 +87,10 @@ en v0.0.38. Las otras versiones del índice tienen su propia etiqueta.
 - [Cambios por versión](CAMBIOS.md) resume lo que incluye cada entrega.
 - Las etiquetas permiten descargar el código fuente de esa versión.
   Para compilarlo, consulta [las herramientas](HERRAMIENTAS.md).
-- [Comparar v0.0.44 con v0.0.45](https://github.com/sevillafernan347-hue/NXK/compare/v0.0.44...v0.0.45)
-- [Comparar v0.0.43 con v0.0.44](https://github.com/sevillafernan347-hue/NXK/compare/v0.0.43...v0.0.44)
-- [Comparar v0.0.42 con v0.0.43](https://github.com/sevillafernan347-hue/NXK/compare/v0.0.42...v0.0.43)
-- [Comparar v0.0.41 con v0.0.42](https://github.com/sevillafernan347-hue/NXK/compare/v0.0.41...v0.0.42)
-- [Comparar v0.0.40 con v0.0.41](https://github.com/sevillafernan347-hue/NXK/compare/v0.0.40...v0.0.41)
-  muestra los commits y archivos de la última entrega.
+- [Comparar v0.0.63 con v0.0.64](https://github.com/sevillafernan347-hue/NXK/compare/v0.0.63...v0.0.64).
+- Tras publicar, ejecutar `python lenguaje/verificar_etiquetas.py` en una
+  copia Git con las etiquetas descargadas. Comprueba el índice y el remoto
+  origin sin crear, mover ni borrar etiquetas.
 
 ## Títulos de commits nuevos
 

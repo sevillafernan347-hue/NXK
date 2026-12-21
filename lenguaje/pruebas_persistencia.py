@@ -43,6 +43,8 @@ def comprobar(nombre,datos,esperado=b'ANTERIOR_0',fallo=False):
     p=imagen(nombre,datos)
     with Maquina(p) as m:
         if fallo:
+            m.comando('persistencia estado',b'Persistencia fallo')
+            m.comando('persistencia cargar anterior',b'Persistencia fallo')
             m.comando('escribir testigo CONSERVADO',b'Archivo guardado')
             m.comando('persistencia cargar',b'Persistencia fallo')
             m.comando('leer testigo',b'CONSERVADO')
@@ -56,12 +58,16 @@ def comprobar(nombre,datos,esperado=b'ANTERIOR_0',fallo=False):
 p=imagen('reinicios',crear())
 with Maquina(p) as m:
     m.comando('persistencia cargar',b'Disco de datos sin instantanea')
+    m.comando('persistencia estado',b'Disco de datos sin instantanea')
+    m.comando('persistencia cargar anterior',b'Sin copia anterior valida')
     m.comando('persistencia resolver',b'No hay un guardado pendiente.')
     for i in range(8):m.comando(f'escribir f{i} ANTERIOR_{i}',b'Archivo guardado')
     m.comando('persistencia guardar',b'Instantanea guardada')
 antigua=p.read_bytes()
 with Maquina(p) as m:
     m.comando('persistencia cargar',b'Instantanea recuperada')
+    m.comando('persistencia estado',b'NXPD1 actual=1 anterior=0')
+    m.comando('persistencia cargar anterior',b'Sin copia anterior valida')
     m.comando('discos reiniciar',b'Canal IDE reiniciado.')
     m.comando('leer f0',b'ANTERIOR_0')
     m.comando('persistencia cargar',b'Instantanea recuperada')
@@ -75,6 +81,14 @@ assert struct.unpack_from('<I',nueva,5120+8)[0]==2
 with Maquina(p) as m:
     m.comando('persistencia cargar',b'Instantanea recuperada')
     for i in range(8):m.comando(f'leer f{i}',f'NUEVO_{i}'.encode())
+    m.comando('persistencia estado',b'NXPD1 actual=2 anterior=1')
+    m.comando('persistencia cargar anterior',b'Copia anterior recuperada')
+    for i in range(8):m.comando(f'leer f{i}',f'ANTERIOR_{i}'.encode())
+    m.comando('persistencia estado',b'NXPD1 actual=2 anterior=1')
+    m.comando('leer f0',b'ANTERIOR_0')
+    m.comando('persistencia cargar',b'Instantanea recuperada')
+    m.comando('leer f0',b'NUEVO_0')
+    assert p.read_bytes()==nueva
     antes=m.comando('mem',b'RAM')
     for _ in range(3):m.comando('persistencia cargar',b'Instantanea recuperada')
     assert m.comando('mem',b'RAM')==antes
@@ -86,6 +100,12 @@ with Maquina(p) as m:
     m.comando('leer f0',b'No se pudo leer')
     m.comando('leer temporal',b'No se pudo leer')
 tercera=p.read_bytes()
+with Maquina(p) as m:
+    m.comando('persistencia estado',b'NXPD1 actual=3 anterior=2')
+    m.comando('persistencia cargar anterior',b'Copia anterior recuperada')
+    m.comando('leer f0',b'NUEVO_0')
+assert p.read_bytes()==tercera
+print('PERSISTENCIA ambas direcciones y RAM anterior sin escritura: OK',flush=True)
 print('PERSISTENCIA reinicios, recuperacion IDE, 8 archivos, vacio y memoria estable: OK',flush=True)
 # Reinicios reales de QEMU con sectores de una primera operación interrumpida.
 # Una lectura nunca debe reemplazar la RAM con la copia parcial.
@@ -93,6 +113,8 @@ def reintentar(nombre,datos):
     p=imagen(nombre,datos)
     with Maquina(p) as m:
         m.comando('escribir testigo VIVO',b'Archivo guardado')
+        m.comando('persistencia estado',b'Primer guardado interrumpido')
+        m.comando('persistencia cargar anterior',b'Sin copia anterior valida')
         m.comando('persistencia cargar',b'Disco de datos sin instantanea')
         m.comando('leer testigo',b'VIVO')
         assert p.read_bytes()==datos
@@ -140,6 +162,12 @@ for n in [1,16,256,510]:
 
 for nombre,pos in [('cabecera',10*512),('datos',11*512+32)]:
     b=bytearray(nueva);b[pos]^=1;comprobar(nombre,b)
+    p=imagen('degradado-'+nombre,b)
+    with Maquina(p) as m:
+        estado=m.comando('persistencia estado',b'Aviso: un banco no es valido.')
+        assert b'NXPD1 actual=1 anterior=0' in estado
+        m.comando('persistencia cargar anterior',b'Sin copia anterior valida')
+    assert p.read_bytes()==b
 # Metadatos maliciosos con checksums recalculados tampoco entran a RAM.
 for nombre in ['longitud','duplicado','relleno','nombre']:
     b=bytearray(nueva)
@@ -162,6 +190,7 @@ p=imagen('generacion-agotada',b)
 with Maquina(p) as m:
     m.comando('persistencia cargar',b'Instantanea recuperada')
     m.comando('leer f0',b'NUEVO_0')
+    m.comando('persistencia estado',b'Generacion agotada; solo lectura.')
     m.comando('persistencia guardar',b'Persistencia fallo; codigo 5')
 assert p.read_bytes()==b
 # Archivo binario completo, incluyendo NUL, debe sobrevivir importacion/exportacion.

@@ -1,7 +1,13 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.63** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.64** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+En x86, `persistencia estado` muestra las generaciones de NXPD1 sin
+escribir. `persistencia cargar anterior` **reemplaza los archivos en RAM**
+con la segunda copia válida. [Uso y precauciones](ENTREGA-PERSISTENCIA.md).
+La orden `salud` comprueba memoria y guardas.
+[Pruebas de resistencia](ENTREGA-ESTABILIDAD-X86.md).
 
 La versión 0.0.63 protege los espacios privados y registra en qué CPU están
 activos. La prueba BIOS de dos CPU en QEMU verifica la invalidación remota

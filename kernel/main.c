@@ -724,7 +724,7 @@ void kernel_main(void) {
 #endif
                 "escribir nombre texto | agregar nombre texto\nleer nombre | archivo info nombre | borrar nombre | renombrar nombre nuevo\ncopiar origen destino (a RAM, sin reemplazar)\npersistencia guardar | persistencia cargar (reemplaza RAM)"
 #if defined(__i386__)
-                " | persistencia resolver"
+                " | persistencia resolver\npersistencia estado | persistencia cargar anterior (reemplaza RAM)"
 #endif
                 "\nmutex recuperar | tareas resumen | tareas estadisticas | tareas bloqueos | tareas resultados | tareas mensajes | tareas flujo | tareas ocho | tareas preparar | tareas listar | tareas paso\ntareas ejecutar | tareas cancelar ID | tareas limpiar\n");
             else if (nxk_equal(line, "ejecutar hola.nxe")) {
@@ -779,6 +779,24 @@ void kernel_main(void) {
                 print(nxk_usuario_ejecutar_archivo(line+17) ? "No se pudo cargar o ejecutar NXE2.\n" : "Aplicacion NXE2 termino; consola recuperada.\n");
             }
 #if defined(__i386__)
+            else if (nxk_equal(line,"persistencia estado") || nxk_equal(line,"persistencia cargar anterior")) {
+                int consulta=nxk_equal(line,"persistencia estado");
+                struct nxk_estado_persistencia estado;
+                int r=consulta ? nxk_persistencia_consultar(&estado) : nxk_persistencia_cargar_anterior();
+                if (r==NXK_PERSISTENCIA_INCIERTA)
+                    print("Confirmacion pendiente; use persistencia resolver.\n");
+                else if (r==1) print("Sin copia anterior valida; RAM conservada.\n");
+                else if (r) { print("Persistencia fallo; codigo "); number((unsigned)(-r)); put('\n'); }
+                else if (!consulta) print("Copia anterior recuperada; RAM reemplazada. Disco sin cambios.\n");
+                else if (estado.inicio_interrumpido) print("Primer guardado interrumpido; puede reintentar.\n");
+                else if (!estado.actual) print("Disco de datos sin instantanea.\n");
+                else {
+                    print("NXPD1 actual="); number(estado.actual);
+                    print(" anterior="); number(estado.anterior); put('\n');
+                    if (estado.banco_danado) print("Aviso: un banco no es valido.\n");
+                    if (estado.actual==UINT32_MAX) print("Generacion agotada; solo lectura.\n");
+                }
+            }
             else if (nxk_equal(line,"persistencia resolver")) {
                 int r=nxk_persistencia_resolver();
                 if (!r) print("Guardado confirmado en disco.\n");

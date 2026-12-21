@@ -3,6 +3,16 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.64 · Estabilidad, arranque y recuperación de archivos
+
+- [NXPD1](ENTREGA-PERSISTENCIA.md) verifica los sectores antes de confirmar,
+  identifica primeros guardados interrumpidos y permite consultar y cargar
+  la generación anterior sin escribir en disco.
+- [Diagnóstico de memoria](ENTREGA-ESTABILIDAD-X86.md), resistencia de
+  consola y rechazo de órdenes truncadas.
+- [Detección ACPI](ENTREGA-MADT.md) y [laboratorio SMP](ENTREGA-PARALELO.md)
+  con memoria privada CPL3 en BIOS y UEFI IA32.
+
 ## v0.0.63 · Sincronización de mapas privados x86
 
 El núcleo registra el CR3 de cada CPU y protege los cambios del mapa y su

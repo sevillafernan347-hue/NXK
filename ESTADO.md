@@ -1,6 +1,10 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.63. Cuatro procesos CPL3 con memoria privada, preempcion,
+Versión de desarrollo 0.0.64. La consola x86 permite consultar NXPD1 y
+cargar su copia anterior en RAM. El arranque habitual conserva una CPU.
+Las pruebas con hasta ocho CPU son de laboratorio (ENTREGA-PARALELO.md).
+
+Cuatro procesos CPL3 con memoria privada, preempcion,
 esperas, mensajes, resultados, permisos y listas de archivos por proceso.
 El perfil extendido x86 ofrece 128 páginas privadas en dos tablas de datos.
 Las tablas altas y su directorio PAE se reservan y liberan bajo demanda.

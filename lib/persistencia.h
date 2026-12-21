@@ -16,4 +16,14 @@ int nxk_persistencia_cargar(void);
 /* No modifica archivos RAM. 0 confirma el guardado, 1 conserva el estado
  * anterior, 2 no había guardado pendiente, -8 sigue incierto, -7 tarea. */
 int nxk_persistencia_resolver(void);
+#if defined(__i386__) || defined(NXK_PERSISTENCIA_PRUEBA_HOST)
+struct nxk_estado_persistencia {
+    uint32_t actual, anterior; /* Cero si no hay esa generación. */
+    unsigned inicio_interrumpido, banco_danado;
+};
+/* Salida intacta en error. No escribe sectores ni reemplaza archivos. */
+int nxk_persistencia_consultar(struct nxk_estado_persistencia *salida);
+/* Solo reemplaza RAM si hay dos copias válidas. 1 si falta la anterior. */
+int nxk_persistencia_cargar_anterior(void);
+#endif
 #endif

@@ -111,6 +111,10 @@ static void comprobar(enum fallo modo,int esperado,const char *contenido) {
     fallo=modo;
     assert(nxk_persistencia_guardar()==NXK_PERSISTENCIA_INCIERTA);
     unsigned l=lecturas,e=escrituras,b=barreras;
+    struct nxk_estado_persistencia estado={42,43,0,0};
+    assert(nxk_persistencia_consultar(&estado)==NXK_PERSISTENCIA_INCIERTA);
+    assert(nxk_persistencia_cargar_anterior()==NXK_PERSISTENCIA_INCIERTA);
+    assert(estado.actual==42 && estado.anterior==43);
     assert(nxk_persistencia_cargar()==NXK_PERSISTENCIA_INCIERTA);
     assert(nxk_persistencia_guardar()==NXK_PERSISTENCIA_INCIERTA);
     assert(lecturas==l && escrituras==e && barreras==b && !importaciones);
@@ -242,6 +246,27 @@ int main(void) {
     assert(!nxk_persistencia_guardar());
     memcpy(anterior,estable,sizeof(anterior));
     cortes();
+    preparar();
+    struct nxk_estado_persistencia estado={0};
+    assert(nxk_persistencia_consultar(0)==-1);
+    assert(!nxk_persistencia_consultar(&estado));
+    assert(estado.actual==1 && !estado.anterior && !estado.banco_danado);
+    assert(nxk_persistencia_cargar_anterior()==1 && !importaciones);
+    assert(!escrituras && !barreras && !strcmp((char *)ram[0].datos,"nueva"));
+    assert(!nxk_persistencia_guardar());
+    unsigned e=escrituras,b=barreras;
+    error_lectura=1;
+    assert(nxk_persistencia_consultar(&estado)==-4 && estado.actual==1);
+    assert(nxk_persistencia_cargar_anterior()==-4 && !importaciones);
+    error_lectura=0;
+    assert(!nxk_persistencia_consultar(&estado) && estado.actual==2 && estado.anterior==1);
+    assert(!nxk_persistencia_cargar_anterior() && !strcmp((char *)ram[0].datos,"anterior"));
+    assert(!nxk_persistencia_cargar() && !strcmp((char *)ram[0].datos,"nueva"));
+    cache[11][32]^=1;
+    assert(!nxk_persistencia_consultar(&estado) && estado.actual==1 && estado.banco_danado);
+    assert(nxk_persistencia_cargar_anterior()==1 && importaciones==2);
+    assert(escrituras==e && barreras==b && !strcmp((char *)ram[0].datos,"nueva"));
+    puts("NXPD1 estado y recuperacion anterior sin escrituras OK");
 
     preparar();
     fallo=ANTES_CABECERA;

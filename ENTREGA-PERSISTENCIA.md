@@ -79,6 +79,35 @@ Cargar valida disco y contenido antes de importar. Importar prepara y valida
 los ocho archivos antes de reservar la tabla o modificarla; un error conserva
 la RAM anterior. La tabla se reutiliza y una importacion vacia inicial no la crea.
 
+## Consulta y recuperación de la copia anterior
+
+Base b9a4b58. Codex amplía kernel/persistencia.c, lib/persistencia.h y
+kernel/main.c con dos operaciones internas x86. Consulta sin escritura y
+carga explícita de la generación anterior solo cuando ambas copias sean
+válidas y distintas. No cambia el formato NXPD1, la ABI ni la carga normal.
+Pruebas previstas en pruebas/persistencia_confirmacion.c y
+lenguaje/pruebas_persistencia.py. Actualizar versión e índice de etiquetas.
+
+En la consola de 32 bits, usar primero `persistencia estado` para consultar
+las generaciones actual y anterior. Cero indica ausencia de esa copia.
+Se avisa de bancos inválidos, primer intento interrumpido y generación
+agotada. Si hay confirmación pendiente, usar `persistencia resolver`
+antes de cargar o guardar. El diagnóstico nunca fuerza una confirmación.
+
+**Atención**: `persistencia cargar anterior` sustituye los archivos en RAM.
+Respaldar antes cualquier cambio sin guardar. Solo se acepta si hay dos
+generaciones válidas y distintas. Sin una segunda copia no se importa nada.
+El disco no cambia al cargar. Para volver a la última versión sin guardar
+usar `persistencia cargar`. Guardar después de recuperar la anterior crea
+una nueva generación en el banco inactivo.
+
+La revisión 0.0.64 pasó 57 comprobaciones de persistencia en QEMU, con
+carga anterior en ambas direcciones, discos defectuosos y comparación
+del contenido del disco. En host se comprobó que las consultas y cargas
+no emiten escrituras ni barreras y que los errores preservan la salida.
+Pasaron test.ps1 en x86 con MemoryMatrix, Uefi y dos rondas por modo de
+estabilidad, y en x64 con Uefi. Los nuevos comandos son exclusivos de x86.
+
 ## Recuperación del primer guardado
 
 Base edc2779, rama kernel/estabilidad-x86. Alcance de Codex en

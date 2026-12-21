@@ -70,7 +70,7 @@ static int inicio_interrumpido(const unsigned char *h) {
 }
 /* Lee siempre ambos bancos; un error de E/S no equivale a banco invalido.
  * -1 disco, -2 formato, -3 sin copia valida/ambiguo, -4 E/S. */
-static int inspeccionar(int *actual) {
+static int inspeccionar_estado(int *actual,struct nxk_estado_persistencia *salida) {
     struct nxk_ata_info info; unsigned char h[512];
     if (nxk_ata_identificar(1,&info)) return -1;
     if (info.sectores!=19) return -2;
@@ -96,8 +96,27 @@ static int inspeccionar(int *actual) {
     if (validos[0]) *actual=0;
     if (validos[1] && (*actual<0 || generaciones[1]>generaciones[0])) *actual=1;
     /* La única excepción al rechazo de medios ambiguos exige B vacío. */
-    if (inicio && vacios==1) return 0;
-    return *actual<0 && vacios!=2 ? -3 : 0;
+    if (*actual<0 && vacios!=2 && !(inicio && vacios==1)) return -3;
+    if (salida) {
+        struct nxk_estado_persistencia estado={0};
+        if (*actual>=0) {
+            estado.actual=generaciones[*actual];
+            estado.anterior=generaciones[1-*actual];
+            estado.banco_danado=!estado.anterior && !vacios;
+        } else estado.inicio_interrumpido=inicio;
+        *salida=estado;
+    }
+    return 0;
+}
+static int inspeccionar(int *actual) {
+    return inspeccionar_estado(actual,0);
+}
+int nxk_persistencia_consultar(struct nxk_estado_persistencia *salida) {
+    if (!salida) return -1;
+    if (nxk_tarea_actual()) return -7;
+    if (pendiente.nueva) return NXK_PERSISTENCIA_INCIERTA;
+    int actual;
+    return inspeccionar_estado(&actual,salida);
 }
 static int resultado_confirmacion(int actual) {
     if (actual>=0) {
@@ -174,11 +193,15 @@ int nxk_persistencia_guardar(void) {
     pendiente.nueva=0;
     return 0;
 }
-int nxk_persistencia_cargar(void) {
+static int cargar(int anterior) {
     if (nxk_tarea_actual()) return -7;
     if (pendiente.nueva) return NXK_PERSISTENCIA_INCIERTA;
     int actual,r=inspeccionar(&actual); if (r) return r;
     if (actual<0) return 1;
+    if (anterior) {
+        if (!validos[1-actual]) return 1;
+        actual=1-actual;
+    }
     memset(imagen,0,sizeof(imagen));
     for (unsigned i=0;i<8;++i) {
         const unsigned char *p=datos[actual]+i*512;
@@ -187,6 +210,8 @@ int nxk_persistencia_cargar(void) {
     }
     return nxk_archivos_importar(imagen) ? -6 : 0;
 }
+int nxk_persistencia_cargar(void) { return cargar(0); }
+int nxk_persistencia_cargar_anterior(void) { return cargar(1); }
 #else
 int nxk_persistencia_guardar(void) { return -64; }
 int nxk_persistencia_cargar(void) { return -64; }
