@@ -93,6 +93,8 @@ for uefi,(modo,opciones,cantidad,ausencias) in ensayos:
                 or b"CPU UNICA: 16 rondas de memoria OK" not in r.stdout):
             raise RuntimeError(f"Fallo con una CPU en {modo}, salida {r.returncode}")
         continue
+    if b"PILAS AP DINAMICAS OK" not in r.stdout:
+        raise RuntimeError(f"Fallo de pilas con {cantidad} CPU, salida {r.returncode}")
     if ausencias:
         if (r.returncode!=33 or modo.encode() not in r.stdout or b"AP TARDIO AISLADO OK" not in r.stdout
                 or b"GRUPO REDUCIDO" not in r.stdout):

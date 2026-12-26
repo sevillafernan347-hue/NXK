@@ -246,6 +246,60 @@ static uint32_t tabla_baja(void) {
     uint32_t tabla=pae_nx ? TABLAS_PAE : TABLAS_CLASICAS;
     return (leer_entrada(directorio,0)&~UINT64_C(0x60))==(tabla|3u) ? tabla : 0;
 }
+/* Solo el BSP puede publicar este mapa. El bloque queda reservado incluso
+ * si una CPU tarda en arrancar: podría consumir su pila después del plazo. */
+static int pilas_instaladas;
+static int preparar_pilas(unsigned cantidad,uint32_t *salida) {
+    uint32_t cr3,flags;
+    __asm__ volatile("mov %%cr3,%0; pushfl; popl %1":"=r"(cr3),"=r"(flags));
+    if (!activa || pilas_instaladas || !cantidad || cantidad>NXK_PILAS_AP_MAX ||
+        cr3!=NXK_RAIZ_KERNEL || (salida && (flags&0x200u))) return -1;
+    if (!tabla_baja()) return -3;
+
+    /* Alinear a una potencia de dos evita cruzar el límite de una hoja de
+     * 2 MiB sin exigir que toda la región de 2 MiB esté disponible. */
+    unsigned paginas=cantidad*(NXK_PILA_AP_BYTES/4096u)+pae_nx,alineacion=1;
+    while (alineacion<paginas) alineacion*=2;
+    void *bloque=nxk_paginas_reservar_bloque(paginas,alineacion);
+    if (!bloque) return -2;
+    uint32_t base=(uintptr_t)bloque,tabla;
+    unsigned primero=indice_tabla(base);
+    int estado=-3;
+    if (pae_nx) {
+        uint32_t inicio=base&~0x1fffffu;
+        if ((leer_entrada(DIRECTORIO_PAE,base>>21)&~UINT64_C(0x60))!=
+            (NXK_PAGINA_NX|inicio|0x83u)) goto devolver;
+        /* Construir la tabla fuera del mapa activo. Conservar NX y acceso
+         * supervisor de todas las páginas vecinas, incluida la propia tabla. */
+        tabla=base+cantidad*NXK_PILA_AP_BYTES;
+        for (unsigned i=0;i<512;++i)
+            escribir_entrada(tabla,i,NXK_PAGINA_NX|(inicio+i*4096u)|3u);
+    } else {
+        tabla=TABLAS_CLASICAS+(base>>22)*4096u;
+        if ((leer_entrada(NXK_RAIZ_KERNEL,base>>22)&~UINT64_C(0x60))!=(tabla|3u))
+            goto devolver;
+        for (unsigned i=0;i<paginas;++i)
+            if ((leer_entrada(tabla,primero+i)&~UINT64_C(0x60))!=((base+i*4096u)|3u))
+                goto devolver;
+    }
+    estado=0;
+    if (!salida) goto devolver;
+    /* Desde aquí no hay operaciones que puedan devolver error. */
+    for (unsigned i=0;i<cantidad;++i)
+        escribir_entrada(tabla,primero+i*(NXK_PILA_AP_BYTES/4096u),0);
+    if (pae_nx) escribir_entrada(DIRECTORIO_PAE,base>>21,tabla|3u);
+    __asm__ volatile("mov %0,%%cr3"::"r"(NXK_RAIZ_KERNEL):"memory");
+    pilas_instaladas=1;
+    *salida=base;
+    return 0;
+devolver:
+    return nxk_paginas_liberar_bloque(bloque,paginas) ? -3 : estado;
+}
+int nxk_pilas_ap_sondear(unsigned cantidad) { return preparar_pilas(cantidad,0); }
+int nxk_pilas_ap_instalar(unsigned cantidad,uint32_t *base) {
+    return base ? preparar_pilas(cantidad,base) : -1;
+}
+
 static uint32_t marca_guarda(uint32_t a) {
     unsigned n=(a-0x100000u)>>12;
     return (protegidas[n/32]>>(n%32))&1u;

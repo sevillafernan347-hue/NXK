@@ -1,6 +1,8 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.68. La consola x86 informa la topología con
+Versión de desarrollo 0.0.69. El laboratorio x86 reserva una pila con guarda
+por CPU secundaria en RAM disponible. La consola normal comprueba la reserva
+con [`cpu pilas`](ENTREGA-PILAS-AP.md) e informa la topología con
 `cpu`. El [laboratorio SMP](ENTREGA-REPARTO-SMP.md) reparte trabajos
 de memoria entre procesadores disponibles y asigna las pruebas de usuario
 a las CPU elegidas. Se puede cancelar un trabajo antes de que empiece.

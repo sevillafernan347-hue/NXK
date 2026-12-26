@@ -1,8 +1,9 @@
 # Paralelismo x86 en la rama kernel/madt-inicial
 
 Base 521a111. Alcance para la imagen BIOS de laboratorio de Codex.
-Probar todos los AP xAPIC de una máquina de 2 a 8 CPU. Reservar en la prueba
-0x40000..0x5bfff para siete pilas con guarda, sin alterar el mapa habitual.
+Probar todos los AP xAPIC de una máquina de 2 a 8 CPU. La reserva inicial
+0x40000..0x5bfff para siete pilas se sustituyó en la versión 0.0.69 por
+[pilas asignadas desde el gestor físico](ENTREGA-PILAS-AP.md).
 Añadir GDT y TSS individuales, IPI de trabajo 0xf2 y un buzón por CPU.
 Contrato interno C de envío, ejecución y recogida por turno. Sin cambios
 en NXE, ABI de usuario ni en el planificador de la imagen normal.
@@ -83,8 +84,8 @@ duplicados, cierre repetido y 4096 trabajos concurrentes.
 
 ## Pruebas CPL3 y UEFI IA32
 
-Base 79b3ccc. Solo laboratorio. Reservar 0x40000..0x5dfff para pilas,
-ventana APIC y entrada SIPI. Puerta 0x82 exclusiva de la imagen de prueba,
+Base 79b3ccc. Solo laboratorio. Desde la versión 0.0.69 se conserva
+0x5c000..0x5dfff para la ventana APIC y la entrada SIPI. Puerta 0x82 exclusiva de la imagen de prueba,
 sin modificar INT 81 ni el planificador normal. Probar espacios privados
 con código de usuario en secundarios y rechazo de lectura supervisora.
 
@@ -111,7 +112,7 @@ con código de usuario en secundarios y rechazo de lectura supervisora.
 ### Arranque
 
 El mismo binario de cada variante se empaqueta para BIOS y UEFI IA32.
-El cargador de ensayo reserva 30 páginas adicionales antes de salir del
+El cargador de ensayo reserva dos páginas adicionales antes de salir del
 firmware y aprovecha la reversión de reservas existente. La ventana de
 APIC queda fuera de la pila alternativa de 0x70000. La entrada SIPI usa
 su propio segmento de código para localizar el descriptor inicial.

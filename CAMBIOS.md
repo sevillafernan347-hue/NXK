@@ -3,6 +3,15 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.69 · Pilas dinámicas en el laboratorio SMP
+
+- El gestor físico reserva 12 KiB útiles y una guarda de 4 KiB por CPU
+  secundaria. En PAE se divide una sola página grande, conservando NX.
+- UEFI IA32 de laboratorio reduce de 30 a 2 páginas la reserva baja adicional.
+- La consola x86 incorpora `cpu pilas` para comprobar la disponibilidad
+  de memoria sin iniciar AP ni conservar la reserva.
+- [Contrato y pruebas](ENTREGA-PILAS-AP.md).
+
 ## v0.0.68 · Afinidad y cancelación de trabajos en el laboratorio SMP
 
 - `cpu` muestra en la consola x86 los identificadores APIC detectados

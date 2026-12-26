@@ -20,6 +20,14 @@ int nxk_paginacion_nx(void);
 /* Solo en la raíz del núcleo, fuera de interrupciones y sin mutar mapas.
  * 0 correcto, -1 control, -2 jerarquía, -3 permisos, -4 guardas. */
 int nxk_paginacion_diagnostico(void);
+#define NXK_PILAS_AP_MAX 7u
+#define NXK_PILA_AP_BYTES 16384u
+/* Solo BSP, raíz del núcleo. El sondeo devuelve toda la RAM sin publicar.
+ * Instalar una vez, antes de crear raíces privadas y con IRQ desactivadas.
+ * Base de la primera guarda, seguida de 12 KiB útiles por CPU. En error
+ * se conserva la salida. -1 contrato, -2 sin bloque, -3 mapa inesperado. */
+int nxk_pilas_ap_sondear(unsigned cantidad);
+int nxk_pilas_ap_instalar(unsigned cantidad,uint32_t *base);
 #endif
 /* Raíz y tabla privadas alineadas. PAE requiere además una página de apoyo
  * para su directorio. En modo clásico se ignora apoyo (puede ser cero). */

@@ -19,9 +19,10 @@ GDT, TSS y buzones para los secundarios en BIOS y UEFI IA32. Ejecuta
 sondas CPL3 con mapas independientes y permite continuar si faltan AP
 al cerrar la admisión. El [reparto por afinidad](ENTREGA-REPARTO-SMP.md)
 permite elegir entre los procesadores admitidos y cancelar trabajos pendientes
-en el laboratorio. Queda integrar el arranque de AP en la imagen normal
-con reserva dinámica de pilas, gestión de excepciones y recuperación ante
-el fallo de un AP ya admitido. Sincronizar el planificador y las retenciones IPC antes
+en el laboratorio. Las [pilas dinámicas](ENTREGA-PILAS-AP.md) ya tienen
+guarda y reserva por grupo. Falta poder atender excepciones con la pila
+agotada y recuperar el fallo de un AP admitido antes de integrar el
+arranque de AP en la imagen normal. Sincronizar el planificador y las retenciones IPC antes
 de ejecutar procesos en paralelo. Medir latencia bajo contención y evaluar
 la invalidación de mapas compartidos del núcleo.
 [Diseño y pruebas](ENTREGA-SINCRONIZACION-TLB.md).

@@ -64,8 +64,8 @@ static const struct reserva fijas[]={
     {0x5000,7,2},{0x10000,48,2},{0x80000,16,2},{0x100000,0x100,2}
 #else
 #ifdef NXK_LAB_SMP
-    /* Solo la imagen de laboratorio IA32 usa pilas de AP y entrada SIPI. */
-    {0x40000,30,2},
+    /* Solo la ventana MMIO y la entrada SIPI. Las pilas usan RAM del gestor. */
+    {0x5c000,2,2},
 #endif
     {0x5000,1,2},{0x10000,48,2},{0x80000,16,2},{0x100000,0x700,2}
 #endif

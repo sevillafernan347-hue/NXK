@@ -35,9 +35,10 @@ amplia el cargador BIOS ni se cambian las direcciones de aplicaciones.
 
 Solo en la [imagen de prueba BIOS y UEFI IA32 con secundarios](ENTREGA-PARALELO.md),
 la entrada común de los secundarios ocupa una página desde 0x5d000.
-Cada CPU secundaria i (1..7) usa 16 KiB desde 0x40000 + (i-1) × 0x4000.
-La página inferior está ausente y las tres superiores forman la pila.
-El último límite superior exclusivo es 0x5c000.
+Cada CPU secundaria i (1..7) usa 16 KiB desde base + (i-1) × 0x4000.
+El gestor elige [un bloque contiguo](ENTREGA-PILAS-AP.md) a partir de 8 MiB
+en la RAM disponible. La página inferior está ausente y las tres superiores
+forman la pila. PAE usa la última página adicional para la tabla de 512 hojas.
 La página virtual 0x5c000 corresponde al APIC local validado contra la MADT,
 solo supervisor y sin caché. El mapa normal no contiene esta ventana.
 Los espacios privados gestionados requieren confirmación de las demás CPU

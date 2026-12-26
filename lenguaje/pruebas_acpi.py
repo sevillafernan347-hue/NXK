@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory(dir=raiz/"build") as directorio:
                         "-Wall", "-Wextra", "-Werror", "-Ilib", "kernel/madt.c",
                         f"pruebas/{nombre}.c", "-o", exe], cwd=raiz, check=True)
         subprocess.run([exe], check=True, timeout=10)
-    for n in (1,2,4,0):
+    for n in (1,2,4,8,9,0):
         maquina = "pc" if n else "pc,acpi=off"
         esperado = (f"NXK: ACPI CPU detectadas {n} APIC " + " ".join(map(str,range(n)))
                     if n else "NXK: ACPI sin topologia, una CPU")
@@ -40,22 +40,34 @@ with tempfile.TemporaryDirectory(dir=raiz/"build") as directorio:
                         if not n and b"NXK: BSP APIC" in datos:
                             raise RuntimeError("Se seleccionó un destino sin MADT")
                         # Consultar la instantánea después de habilitar paginación.
-                        for v in b"cpu\n":
-                            vm.stdin.write(bytes([v]))
-                            vm.stdin.flush()
-                            time.sleep(.005)
-                        limite=time.monotonic()+8
-                        while time.monotonic()<limite:
-                            respuesta=serie.read_bytes()[len(datos):]
-                            if b"nxk> " in respuesta:break
-                            time.sleep(.02)
+                        def comando(texto):
+                            inicio=serie.stat().st_size
+                            for v in (texto+"\n").encode():
+                                vm.stdin.write(bytes([v]))
+                                vm.stdin.flush()
+                                time.sleep(.005)
+                            limite=time.monotonic()+8
+                            while time.monotonic()<limite:
+                                respuesta=serie.read_bytes()[inicio:]
+                                if b"nxk> " in respuesta:
+                                    return respuesta
+                                time.sleep(.02)
+                            raise RuntimeError(f"Sin respuesta a {texto}")
+                        respuesta=comando("cpu")
                         detalle=(f"CPU detectadas por ACPI: {n} APIC: "+" ".join(map(str,range(n)))
                                  if n else "CPU: topologia ACPI no disponible.")
                         if (detalle.encode() not in respuesta.splitlines() or
                             b"CPU activas del planificador: 1 (arranque)." not in respuesta.splitlines()
                             or b"nxk> " not in respuesta):
                             raise RuntimeError(f"Consulta cpu incorrecta: {respuesta!r}")
-                        print(esperado,flush=True)
+                        pilas=("Sin CPU secundarias detectadas." if n<=1 else
+                               "Demasiadas CPU para las pilas AP." if n>8 else
+                               f"Pilas AP verificadas: {n-1}. Memoria devuelta.")
+                        for _ in range(2):
+                            respuesta=comando("cpu pilas")
+                            if pilas.encode() not in respuesta.splitlines():
+                                raise RuntimeError(f"Consulta de pilas incorrecta: {respuesta!r}")
+                        print(esperado,pilas,flush=True)
                         break
                     time.sleep(0.05)
                 else:

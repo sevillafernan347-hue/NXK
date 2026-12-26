@@ -1,10 +1,12 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.68** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.69** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
 
 En la consola x86, `cpu` muestra las CPU que detectó el firmware y cuántas
-usa el planificador. La imagen normal utiliza una. En el laboratorio,
+usa el planificador. La imagen normal utiliza una. Con `cpu pilas` puedes
+comprobar si hay RAM para [las pilas de las CPU secundarias](ENTREGA-PILAS-AP.md).
+La consulta devuelve la memoria sin iniciar esas CPU. En el laboratorio,
 [el reparto de trabajos](ENTREGA-REPARTO-SMP.md) permite seleccionar las
 CPU admitidas y cancelar un encargo antes de que se ejecute.
 

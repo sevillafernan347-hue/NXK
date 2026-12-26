@@ -721,7 +721,7 @@ void kernel_main(void) {
             line[length] = 0;
             if (nxk_equal(line, "help")) print("help | version | mem | salud | tiempo | semaforos | mutex | tareas | usuario | usuario fallos | archivos | discos | discos estado | espacios | pci | pci red | pci almacenamiento | halt\nejecutar hola.nxe | ejecutar hola.exe\nproceso resumen | proceso dependencias | proceso dormir | proceso preempcion | proceso demo | proceso cargar nombre.nxe | proceso cargar-amplio nombre.nxe | proceso listar | proceso paso ID\nproceso ejecutar | proceso liberar ID\nproceso enviar ID VALOR | proceso cancelar ID\nproceso permisos ID MASCARA\nproceso memoria ID LIMITE\nproceso proteger ID BASE CANTIDAD ESCRITURA\nproceso destinos ID [ID1,ID2]\nproceso archivos ID [nombre1,nombre2]\nusuario espacios | usuario listar | usuario cargar archivo.nxe | usuario turno ID | usuario liberar ID\nusuario estado | usuario historial | usuario nulo | usuario bucle | usuario texto | usuario nextry\nejecutar usuario nombre.nxe\nvolumen montar | volumen estado | volumen desmontar | volumen listar | volumen leer nombre\n"
 #if defined(__i386__)
-                "proceso cargar-extendido nombre.nxe\nvolumen montar anterior | volumen verificar | discos reiniciar\nproceso canales | tareas turno | mutex cola | cpu\nvolumen iniciar nombre | volumen paso | volumen progreso | volumen cancelar\nproceso ejecutar N (1..1024)\n"
+                "proceso cargar-extendido nombre.nxe\nvolumen montar anterior | volumen verificar | discos reiniciar\nproceso canales | tareas turno | mutex cola | cpu | cpu pilas\nvolumen iniciar nombre | volumen paso | volumen progreso | volumen cancelar\nproceso ejecutar N (1..1024)\n"
 #endif
                 "escribir nombre texto | agregar nombre texto\nleer nombre | archivo info nombre | borrar nombre | renombrar nombre nuevo\ncopiar origen destino (a RAM, sin reemplazar)\npersistencia guardar | persistencia cargar (reemplaza RAM)"
 #if defined(__i386__)
@@ -1221,6 +1221,20 @@ void kernel_main(void) {
                 print(nxk_usuario_demo() ? "Modo usuario no disponible o fallo.\n" : "Programa ring3 termino con 42; control devuelto al kernel.\n");
             }
 #if defined(__i386__)
+            else if (nxk_equal(line,"cpu pilas")) {
+                if (!topologia || cpus.cantidad<=1) print("Sin CPU secundarias detectadas.\n");
+                else if (cpus.cantidad-1>NXK_PILAS_AP_MAX) print("Demasiadas CPU para las pilas AP.\n");
+                else {
+                    uint32_t libres=nxk_paginas_libres();
+                    int error=nxk_pilas_ap_sondear(cpus.cantidad-1);
+                    if (libres!=nxk_paginas_libres()) print("Pilas AP: error al devolver memoria.\n");
+                    else if (error) print("Pilas AP: reserva no disponible.\n");
+                    else {
+                        print("Pilas AP verificadas: "); number(cpus.cantidad-1);
+                        print(". Memoria devuelta.\n");
+                    }
+                }
+            }
             else if (nxk_equal(line,"cpu")) {
                 /* Usar la copia del arranque. Las tablas del firmware ya
                  * pueden quedar fuera del mapa del núcleo. */

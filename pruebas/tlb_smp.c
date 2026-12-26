@@ -21,7 +21,8 @@ static uint32_t fisicos[MAX_CPU],total,todos,listas,habilitadas,restauradas;
 static struct nxk_buzon_smp buzones[MAX_CPU];
 static uint64_t gdt[MAX_CPU][6] __attribute__((aligned(16)));
 static uint32_t tss[MAX_CPU][26];
-static uint32_t base_pila(unsigned cpu) { return 0x40000+(cpu-1)*0x4000; }
+static uint32_t base_pilas;
+static uint32_t base_pila(unsigned cpu) { return base_pilas+(cpu-1)*NXK_PILA_AP_BYTES; }
 
 enum { VECTOR=0xf1, MMIO=0x5c000, MARCA=0x1234abcd, NUEVA=0x5678abcd };
 extern const unsigned char ap_inicio[],ap_fin[];
@@ -130,9 +131,15 @@ static void instalar_tss(unsigned cpu,uint32_t cima) {
 static void comprobar_pila(unsigned cpu) {
     uint32_t base=base_pila(cpu),esp;
     __asm__ volatile("mov %%esp,%0":"=r"(esp));
-    EXIGIR(esp>base+4096 && esp<base+0x4000 &&
+    EXIGIR(esp>base+4096 && esp<base+NXK_PILA_AP_BYTES &&
            *(volatile uint32_t *)(base+4096)==(MARCA^cpu) &&
            !nxk_paginacion_entrada(nxk_tlb_leer(),base),44);
+    for (unsigned j=4096;j<NXK_PILA_AP_BYTES;j+=4096) {
+        uint64_t hoja=nxk_paginacion_entrada(nxk_tlb_leer(),base+j);
+        uint64_t esperada=(base+j)|3u;
+        if (nxk_paginacion_nx()) esperada|=NXK_PAGINA_NX;
+        EXIGIR((hoja&~UINT64_C(0x60))==esperada,89);
+    }
 }
 void prueba_secundaria(void) {
     if (nxk_paginacion_nx()) {
@@ -150,7 +157,7 @@ void prueba_secundaria(void) {
     __asm__ volatile("lidt %0"::"m"(descriptor):"memory");
     unsigned cpu=indice();
     EXIGIR(cpu && cpu<total,35);
-    instalar_tss(cpu,base_pila(cpu)+0x4000);
+    instalar_tss(cpu,base_pila(cpu)+NXK_PILA_AP_BYTES);
     comprobar_pila(cpu);
     EXIGIR(sondear_guarda(base_pila(cpu))==base_pila(cpu),71);
     /* Ningún AP toca raíces privadas antes de que el BSP selle el grupo. */
@@ -364,12 +371,41 @@ void prueba_principal(void) {
     if (nxk_paginacion_nx())
         ((uint64_t *)(uintptr_t)tabla)[MMIO>>12]=NXK_PAGINA_NX|par.base|0x1bu;
     else ((uint32_t *)(uintptr_t)tabla)[MMIO>>12]=par.base|0x1bu;
+    uint32_t antes=nxk_paginas_libres(),base_rechazada=MARCA;
+    EXIGIR(nxk_pilas_ap_instalar(0,&base_rechazada)==-1 &&
+           nxk_pilas_ap_instalar(NXK_PILAS_AP_MAX+1,&base_rechazada)==-1 &&
+           nxk_pilas_ap_instalar(1,0)==-1 && base_rechazada==MARCA,90);
+    /* Limitar temporalmente el gestor a sus metadatos, sin marcos libres.
+     * Recuperar después el mapa original del firmware y reintentar. */
+    const struct nxk_region_ram minima={0x600000,0x10000,1};
+    EXIGIR(!nxk_paginas_iniciar(&minima,1) && !nxk_paginas_libres() &&
+           nxk_pilas_ap_instalar(total-1,&base_rechazada)==-2 && base_rechazada==MARCA &&
+           !nxk_paginas_bios() && antes==nxk_paginas_libres(),96);
+    EXIGIR(!nxk_pilas_ap_sondear(total-1) && antes==nxk_paginas_libres(),91);
+    /* Ocupar el primer marco: la dirección no puede suponerse constante. */
+    volatile uint32_t *testigo=nxk_pagina_reservar();
+    EXIGIR(testigo,92);
+    *testigo=MARCA;
+    EXIGIR(!nxk_pilas_ap_instalar(total-1,&base_pilas) && base_pilas>=0x800000 &&
+           !(base_pilas&4095u),93);
+    EXIGIR(nxk_pilas_ap_instalar(1,&base_rechazada)==-1 && base_rechazada==MARCA &&
+           *testigo==MARCA && !nxk_pagina_liberar((void *)testigo),94);
+    EXIGIR(nxk_paginas_libres()==antes-4*(total-1)-nxk_paginacion_nx(),95);
+    /* Verificar la región completa, incluidas las páginas ajenas al bloque.
+     * Solo la primera página de cada pila debe haber desaparecido. */
+    uint32_t region=base_pilas&~0x1fffffu;
+    for (uint32_t a=region;a<region+0x200000u;a+=4096u) {
+        uint32_t offset=a-base_pilas;
+        int guarda=offset<(total-1)*NXK_PILA_AP_BYTES && !(offset%NXK_PILA_AP_BYTES);
+        uint64_t esperado=(nxk_paginacion_nx() ? NXK_PAGINA_NX : 0)|a|3u;
+        EXIGIR((nxk_paginacion_entrada(NXK_RAIZ_KERNEL,a)&~UINT64_C(0x60))==
+               (guarda ? 0 : esperado),97);
+    }
+    informar("PILAS AP DINAMICAS OK\n");
     for (unsigned i=1;i<total;++i) {
         uint32_t base=base_pila(i);
-        if (nxk_paginacion_nx()) ((uint64_t *)(uintptr_t)tabla)[base>>12]=0;
-        else ((uint32_t *)(uintptr_t)tabla)[base>>12]=0;
         *(volatile uint32_t *)(base+4096)=MARCA^i;
-        nxk_pilas_ap[fisicos[i]]=base+0x4000;
+        nxk_pilas_ap[fisicos[i]]=base+NXK_PILA_AP_BYTES;
     }
     nxk_tlb_cargar(NXK_RAIZ_KERNEL);
     salida(0x21,255); salida(0xa1,255);
