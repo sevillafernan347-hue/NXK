@@ -35,22 +35,47 @@ static struct tarea *buscar(uint32_t id) {
     if (i>=NXK_TAREAS_MAX || tareas[i].estado==NXK_TAREA_LIBRE || tareas[i].id!=id) return 0;
     return &tareas[i];
 }
-struct mutex_kernel { uint32_t generacion, id, propietario, abandonado, irrecuperable, activo; };
+struct mutex_kernel {
+    uint32_t generacion, id, propietario, abandonado, irrecuperable, activo;
+    /* Una tarea solo puede bloquearse una vez. Conservar el ID completo
+     * evita confundir una espera con la siguiente generación del slot. */
+    uint32_t cola[NXK_TAREAS_MAX], cantidad;
+};
 static struct mutex_kernel mutexes[NXK_MUTEX_MAX];
 static struct mutex_kernel *buscar_mutex(uint32_t id) {
     unsigned i=(id&255u)-1u;
     return i<NXK_MUTEX_MAX && mutexes[i].activo && mutexes[i].id==id ? &mutexes[i] : 0;
 }
-static void despertar_mutex(uint32_t id) {
-    for (unsigned i=0;i<NXK_TAREAS_MAX;++i)
-        if (tareas[i].estado==NXK_TAREA_ESPERANDO_MUTEX && tareas[i].espera_mutex==id)
-            tareas[i].estado=NXK_TAREA_LISTA;
+/* Reservar no transfiere propiedad. Si se cancela al primero antes de
+ * reanudarlo, el siguiente hereda el turno sin provocar otro abandono. */
+static void avisar_mutex(struct mutex_kernel *m) {
+    if (m->propietario) return;
+    for (unsigned i=0;i<m->cantidad;++i) {
+        struct tarea *t=buscar(m->cola[i]);
+        if (t && t->estado==NXK_TAREA_ESPERANDO_MUTEX && t->espera_mutex==m->id)
+            t->estado=NXK_TAREA_LISTA;
+        /* Si ya no hay reparación posible, todos deben recibir el error. */
+        if (!m->irrecuperable) break;
+    }
+}
+/* Cola compacta, sin índices circulares ni contadores de turnos que agotar. */
+static void retirar_mutex(struct tarea *t) {
+    struct mutex_kernel *m=buscar_mutex(t->espera_mutex);
+    t->espera_mutex=0;
+    if (!m) return;
+    for (unsigned i=0;i<m->cantidad;++i) {
+        if (m->cola[i]!=t->id) continue;
+        for (unsigned j=i+1;j<m->cantidad;++j) m->cola[j-1]=m->cola[j];
+        m->cola[--m->cantidad]=0;
+        if (!i) avisar_mutex(m);
+        return;
+    }
 }
 static void abandonar_mutexes(uint32_t propietario) {
     for (unsigned i=0;i<NXK_MUTEX_MAX;++i) {
         struct mutex_kernel *m=&mutexes[i];
         if (m->activo && m->propietario==propietario) {
-            m->propietario=0; m->abandonado=1; despertar_mutex(m->id);
+            m->propietario=0; m->abandonado=1; avisar_mutex(m);
         }
     }
 }
@@ -77,7 +102,8 @@ static int crea_ciclo(struct tarea *origen,struct tarea *destino) {
 /* Publicar resultado antes de despertar a observadores. Sus referencias
  * se mantienen hasta reanudar o cancelar, para impedir reutilizar el destino. */
 static void terminar(struct tarea *t,uint32_t estado,uint32_t codigo) {
-    t->resultado=codigo; t->espera_fin=t->espera_envio=t->espera_semaforo=t->espera_mutex=0; t->estado=estado;
+    if (t->espera_mutex) retirar_mutex(t);
+    t->resultado=codigo; t->espera_fin=t->espera_envio=t->espera_semaforo=0; t->estado=estado;
     abandonar_mutexes(t->id);
     for (unsigned i=0;i<NXK_TAREAS_MAX;++i)
         if ((tareas[i].estado==NXK_TAREA_ESPERANDO_FIN && tareas[i].espera_fin==t->id) ||
@@ -316,40 +342,48 @@ int nxk_semaforo_destruir(uint32_t id) {
     if (referencias_semaforo(id)) return -3;
     s->activo=0; s->valor=s->maximo=0; return 0;
 }
-static unsigned referencias_mutex(uint32_t id) {
-    unsigned n=0; for (unsigned i=0;i<NXK_TAREAS_MAX;++i) if (tareas[i].espera_mutex==id) ++n;
-    return n;
-}
 int nxk_mutex_crear(uint32_t *id) {
     if (!id) return -1;
     for (unsigned i=0;i<NXK_MUTEX_MAX;++i) {
         struct mutex_kernel *m=&mutexes[i];
         if (m->activo || m->generacion==0xffffffu) continue;
         ++m->generacion; m->id=(m->generacion<<8)|(i+1);
-        m->propietario=m->abandonado=m->irrecuperable=0; m->activo=1; *id=m->id; return 0;
+        m->propietario=m->abandonado=m->irrecuperable=m->cantidad=0; m->activo=1; *id=m->id; return 0;
     }
     return -2;
 }
 int nxk_mutex_consultar(uint32_t id,struct nxk_mutex_info *salida) {
     struct mutex_kernel *m=buscar_mutex(id); if (!m || !salida) return -1;
     salida->id=m->id; salida->propietario=m->propietario; salida->abandonado=m->abandonado;
-    salida->irrecuperable=m->irrecuperable; salida->esperadores=referencias_mutex(id); return 0;
+    salida->irrecuperable=m->irrecuperable; salida->esperadores=m->cantidad; return 0;
 }
 int nxk_mutex_adquirir(uint32_t id,uint32_t ticks) {
     if (actual>=NXK_TAREAS_MAX || ticks>0x7fffffffu || !interrupciones()) return -1;
-    struct tarea *t=&tareas[actual]; uint32_t inicio=nxk_reloj_ticks();
-    for (;;) {
-        struct mutex_kernel *m=buscar_mutex(id); if (!m) return -1;
-        if (m->irrecuperable) return -5;
-        if (!m->propietario) { m->propietario=t->id; return m->abandonado ? 2 : 0; }
-        if (m->propietario==t->id) { incrementar(&t->metricas.ciclos); return -2; }
+    struct tarea *t=&tareas[actual];
+    struct mutex_kernel *m=buscar_mutex(id);
+    if (!m) return -1;
+    if (m->irrecuperable) return -5;
+    if (m->propietario==t->id) { incrementar(&t->metricas.ciclos); return -2; }
+    if (m->propietario || m->cantidad) {
         if (!ticks) return 1;
-        if ((uint32_t)(nxk_reloj_ticks()-inicio)>=ticks) { incrementar(&t->metricas.plazos); return 1; }
         if (crea_ciclo(t,buscar(m->propietario))) { incrementar(&t->metricas.ciclos); return -4; }
-        incrementar(&t->metricas.esperas_mutex); t->espera_mutex=id;
-        t->despertar=inicio+ticks; t->estado=NXK_TAREA_ESPERANDO_MUTEX;
-        nxk_cambiar_tarea(&t->pila,principal); t->espera_mutex=0;
+        if (m->cantidad>=NXK_TAREAS_MAX) return -1;
+        m->cola[m->cantidad++]=t->id;
+        incrementar(&t->metricas.esperas_mutex);
+        t->espera_mutex=id; t->despertar=nxk_reloj_ticks()+ticks;
+        t->estado=NXK_TAREA_ESPERANDO_MUTEX;
+        nxk_cambiar_tarea(&t->pila,principal);
+        /* La referencia impide destruir el objeto mientras se espera.
+         * Solo despiertan el turno reservado, el plazo o el error terminal. */
+        if (m->irrecuperable) { retirar_mutex(t); return -5; }
+        if (m->propietario || !m->cantidad || m->cola[0]!=t->id) {
+            retirar_mutex(t); incrementar(&t->metricas.plazos); return 1;
+        }
     }
+    /* Publicar primero la propiedad impide despertar al segundo al salir. */
+    m->propietario=t->id;
+    if (t->espera_mutex) retirar_mutex(t);
+    return m->abandonado ? 2 : 0;
 }
 int nxk_mutex_consistente(uint32_t id) {
     struct mutex_kernel *m=buscar_mutex(id); if (!m || actual>=NXK_TAREAS_MAX) return -1;
@@ -361,11 +395,11 @@ int nxk_mutex_liberar(uint32_t id) {
     struct mutex_kernel *m=buscar_mutex(id); if (!m || actual>=NXK_TAREAS_MAX) return -1;
     if (m->propietario!=tareas[actual].id) return -2;
     if (m->abandonado) m->irrecuperable=1;
-    m->propietario=0; despertar_mutex(id); return 0;
+    m->propietario=0; avisar_mutex(m); return 0;
 }
 int nxk_mutex_destruir(uint32_t id) {
     struct mutex_kernel *m=buscar_mutex(id); if (!m) return -1;
-    if (m->propietario || referencias_mutex(id)) return -3;
+    if (m->propietario || m->cantidad) return -3;
     m->activo=0; m->abandonado=m->irrecuperable=0; return 0;
 }
 /* El modo por turnos comparte las verificaciones y el cursor circular.

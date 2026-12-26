@@ -77,6 +77,7 @@ if ($Architecture -eq 'x86') {
     if (!$log.Contains('NXK: SALUD OK')) { throw "Fallo de integridad de memoria en $modo. Consulta $out." }
     $paginacion = if ($modo -eq 'Pae') { 'NXK: PAGINACION PAE NX' } else { 'NXK: PAGINACION CLASICA' }
     if (!$log.Contains($paginacion)) { throw "Paginacion incorrecta en $cpu con $size MiB. Se esperaba $paginacion." }
+    if (!$log.Contains('NXK: MUTEX FIFO OK')) { throw 'Fallo de orden y cancelacion de mutex.' }
     if (!$log.Contains('NXK: MUTEX ROBUSTOS OK')) { throw 'Fallo de propiedad y recuperacion de mutex.' }
     if (!$log.Contains('NXK: SEMAFOROS OK')) { throw 'Fallo de sincronizacion con semaforos.' }
     if (!$log.Contains('NXK: METRICAS TAREAS OK')) { throw 'Fallo de contadores del planificador.' }

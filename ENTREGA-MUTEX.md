@@ -40,7 +40,11 @@ No recupera fallos fatales del kernel ni deshace efectos sobre dispositivos.
 Nuevo estado ESPERANDO_MUTEX, plazo original fijo menor de 2^31 ticks y
 reintento sin alargar el plazo. Mutex libre/abandono/irrecuperable al reanudar
 prima sobre el vencimiento. Cancelar un esperador elimina su referencia sin
-ejecutar su continuacion. No hay cola FIFO estricta ni herencia de prioridades.
+ejecutar su continuación. Desde 0.0.67 el relevo es FIFO. Mientras
+haya una reserva, el mutex se considera ocupado para las demás tareas,
+incluso las que intenten adquirirlo con plazo cero. Una tarea en espera
+conserva su referencia hasta reanudarse o ser cancelada. No se implementa
+herencia de prioridades. [Detalles del relevo](ENTREGA-MUTEX-FIFO.md).
 
 El detector sigue al propietario cuando encuentra una espera de mutex. Puede
 rechazar cadenas que mezclen mutex, envio con buzon lleno y esperar_fin. Los
@@ -49,13 +53,15 @@ Las tareas listas tras evento o timeout no prolongan cadenas bloqueadas.
 
 El resumen del planificador y listar muestran las esperas de mutex. Estadisticas
 agrega esperas_mutex saturado; registros de metricas totales pasan a 384 bytes.
-La tabla mutex usa 192 bytes estaticos, sin reservas nuevas de heap o pilas.
+Con la cola, la tabla de ocho mutex ocupa 480 bytes estáticos en x86.
+No se reservan pilas ni heap para las colas.
 
 ## Verlo en NXK
 
 ```
 version
 mutex
+mutex cola
 mutex recuperar
 tareas resumen
 tareas estadisticas

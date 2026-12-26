@@ -1,7 +1,11 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.66** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.67** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+En x86, los mutex del kernel reservan el siguiente turno por orden de
+llegada. Prueba `mutex` y `mutex cola` en la consola.
+[Cómo funciona la cola y qué ocurre si se cancela una tarea](ENTREGA-MUTEX-FIFO.md).
 
 En x86, `persistencia listar anterior` muestra la copia previa.
 `persistencia recuperar anterior nota rescate` trae solo el archivo

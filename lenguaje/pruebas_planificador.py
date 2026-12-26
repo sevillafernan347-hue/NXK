@@ -62,6 +62,8 @@ with log.open('wb',buffering=0) as salida:
         if len(set(ids))!=8 or any(int(a) for _,_,a in primeras):raise RuntimeError('IDs o estado inicial incorrectos')
         if any(any(r[1:]) for r in metricas()):raise RuntimeError('Contadores iniciales distintos de cero')
         usado=heap()
+        comando('mutex cola',b'Hay tareas registradas. Conservadas sin cambios.')
+        if listar('lista',8)!=primeras:raise RuntimeError('La prueba FIFO alteró el lote activo')
         comando('tareas preparar',b'No se pudo preparar')
         # El comando antiguo no debe sobrescribir un lote que ocupa los ocho slots.
         comando('tareas',b'Tareas no disponibles o fallo.')
@@ -111,6 +113,10 @@ with log.open('wb',buffering=0) as salida:
         for _ in range(3):comando('semaforos',b'Ocho tareas compartieron un recurso; 32 operaciones verificadas.')
         for _ in range(3):comando('mutex',b'Ocho tareas con propietario: 32 operaciones protegidas por mutex.')
         for _ in range(3):comando('mutex recuperar',b'Abandono detectado; datos reparados y mutex consistente.')
+        # Superar el número de mutex y tareas para detectar referencias huérfanas.
+        for _ in range(12):
+            comando('mutex cola',b'Mutex FIFO: relevo, cancelacion y error terminal verificados.')
+        resumen((0,0,0,8,98304,0),(0,0,0,0,0,0,0,0,8))
         memoria_antes=comando('mem')
         for _ in range(3):comando('espacios',b'Cuatro espacios privados verificados; paginas devueltas.')
         if comando('mem')!=memoria_antes:raise RuntimeError('Espacios alteran paginas, heap o guardas')

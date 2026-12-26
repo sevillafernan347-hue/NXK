@@ -25,6 +25,8 @@ CARGA = (
     ("proceso preempcion", b"Preempcion: bucle suspendido, otro proceso completo y registros conservados."),
     ("proceso dependencias", b"Dependencias: resultado42 recibido y liberacion anticipada protegida."),
     ("proceso canales", b"Canales IPC: cola, permisos y ciclo de vida verificados."),
+    ("mutex", b"Ocho tareas con propietario: 32 operaciones protegidas por mutex."),
+    ("mutex cola", b"Mutex FIFO: relevo, cancelacion y error terminal verificados."),
     ("mutex recuperar", b"Abandono detectado; datos reparados y mutex consistente."),
     ("semaforos", b"Ocho tareas compartieron un recurso; 32 operaciones verificadas."),
 )

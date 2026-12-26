@@ -1,6 +1,11 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.66. En x86 se pueden listar las dos generaciones
+Versión de desarrollo 0.0.67. Las tareas cooperativas x86 esperan por
+orden de llegada cuando un mutex está ocupado. La cancelación de una tarea
+con turno reservado entrega la reserva a la siguiente.
+[Alcance y pruebas](ENTREGA-MUTEX-FIFO.md).
+
+En x86 se pueden listar las dos generaciones
 de NXPD1 y rescatar un archivo sin sustituir los demás. El planificador
 cooperativo admite límites por activaciones además de los plazos por reloj.
 [Guía y límites](ENTREGA-RECUPERACION-SELECTIVA.md).

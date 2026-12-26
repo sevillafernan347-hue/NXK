@@ -568,7 +568,7 @@ void kernel_main(void) {
     if (nxk_tareas_probar_limites()) { print("NXK: PILAS FAIL\n"); out8(0xf4,0x11); nxk_es_detener(); }
     int resultado_mutex=nxk_mutex_probar();
     if (resultado_mutex) { print("NXK: MUTEX FAIL "); number((unsigned)resultado_mutex); put('\n'); out8(0xf4,0x11); nxk_es_detener(); }
-    print("NXK: MUTEX ROBUSTOS OK\n");
+    print("NXK: MUTEX ROBUSTOS OK\nNXK: MUTEX FIFO OK\n");
     int resultado_semaforos=nxk_semaforos_probar();
     if (resultado_semaforos) { print("NXK: SEMAFOROS FAIL "); number((unsigned)resultado_semaforos); put('\n'); out8(0xf4,0x11); nxk_es_detener(); }
     print("NXK: SEMAFOROS OK\n");
@@ -720,7 +720,7 @@ void kernel_main(void) {
             line[length] = 0;
             if (nxk_equal(line, "help")) print("help | version | mem | salud | tiempo | semaforos | mutex | tareas | usuario | usuario fallos | archivos | discos | discos estado | espacios | pci | pci red | pci almacenamiento | halt\nejecutar hola.nxe | ejecutar hola.exe\nproceso resumen | proceso dependencias | proceso dormir | proceso preempcion | proceso demo | proceso cargar nombre.nxe | proceso cargar-amplio nombre.nxe | proceso listar | proceso paso ID\nproceso ejecutar | proceso liberar ID\nproceso enviar ID VALOR | proceso cancelar ID\nproceso permisos ID MASCARA\nproceso memoria ID LIMITE\nproceso proteger ID BASE CANTIDAD ESCRITURA\nproceso destinos ID [ID1,ID2]\nproceso archivos ID [nombre1,nombre2]\nusuario espacios | usuario listar | usuario cargar archivo.nxe | usuario turno ID | usuario liberar ID\nusuario estado | usuario historial | usuario nulo | usuario bucle | usuario texto | usuario nextry\nejecutar usuario nombre.nxe\nvolumen montar | volumen estado | volumen desmontar | volumen listar | volumen leer nombre\n"
 #if defined(__i386__)
-                "proceso cargar-extendido nombre.nxe\nvolumen montar anterior | volumen verificar | discos reiniciar\nproceso canales | tareas turno\nvolumen iniciar nombre | volumen paso | volumen progreso | volumen cancelar\nproceso ejecutar N (1..1024)\n"
+                "proceso cargar-extendido nombre.nxe\nvolumen montar anterior | volumen verificar | discos reiniciar\nproceso canales | tareas turno | mutex cola\nvolumen iniciar nombre | volumen paso | volumen progreso | volumen cancelar\nproceso ejecutar N (1..1024)\n"
 #endif
                 "escribir nombre texto | agregar nombre texto\nleer nombre | archivo info nombre | borrar nombre | renombrar nombre nuevo\ncopiar origen destino (a RAM, sin reemplazar)\npersistencia guardar | persistencia cargar (reemplaza RAM)"
 #if defined(__i386__)
@@ -1219,6 +1219,14 @@ void kernel_main(void) {
             else if (nxk_equal(line, "usuario")) {
                 print(nxk_usuario_demo() ? "Modo usuario no disponible o fallo.\n" : "Programa ring3 termino con 42; control devuelto al kernel.\n");
             }
+#if defined(__i386__)
+            else if (nxk_equal(line,"mutex cola")) {
+                int r=nxk_mutex_cola_demo();
+                print(!r ? "Mutex FIFO: relevo, cancelacion y error terminal verificados.\n" :
+                      r==-1 ? "Hay tareas registradas. Conservadas sin cambios.\n" :
+                              "Fallo al comprobar la cola del mutex.\n");
+            }
+#endif
             else if (nxk_equal(line,"mutex recuperar")) {
                 print(nxk_mutex_recuperacion_demo() ? "No se pudo recuperar el mutex.\n" : "Abandono detectado; datos reparados y mutex consistente.\n");
             }

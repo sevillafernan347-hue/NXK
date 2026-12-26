@@ -3,6 +3,14 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.67 · Espera ordenada de mutex en x86
+
+- Liberar un mutex reserva el turno para la primera tarea en espera.
+  Si se cancela, la reserva pasa a la siguiente sin perder el estado de abandono.
+- La consola incluye `mutex cola` para verificar la cancelación de una reserva
+  y la notificación de errores a todas las tareas afectadas.
+- [Pruebas, memoria y restricciones](ENTREGA-MUTEX-FIFO.md).
+
 ## v0.0.66 · Recuperación individual y turnos cooperativos en x86
 
 - Listado de archivos y tamaños por generación NXPD1 y recuperación bajo
