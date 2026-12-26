@@ -39,6 +39,15 @@ un archivo en RAM no lo guarda automaticamente. No hay montaje NXPD1 automatico.
 `-Volumen` NXFS y `-Persistencia` son excluyentes porque ambos usan el esclavo IDE.
 El lector NXFS existente sigue siendo de solo lectura y se rechaza para guardar.
 
+## Recuperar un archivo en x86
+
+Usa `persistencia listar` y `persistencia listar anterior` para ver
+generación, nombres y tamaños. Para copiar solo un archivo a RAM, indica
+`actual` o `anterior`, el nombre en disco y un nombre libre. Por ejemplo,
+`persistencia recuperar actual nota copia`. La orden rechaza destinos
+ocupados y conserva el resto de la RAM. La copia se perderá al reiniciar
+si no se guarda. [Ejemplo completo](ENTREGA-RECUPERACION-SELECTIVA.md).
+
 ## Comprobar los cambios y recuperar el respaldo en x86
 
 Antes de cargar, usa `persistencia comparar`. Compara con la generación más

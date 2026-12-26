@@ -20,13 +20,19 @@ static uint32_t u32(const unsigned char *p) { return p[0]|(uint32_t)p[1]<<8|(uin
 static void poner(unsigned char *p,uint32_t n) { for (unsigned i=0;i<4;++i) p[i]=(unsigned char)(n>>(i*8)); }
 static uint32_t huella(const unsigned char *p,unsigned n) { uint32_t h=2166136261u; while(n--) h=(h^*p++)*16777619u; return h; }
 static int cero(const unsigned char *p,unsigned n) { while(n--) if (*p++) return 0; return 1; }
-static int nombre(const unsigned char *p) {
+/* Las cadenas de la consola terminan en NUL sin relleno obligatorio. */
+static unsigned longitud_nombre(const unsigned char *p) {
+    if (!p) return 0;
     for (unsigned j=0;j<24;++j) {
         unsigned c=p[j];
-        if (!c) return j && cero(p+j,24-j);
+        if (!c) return j;
         if (!((c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-')) return 0;
     }
     return 0;
+}
+static int nombre(const unsigned char *p) {
+    unsigned n=longitud_nombre(p);
+    return n && cero(p+n,24-n);
 }
 /* Retorna cantidad o -1. Exige formato canonico antes de importar RAM. */
 static int validar_datos(unsigned banco) {
@@ -251,15 +257,60 @@ static int guardar(int reparar) {
 }
 int nxk_persistencia_guardar(void) { return guardar(0); }
 int nxk_persistencia_reparar(void) { return guardar(1); }
-static int cargar(int anterior) {
+static int seleccionar(int anterior,int *banco) {
+    if (anterior!=0 && anterior!=1) return NXK_ARGUMENTO_INVALIDO;
     if (nxk_tarea_actual()) return -7;
     if (pendiente.nueva) return NXK_PERSISTENCIA_INCIERTA;
     int actual,r=inspeccionar(&actual); if (r) return r;
-    if (actual<0) return 1;
-    if (anterior) {
-        if (!validos[1-actual]) return 1;
-        actual=1-actual;
+    if (actual<0 || (anterior && !validos[1-actual])) return NXK_SIN_COPIA;
+    *banco=anterior ? 1-actual : actual;
+    return 0;
+}
+int nxk_persistencia_listar(int anterior,struct nxk_catalogo_persistencia *salida) {
+    if (!salida) return NXK_ARGUMENTO_INVALIDO;
+    int banco,r=seleccionar(anterior,&banco);
+    if (r) return r;
+    /* Ambos bancos ya se leyeron. No publicar un listado parcial por fallo ATA. */
+    memset(salida,0,sizeof(*salida));
+    salida->generacion=generaciones[banco];
+    for (unsigned i=0;i<8;++i) {
+        const unsigned char *p=datos[banco]+512*i;
+        if (!p[0]) continue;
+        unsigned j=salida->cantidad++;
+        memcpy(salida->archivos[j].nombre,p,24);
+        salida->archivos[j].longitud=u32(p+24);
     }
+    return 0;
+}
+int nxk_persistencia_recuperar(int anterior,const char *origen,const char *destino) {
+    unsigned n=longitud_nombre((const unsigned char *)destino);
+    if (!n || !longitud_nombre((const unsigned char *)origen)) return NXK_ARGUMENTO_INVALIDO;
+    int banco,r=seleccionar(anterior,&banco);
+    if (r) return r;
+    const unsigned char *registro=0;
+    for (unsigned i=0;i<8;++i) {
+        const unsigned char *p=datos[banco]+512*i;
+        if (nxk_equal(origen,(const char *)p)) { registro=p; break; }
+    }
+    if (!registro) return NXK_SIN_ARCHIVO;
+    /* Preparar en el búfer existente. Buscar colisiones incluso después del
+     * primer hueco y publicar una sola vez con la validación de RAMFS. */
+    if (nxk_archivos_exportar(imagen)) return -6;
+    struct nxk_archivo_imagen *libre=0;
+    for (unsigned i=0;i<8;++i) {
+        if (nxk_equal(destino,imagen[i].nombre)) return NXK_DESTINO_OCUPADO;
+        if (!libre && !imagen[i].nombre[0]) libre=&imagen[i];
+    }
+    if (!libre) return NXK_RAM_LLENA;
+    memset(libre,0,sizeof(*libre));
+    memcpy(libre->nombre,destino,n);
+    libre->longitud=u32(registro+24);
+    memcpy(libre->datos,registro+32,libre->longitud);
+    return nxk_archivos_importar(imagen) ? -6 : 0;
+}
+static int cargar(int anterior) {
+    int actual,r=seleccionar(anterior,&actual);
+    if (r) return r;
     memset(imagen,0,sizeof(imagen));
     for (unsigned i=0;i<8;++i) {
         const unsigned char *p=datos[actual]+i*512;

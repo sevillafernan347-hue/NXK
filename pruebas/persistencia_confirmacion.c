@@ -22,7 +22,7 @@ static enum fallo fallo;
 static unsigned objetivo,cortar_en,bytes_corte,fallar_barrera;
 static unsigned barreras, escrituras, lecturas, importaciones, exportaciones, tarea;
 static unsigned barrera_lectura=1;
-static int error_lectura,error_barrera;
+static int error_lectura,error_barrera,error_importacion,error_exportacion;
 
 static void poner32(unsigned char *p,uint32_t n) {
     for (unsigned i=0;i<4;++i) p[i]=(unsigned char)(n>>(i*8));
@@ -42,10 +42,12 @@ uint32_t nxk_tarea_actual(void) { return tarea; }
 int nxk_equal(const char *a,const char *b) { return !strcmp(a,b); }
 int nxk_archivos_exportar(struct nxk_archivo_imagen *salida) {
     ++exportaciones;
+    if (error_exportacion) return -1;
     memcpy(salida,ram,sizeof(ram));
     return 0;
 }
 int nxk_archivos_importar(const struct nxk_archivo_imagen *entrada) {
+    if (error_importacion) return -3;
     memcpy(ram,entrada,sizeof(ram));
     ++importaciones;
     return 0;
@@ -120,6 +122,9 @@ static void comprobar(enum fallo modo,int esperado,const char *contenido) {
     struct nxk_diferencias d={0};
     assert(nxk_persistencia_comparar(&d)==NXK_PERSISTENCIA_INCIERTA);
     assert(nxk_persistencia_reparar()==NXK_PERSISTENCIA_INCIERTA);
+    struct nxk_catalogo_persistencia c={0};
+    assert(nxk_persistencia_listar(0,&c)==NXK_PERSISTENCIA_INCIERTA);
+    assert(nxk_persistencia_recuperar(0,"nota","otra")==NXK_PERSISTENCIA_INCIERTA);
     assert(estado.actual==42 && estado.anterior==43);
     assert(nxk_persistencia_cargar()==NXK_PERSISTENCIA_INCIERTA);
     assert(nxk_persistencia_guardar()==NXK_PERSISTENCIA_INCIERTA);
@@ -362,6 +367,76 @@ static void reparaciones(void) {
     assert(!nxk_persistencia_cargar() && !strcmp((char *)ram[0].datos,"anterior"));
     printf("NXPD1 reparacion bidireccional: %u cortes y reintentos OK\n",casos);
 }
+/* La operación selectiva conserva la RAM y el disco si falla cualquier fase. */
+static void selectiva(void) {
+    preparar();
+    struct nxk_catalogo_persistencia c={0};
+    c.cantidad=99;
+    assert(nxk_persistencia_listar(0,0)==NXK_ARGUMENTO_INVALIDO);
+    assert(nxk_persistencia_listar(2,&c)==NXK_ARGUMENTO_INVALIDO);
+    assert(nxk_persistencia_recuperar(-1,"nota","otra")==NXK_ARGUMENTO_INVALIDO);
+    const char *malos[]={0,"","a b","A","/","123456789012345678901234"};
+    for (unsigned i=0;i<sizeof(malos)/sizeof(*malos);++i) {
+        assert(nxk_persistencia_recuperar(0,malos[i],"otra")==NXK_ARGUMENTO_INVALIDO);
+        assert(nxk_persistencia_recuperar(0,"nota",malos[i])==NXK_ARGUMENTO_INVALIDO);
+    }
+    tarea=1;
+    assert(nxk_persistencia_listar(0,&c)==-7);
+    assert(nxk_persistencia_recuperar(0,"nota","otra")==-7 && !lecturas);
+    tarea=0;
+    assert(nxk_persistencia_listar(1,&c)==NXK_SIN_COPIA);
+    assert(nxk_persistencia_recuperar(1,"nota","otra")==NXK_SIN_COPIA);
+    /* Lectura fallida del último sector del otro banco. */
+    barrera_lectura=0; fallo=LECTURA_DATOS; objetivo=18;
+    assert(nxk_persistencia_listar(0,&c)==-4 && c.cantidad==99);
+    assert(nxk_persistencia_recuperar(0,"nota","otra")==-4);
+    fallo=NINGUNO;
+    assert(nxk_persistencia_recuperar(0,"ausente","otra")==NXK_SIN_ARCHIVO);
+    assert(!importaciones && !exportaciones && !escrituras);
+    assert(!nxk_persistencia_listar(0,&c) && c.generacion==1 && c.cantidad==1);
+    assert(!strcmp(c.archivos[0].nombre,"nota") && c.archivos[0].longitud==8);
+    ram[7]=ram[0];
+    memset(&ram[0],0,sizeof(ram[0]));
+    struct nxk_archivo_imagen antes[8];
+    memcpy(antes,ram,sizeof(antes));
+    assert(nxk_persistencia_recuperar(0,"nota","nota")==NXK_DESTINO_OCUPADO);
+    error_exportacion=1;
+    assert(nxk_persistencia_recuperar(0,"nota","otra")==-6);
+    error_exportacion=0; error_importacion=1;
+    assert(nxk_persistencia_recuperar(0,"nota","otra")==-6);
+    error_importacion=0;
+    assert(!memcmp(ram,antes,sizeof(ram)) && !importaciones && !escrituras && !barreras);
+    assert(!nxk_persistencia_recuperar(0,"nota","otra"));
+    assert(!strcmp(ram[0].nombre,"otra") && !strcmp((char *)ram[0].datos,"anterior"));
+    assert(!memcmp(ram+1,antes+1,7*sizeof(*ram)) && importaciones==1);
+    assert(!memcmp(anterior,cache,sizeof(cache)));
+    /* Registros dispersos, nombre máximo, archivo vacío y NUL interno. */
+    const char *largo="12345678901234567890123";
+    memcpy(ram[0].nombre,largo,24);
+    ram[0].longitud=256;
+    for (unsigned i=0;i<256;++i) ram[0].datos[i]=(unsigned char)i;
+    memset(ram[7].datos,0,256);
+    ram[7].longitud=0;
+    assert(!nxk_persistencia_guardar());
+    escrituras=barreras=0;
+    memset(ram,0,sizeof(ram));
+    assert(!nxk_persistencia_listar(0,&c) && c.generacion==2 && c.cantidad==2);
+    assert(c.archivos[0].longitud==256 && !strcmp(c.archivos[0].nombre,largo));
+    assert(!c.archivos[1].longitud && !strcmp(c.archivos[1].nombre,"nota"));
+    assert(!nxk_persistencia_recuperar(0,largo,largo));
+    for (unsigned i=0;i<256;++i) assert(ram[0].datos[i]==i);
+    assert(!nxk_persistencia_recuperar(0,"nota","vacia") && !ram[1].longitud);
+    for (unsigned i=2;i<8;++i) {
+        char s[]="n0";
+        s[1]=(char)('0'+i);
+        assert(!nxk_persistencia_recuperar(1,"nota",s));
+        assert(!strcmp((char *)ram[i].datos,"anterior"));
+    }
+    memcpy(antes,ram,sizeof(ram));
+    assert(nxk_persistencia_recuperar(0,"nota","nueve")==NXK_RAM_LLENA);
+    assert(!memcmp(ram,antes,sizeof(ram)) && !escrituras && !barreras);
+    puts("NXPD1 catalogo y recuperacion selectiva sin sobrescritura OK");
+}
 int main(void) {
     memcpy(cache[0],"NXPD0001",8);
     poner32(cache[0]+8,1); poner32(cache[0]+12,SECTORES);
@@ -372,6 +447,7 @@ int main(void) {
     archivo("anterior");
     assert(!nxk_persistencia_guardar());
     memcpy(anterior,estable,sizeof(anterior));
+    selectiva();
     comparar();
     barrera_destino();
     reparaciones();

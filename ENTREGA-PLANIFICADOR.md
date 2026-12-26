@@ -7,6 +7,14 @@ por ticks entre cesiones. No modifica NXE, INT 0x81 ni el cambio NEXTRY ASM.
 La organizacion y las pruebas se implementan como puente C. Las pilas tienen
 pagina de guarda y se reutilizan; no se expone todavia a aplicaciones CPL3.
 
+## Turnos de consola desde 0.0.66
+
+En x86, `tareas turno` pide una activación a `nxk_tareas_despachar`.
+Vuelve de inmediato si no hay tareas listas. `tareas paso` mantiene el
+presupuesto de un pulso y `tareas ejecutar` el de cien. Los tres modos
+comparten el cursor circular, el reloj de los plazos y las comprobaciones
+de pila e interrupciones. [Uso y pruebas](ENTREGA-RECUPERACION-SELECTIVA.md).
+
 ## Implementacion
 
 - kernel/planificador.c: registro de ocho tareas, rondas, esperas PIT, IDs,
@@ -29,7 +37,7 @@ buzon, sin tocar la guarda. Repetir lotes no consume mas heap ni mas guardas.
 Un sello y el rango de ESP se verifican antes y despues de cada despacho.
 Rechazar una pila guardada corrupta ocurre antes de ejecutar su callback.
 Una pagina de guarda contiene la escritura, pero un fallo de pila en ring0
-sigue siendo fatal; el comprobador no promete recuperar un kernel da�ado.
+sigue siendo fatal; el comprobador no promete recuperar un kernel dañado.
 
 Estados: libre, lista, ejecutando, dormida, terminada y cancelada. Las terminales
 se conservan para diagnostico hasta liberar. El cursor circular evita favorecer

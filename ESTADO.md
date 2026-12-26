@@ -1,6 +1,11 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.65. La consola x86 compara RAM con NXPD1,
+Versión de desarrollo 0.0.66. En x86 se pueden listar las dos generaciones
+de NXPD1 y rescatar un archivo sin sustituir los demás. El planificador
+cooperativo admite límites por activaciones además de los plazos por reloj.
+[Guía y límites](ENTREGA-RECUPERACION-SELECTIVA.md).
+
+La consola x86 compara RAM con NXPD1,
 recupera la generación anterior y reconstruye un respaldo vacío o dañado
 a partir de la copia válida. [Pruebas y límites](ENTREGA-ESTABILIDAD-V065.md).
 El arranque habitual conserva una CPU.

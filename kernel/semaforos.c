@@ -68,8 +68,8 @@ static int probar_lotes(void) {
         p.fallos || nxk_tarea_liberar(tarea) || nxk_semaforo_destruir(p.semaforo)) return 1;
     p.fase=0; p.plazo=100;
     if (nxk_semaforo_crear(1,3,&p.semaforo) || nxk_tarea_crear(tomar_lote,&p,&tarea) ||
-        nxk_tareas_ejecutar(1)!=1 || p.fase!=1 ||
-        nxk_semaforo_publicar_n(p.semaforo,1) || nxk_tareas_ejecutar(1)!=1 || p.fase!=1 ||
+        nxk_tareas_despachar(NXK_TAREAS_MAX)!=1 || p.fase!=1 ||
+        nxk_semaforo_publicar_n(p.semaforo,1) || nxk_tareas_despachar(NXK_TAREAS_MAX)!=1 || p.fase!=1 ||
         nxk_semaforo_consultar(p.semaforo,&i) || i.disponibles!=2 || i.esperadores!=1 ||
         nxk_semaforo_destruir(p.semaforo)!=-3 || nxk_semaforo_publicar_n(p.semaforo,1) ||
         nxk_tareas_ejecutar(100) || p.fase!=2 || p.retorno ||
@@ -82,7 +82,7 @@ static int probar_lotes(void) {
         nxk_tarea_liberar(tarea) || nxk_semaforo_destruir(p.semaforo)) return 3;
     p.fase=0; p.plazo=100;
     if (nxk_semaforo_crear(2,3,&p.semaforo) || nxk_tarea_crear(tomar_lote,&p,&tarea) ||
-        nxk_tareas_ejecutar(1)!=1 || nxk_tarea_cancelar(tarea) ||
+        nxk_tareas_despachar(NXK_TAREAS_MAX)!=1 || nxk_tarea_cancelar(tarea) ||
         nxk_semaforo_consultar(p.semaforo,&i) || i.disponibles!=2 || i.esperadores ||
         nxk_tarea_liberar(tarea) || nxk_semaforo_destruir(p.semaforo)) return 4;
     if (nxk_semaforo_crear(UINT32_MAX-1,UINT32_MAX,&p.semaforo) ||
@@ -121,14 +121,14 @@ int nxk_semaforos_probar(void) {
         nxk_tarea_liberar(tarea) || nxk_semaforo_destruir(p.semaforo)) return 9;
     p.fase=0; p.plazo=20;
     if (nxk_semaforo_crear(0,1,&p.semaforo) || nxk_tarea_crear(esperar_permiso,&p,&tarea) ||
-        nxk_tareas_ejecutar(1)!=1 || p.fase!=1 || nxk_semaforo_consultar(p.semaforo,&info) ||
+        nxk_tareas_despachar(NXK_TAREAS_MAX)!=1 || p.fase!=1 || nxk_semaforo_consultar(p.semaforo,&info) ||
         info.esperadores!=1 || nxk_semaforo_destruir(p.semaforo)!=-3 ||
         nxk_semaforo_publicar(p.semaforo) || nxk_semaforo_destruir(p.semaforo)!=-3 ||
         nxk_tareas_ejecutar(100) || p.fase!=2 || p.retorno || nxk_semaforo_consultar(p.semaforo,&info) ||
         info.disponibles || info.esperadores || nxk_tarea_liberar(tarea) || nxk_semaforo_destruir(p.semaforo)) return 10;
     p.fase=0;
     if (nxk_semaforo_crear(0,1,&p.semaforo) || nxk_tarea_crear(esperar_permiso,&p,&tarea) ||
-        nxk_tareas_ejecutar(1)!=1 || p.fase!=1 || nxk_tarea_cancelar(tarea) ||
+        nxk_tareas_despachar(NXK_TAREAS_MAX)!=1 || p.fase!=1 || nxk_tarea_cancelar(tarea) ||
         nxk_semaforo_destruir(p.semaforo) || nxk_tareas_ejecutar(100) || p.fase!=1 || nxk_tarea_liberar(tarea)) return 11;
     size_t usado=nxk_heap_used(); uint32_t guardas=nxk_paginacion_guardas();
     if (nxk_semaforos_demo() || nxk_semaforos_demo() || nxk_heap_used()!=usado ||

@@ -7,13 +7,20 @@ carpeta=raiz/'build/x86/persistencia-pruebas'; carpeta.mkdir(exist_ok=True)
 arranque=raiz/'build/x86/nxk.img'; original=arranque.read_bytes()
 numero=0
 class Maquina:
-    def __init__(self,disco):self.disco=disco
+    def __init__(self,disco,fallo=None):
+        self.ruta=disco.as_posix()
+        if fallo:
+            evento,sector=fallo
+            config=disco.with_suffix('.conf')
+            config.write_text(f'[inject-error]\nevent = "{evento}"\nerrno = "5"\n'
+                              f'sector = "{sector}"\nonce = "off"\n',encoding='ascii')
+            self.ruta=f'blkdebug:{config.relative_to(raiz).as_posix()}:{disco.relative_to(raiz).as_posix()}'
     def __enter__(self):
         global numero
         numero+=1; self.log=carpeta/f'caso-{numero}.log'; self.f=self.log.open('wb',buffering=0)
         self.p=subprocess.Popen([str(raiz/'tools/qemu/qemu-system-i386.exe'),'-machine','pc','-accel','tcg','-cpu','qemu32','-m','32M',
             '-drive',f'file={arranque.as_posix()},format=raw,if=ide,index=0,snapshot=on',
-            '-drive',f'file={self.disco.as_posix()},format=raw,if=ide,index=1,cache=writeback',
+            '-drive',f'file={self.ruta},format=raw,if=ide,index=1,cache=writeback',
             '-display','none','-serial','stdio','-monitor','none','-no-reboot'],cwd=raiz,
             stdin=subprocess.PIPE,stdout=self.f,stderr=self.f)
         try:self.esperar(0)
@@ -45,6 +52,8 @@ def comprobar(nombre,datos,esperado=b'ANTERIOR_0',fallo=False):
         if fallo:
             m.comando('persistencia estado',b'Persistencia fallo')
             m.comando('persistencia comparar',b'Persistencia fallo')
+            m.comando('persistencia listar',b'Persistencia fallo')
+            m.comando('persistencia recuperar actual f0 copia',b'Persistencia fallo')
             m.comando('persistencia reparar',b'Persistencia fallo')
             m.comando('persistencia cargar anterior',b'Persistencia fallo')
             m.comando('escribir testigo CONSERVADO',b'Archivo guardado')
@@ -73,6 +82,8 @@ with Maquina(p) as m:
     m.comando('persistencia cargar',b'Instantanea recuperada')
     m.comando('persistencia estado',b'NXPD1 actual=1 anterior=0')
     m.comando('persistencia cargar anterior',b'Sin copia anterior valida')
+    m.comando('persistencia listar anterior',b'Copia no disponible')
+    m.comando('persistencia recuperar anterior f0 copia',b'Copia no disponible')
     m.comando('discos reiniciar',b'Canal IDE reiniciado.')
     m.comando('leer f0',b'ANTERIOR_0')
     m.comando('persistencia cargar',b'Instantanea recuperada')
@@ -112,6 +123,62 @@ with Maquina(p) as m:
 assert p.read_bytes()==tercera
 print('PERSISTENCIA ambas direcciones y RAM anterior sin escritura: OK',flush=True)
 print('PERSISTENCIA reinicios, recuperacion IDE, 8 archivos, vacio y memoria estable: OK',flush=True)
+# Las dos generaciones tienen nombres iguales con contenidos distintos.
+p=imagen('selectiva',nueva)
+with Maquina(p) as m:
+    m.comando('escribir f0 EN_RAM',b'Archivo guardado')
+    for sufijo,gen,n in [('',2,7),(' anterior',1,10)]:
+        listado=m.comando('persistencia listar'+sufijo,f'generacion={gen} archivos=8'.encode())
+        for i in range(8):assert f'f{i}  {n} bytes'.encode() in listado
+    m.comando('persistencia recuperar actual f0 hoy',b'Archivo recuperado en RAM')
+    m.comando('persistencia recuperar anterior f0 ayer',b'Archivo recuperado en RAM')
+    m.comando('persistencia recuperar anterior f0 f0',b'El destino ya existe')
+    m.comando('persistencia recuperar actual f0 ayer',b'El destino ya existe')
+    m.comando('persistencia recuperar actual falta nueva',b'Archivo ausente')
+    for args in ('actual','actual f0','otra f0 a','actual f0 a b','actual f0 a/b','actual f0 '+'a'*24):
+        m.comando('persistencia recuperar '+args,b'Uso: persistencia recuperar')
+    for nombre,valor in [('f0',b'EN_RAM'),('hoy',b'NUEVO_0'),('ayer',b'ANTERIOR_0')]:
+        m.comando('leer '+nombre,valor)
+    m.comando('persistencia cargar',b'Instantanea recuperada')
+    m.comando('persistencia recuperar anterior f1 copia',b'RAM sin espacio')
+    m.comando('leer f1',b'NUEVO_1')
+assert p.read_bytes()==nueva
+print('PERSISTENCIA catalogos y rescate de ambas copias sin sobrescribir: OK',flush=True)
+
+p=imagen('selectiva-vacia',tercera)
+with Maquina(p) as m:
+    m.comando('persistencia listar',b'generacion=3 archivos=0')
+    m.comando('persistencia recuperar actual f7 copia',b'Archivo ausente')
+    m.comando('persistencia recuperar anterior f7 copia',b'Archivo recuperado')
+    m.comando('leer copia',b'NUEVO_7')
+assert p.read_bytes()==tercera
+print('PERSISTENCIA sin sustitucion entre generaciones: OK',flush=True)
+
+# Error de lectura en el último sector del banco B, con origen solicitado en A.
+p=imagen('ata-lectura',nueva)
+with Maquina(p,('read_aio',18)) as m:
+    m.comando('escribir testigo INTACTO',b'Archivo guardado')
+    salida=m.comando('persistencia listar anterior',b'Persistencia fallo; codigo 4')
+    assert b'generacion=' not in salida
+    m.comando('persistencia recuperar anterior f0 copia',b'Persistencia fallo; codigo 4')
+    m.comando('leer testigo',b'INTACTO')
+    m.comando('leer copia',b'No se pudo leer')
+assert p.read_bytes()==nueva
+print('PERSISTENCIA error ATA sin catalogo parcial ni cambio en RAM: OK',flush=True)
+
+# El primer sector de datos de B falla. A debe seguir recuperable al reiniciar.
+p=imagen('ata-escritura',antigua)
+with Maquina(p,('write_aio',11)) as m:
+    m.comando('escribir prueba NO_PUBLICAR',b'Archivo guardado')
+    m.comando('persistencia guardar',b'Persistencia fallo; codigo 4')
+    m.comando('leer prueba',b'NO_PUBLICAR')
+assert p.read_bytes()==antigua
+with Maquina(p) as m:
+    m.comando('persistencia recuperar actual f0 copia',b'Archivo recuperado')
+    m.comando('leer copia',b'ANTERIOR_0')
+assert p.read_bytes()==antigua
+print('PERSISTENCIA error ATA de escritura y recuperacion al reiniciar: OK',flush=True)
+
 # Comparar RAM por contenido, incluso con huecos y ocho archivos ocupados.
 p=imagen('diferencias',nueva)
 with Maquina(p) as m:
@@ -259,6 +326,12 @@ b=bytearray(antigua); contenido=bytes(range(256))
 struct.pack_into('<I',b,1024+24,256); b[1024+32:1024+288]=contenido
 struct.pack_into('<I',b,512+16,huella(b[1024:5120]))
 struct.pack_into('<I',b,512+508,huella(b[512:1020]))
+p=imagen('selectiva-binaria',b)
+with Maquina(p) as m:
+    m.comando('persistencia recuperar actual f0 binario',b'Archivo recuperado')
+    m.comando('persistencia guardar',b'Instantanea guardada')
+assert p.read_bytes()[11*512+32:11*512+288]==contenido
+print('PERSISTENCIA recuperacion selectiva binaria: OK',flush=True)
 p=imagen('binario',b)
 with Maquina(p) as m:
     m.comando('persistencia cargar',b'Instantanea recuperada')

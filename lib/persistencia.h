@@ -25,6 +25,19 @@ struct nxk_estado_persistencia {
 int nxk_persistencia_consultar(struct nxk_estado_persistencia *salida);
 /* Solo reemplaza RAM si hay dos copias válidas. 1 si falta la anterior. */
 int nxk_persistencia_cargar_anterior(void);
+/* anterior=0 elige la actual, 1 exige la anterior. No hay sustitución
+ * automática si falta la copia elegida. El catálogo no expone punteros. */
+struct nxk_catalogo_persistencia {
+    uint32_t generacion, cantidad;
+    struct { char nombre[24]; uint32_t longitud; } archivos[8];
+};
+enum {
+    NXK_SIN_COPIA=1, NXK_SIN_ARCHIVO=2, NXK_DESTINO_OCUPADO=3,
+    NXK_RAM_LLENA=4, NXK_ARGUMENTO_INVALIDO=-10
+};
+/* Salida intacta si falla. Las dos operaciones son de solo lectura en disco. */
+int nxk_persistencia_listar(int anterior,struct nxk_catalogo_persistencia *salida);
+int nxk_persistencia_recuperar(int anterior,const char *origen,const char *destino);
 /* Diferencias respecto al disco. 1 sin copia, salida intacta si no hay éxito. */
 struct nxk_diferencias { unsigned nuevos, modificados, ausentes; };
 int nxk_persistencia_comparar(struct nxk_diferencias *salida);

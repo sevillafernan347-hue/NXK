@@ -100,7 +100,7 @@ static int caso_abandono(uint32_t modo) {
         nxk_tarea_crear(propietario_mutex,&p,&p.propietario) || nxk_tarea_crear(observar_mutex,&p,&p.observador)) return 1;
     if (modo==1 || modo==2) {
         struct nxk_tarea_info t; struct nxk_mutex_info m;
-        if (nxk_tareas_ejecutar(1)!=1 || p.etapa_obs!=1 || nxk_tarea_consultar(p.observador,&t) ||
+        if (nxk_tareas_despachar(NXK_TAREAS_MAX)!=1 || p.etapa_obs!=1 || nxk_tarea_consultar(p.observador,&t) ||
             t.estado!=NXK_TAREA_ESPERANDO_MUTEX || t.esperando!=p.mutex || nxk_tarea_cancelar(p.propietario) ||
             nxk_mutex_consultar(p.mutex,&m) || m.propietario || !m.abandonado || m.esperadores!=1 ||
             nxk_mutex_destruir(p.mutex)!=-3) return 2;
@@ -153,7 +153,7 @@ int nxk_mutex_probar(void) {
     /* Cancelar un esperador elimina su referencia sin ejecutar continuacion. */
     struct prueba_mutex p; memset(&p,0,sizeof(p)); p.modo=1;
     if (nxk_mutex_crear(&p.mutex) || nxk_tarea_crear(propietario_mutex,&p,&p.propietario) ||
-        nxk_tarea_crear(observar_mutex,&p,&p.observador) || nxk_tareas_ejecutar(1)!=1 || p.etapa_obs!=1 ||
+        nxk_tarea_crear(observar_mutex,&p,&p.observador) || nxk_tareas_despachar(NXK_TAREAS_MAX)!=1 || p.etapa_obs!=1 ||
         nxk_tarea_cancelar(p.observador) || nxk_tarea_cancelar(p.propietario) || nxk_mutex_destruir(p.mutex) ||
         nxk_tareas_ejecutar(100) || p.etapa_obs!=1 || nxk_tarea_liberar(p.propietario) || nxk_tarea_liberar(p.observador)) return 14;
     if (probar_ciclo_mutex(0) || probar_ciclo_mutex(1)) return 15;

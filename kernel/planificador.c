@@ -368,10 +368,12 @@ int nxk_mutex_destruir(uint32_t id) {
     if (m->propietario || referencias_mutex(id)) return -3;
     m->activo=0; m->abandonado=m->irrecuperable=0; return 0;
 }
-int nxk_tareas_ejecutar(uint32_t presupuesto) {
+/* El modo por turnos comparte las verificaciones y el cursor circular.
+ * Los plazos de las tareas se siguen midiendo con el reloj real. */
+static int ejecutar(uint32_t presupuesto,int por_turnos) {
     if (organizando || !presupuesto || presupuesto>0x7fffffffu) return -1;
     if (!interrupciones()) return -4;
-    organizando=1; uint32_t inicio=nxk_reloj_ticks(); int resultado=0;
+    organizando=1; uint32_t inicio=por_turnos ? 0 : nxk_reloj_ticks(); int resultado=0;
     for (;;) {
         unsigned pendientes=0, elegida=NXK_TAREAS_MAX;
         uint32_t ahora=nxk_reloj_ticks();
@@ -386,7 +388,10 @@ int nxk_tareas_ejecutar(uint32_t presupuesto) {
             if (elegida==NXK_TAREAS_MAX && t->estado==NXK_TAREA_LISTA) elegida=i;
         }
         if (!pendientes) break;
-        if ((uint32_t)(ahora-inicio)>=presupuesto) { resultado=1; break; }
+        if (por_turnos) {
+            if (!presupuesto || elegida==NXK_TAREAS_MAX) { resultado=1; break; }
+            --presupuesto;
+        } else if ((uint32_t)(ahora-inicio)>=presupuesto) { resultado=1; break; }
         if (elegida==NXK_TAREAS_MAX) { __asm__ volatile("hlt"); continue; }
         struct tarea *t=&tareas[elegida];
         if (!pila_valida(t)) { terminar(t,NXK_TAREA_CANCELADA,UINT32_MAX); resultado=-5; break; }
@@ -398,6 +403,10 @@ int nxk_tareas_ejecutar(uint32_t presupuesto) {
         if (!interrupciones()) { resultado=-4; break; }
     }
     actual=NXK_TAREAS_MAX; organizando=0; return resultado;
+}
+int nxk_tareas_ejecutar(uint32_t presupuesto) { return ejecutar(presupuesto,0); }
+int nxk_tareas_despachar(uint32_t turnos) {
+    return turnos>1024 ? -1 : ejecutar(turnos,1);
 }
 #ifdef NXK_TEST
 int nxk_planificador_probar_resumen(void) {

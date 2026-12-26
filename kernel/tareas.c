@@ -180,7 +180,7 @@ extern int nxk_planificador_probar_rechazo(uint32_t id);
 static uint32_t *orden, posicion, errores;
 static void ronda(void *argumento) {
     struct trabajo *t=argumento; volatile uint32_t local=0xaabb0000u+t->indice;
-    if (nxk_tareas_ejecutar(10)!=-1 || nxk_tarea_cancelar(t->id)!=-2 ||
+    if (nxk_tareas_ejecutar(10)!=-1 || nxk_tareas_despachar(1)!=-1 || nxk_tarea_cancelar(t->id)!=-2 ||
         nxk_tarea_liberar(t->id)!=-2 || nxk_tarea_dormir(0x80000000u)!=-1) ++errores;
     for (unsigned i=0;i<3;++i) {
         if (posicion>=3*NXK_TAREAS_MAX || local!=0xaabb0000u+t->indice) { ++errores; return; }
@@ -266,13 +266,14 @@ static int probar_esperas(void) {
         nxk_tarea_crear(probar_plazo,&p,&id) || nxk_tareas_ejecutar(100) ||
         p.fallos || p.fase!=2 || nxk_tarea_liberar(id)) return 1;
     p.fase=p.fallos=0;
-    if (nxk_tarea_crear(probar_reanudacion,&p,&id) || nxk_tareas_ejecutar(1)!=1 ||
+    if (nxk_tarea_crear(probar_reanudacion,&p,&id) || nxk_tareas_despachar(NXK_TAREAS_MAX)!=1 ||
         p.fase!=1 || nxk_tarea_consultar(id,&info) || info.estado!=NXK_TAREA_ESPERANDO ||
+        nxk_tareas_despachar(1)!=1 || nxk_tareas_ejecutar(1)!=1 || p.fase!=1 ||
         nxk_tarea_enviar(id,4321) || nxk_tarea_consultar(id,&info) ||
         info.estado!=NXK_TAREA_LISTA || nxk_tareas_ejecutar(100) || p.fallos ||
         p.fase!=2 || nxk_tarea_liberar(id)) return 2;
     p.fase=p.fallos=0;
-    if (nxk_tarea_crear(probar_reanudacion,&p,&id) || nxk_tareas_ejecutar(1)!=1 ||
+    if (nxk_tarea_crear(probar_reanudacion,&p,&id) || nxk_tareas_despachar(NXK_TAREAS_MAX)!=1 ||
         p.fase!=1 || nxk_tarea_cancelar(id) || nxk_tarea_enviar(id,4321)!=-3 ||
         nxk_tareas_ejecutar(100) || p.fase!=1 || nxk_tarea_liberar(id)) return 3;
     return nxk_tareas_mensajes_demo() || nxk_tareas_mensajes_demo() ? 4 : 0;
@@ -347,7 +348,7 @@ static int probar_resultados(void) {
         nxk_tarea_liberar(observador)) return 3;
     memset(&p,0,sizeof(p));
     if (nxk_tarea_crear(dormir_largo,0,&p.destino) || nxk_tarea_crear(esperar_resultado,&p,&observador) ||
-        nxk_tareas_ejecutar(1)!=1 || p.fase!=1) return 4;
+        nxk_tareas_despachar(NXK_TAREAS_MAX)!=1 || p.fase!=1) return 4;
     struct nxk_tarea_info info;
     if (nxk_tarea_consultar(observador,&info) || info.estado!=NXK_TAREA_ESPERANDO_FIN ||
         info.esperando!=p.destino || nxk_tarea_cancelar(p.destino) ||
@@ -356,7 +357,7 @@ static int probar_resultados(void) {
         nxk_tarea_liberar(p.destino) || nxk_tarea_liberar(observador)) return 5;
     memset(&p,0,sizeof(p));
     if (nxk_tarea_crear(dormir_largo,0,&p.destino) || nxk_tarea_crear(esperar_resultado,&p,&observador) ||
-        nxk_tareas_ejecutar(1)!=1 || p.fase!=1 || nxk_tarea_cancelar(observador) ||
+        nxk_tareas_despachar(NXK_TAREAS_MAX)!=1 || p.fase!=1 || nxk_tarea_cancelar(observador) ||
         nxk_tarea_cancelar(p.destino) || nxk_tarea_liberar(p.destino) || nxk_tarea_liberar(observador) ||
         nxk_tareas_ejecutar(100) || p.fase!=1) return 6;
     struct ciclo_prueba ciclo; memset(&ciclo,0,sizeof(ciclo));
@@ -432,18 +433,18 @@ static int probar_envio_esperando(void) {
         nxk_tarea_liberar(p.destino) || nxk_tarea_liberar(p.emisor)) return 1;
     if (preparar_envio(&p,revisar_sin_envio,contrato_envio) || nxk_tareas_ejecutar(100) ||
         p.fallos || nxk_tarea_liberar(p.destino) || nxk_tarea_liberar(p.emisor)) return 2;
-    if (preparar_envio(&p,dormir_largo,emitir_esperando) || nxk_tareas_ejecutar(1)!=1 ||
+    if (preparar_envio(&p,dormir_largo,emitir_esperando) || nxk_tareas_despachar(NXK_TAREAS_MAX)!=1 ||
         p.fase!=1 || nxk_tarea_consultar(p.emisor,&info) || info.estado!=NXK_TAREA_ESPERANDO_ENVIO ||
         nxk_tarea_cancelar(p.destino) || nxk_tareas_ejecutar(100) || p.fase!=2 ||
         p.retorno!=(uint32_t)-3 || nxk_tarea_liberar(p.destino) || nxk_tarea_liberar(p.emisor)) return 3;
-    if (preparar_envio(&p,dormir_largo,emitir_esperando) || nxk_tareas_ejecutar(1)!=1 || p.fase!=1 ||
+    if (preparar_envio(&p,dormir_largo,emitir_esperando) || nxk_tareas_despachar(NXK_TAREAS_MAX)!=1 || p.fase!=1 ||
         nxk_tarea_cancelar(p.destino) || nxk_tarea_liberar(p.destino)) return 4;
     uint32_t antiguo=p.destino, nuevo;
     /* Reutilizar el slot no debe entregar el mensaje al nuevo destinatario. */
     if (nxk_tarea_crear(comprobar_vacio,0,&nuevo) || nuevo==antiguo || nxk_tareas_ejecutar(100) ||
         p.fase!=2 || p.retorno!=(uint32_t)-1 || errores || nxk_tarea_liberar(nuevo) ||
         nxk_tarea_liberar(p.emisor)) return 5;
-    if (preparar_envio(&p,revisar_sin_envio,emitir_esperando) || nxk_tareas_ejecutar(1)!=1 ||
+    if (preparar_envio(&p,revisar_sin_envio,emitir_esperando) || nxk_tareas_despachar(NXK_TAREAS_MAX)!=1 ||
         p.fase!=1 || nxk_tarea_cancelar(p.emisor) || nxk_tareas_ejecutar(100) || p.fase!=1 ||
         p.fallos || nxk_tarea_liberar(p.destino) || nxk_tarea_liberar(p.emisor)) return 6;
     return 0;
@@ -495,6 +496,7 @@ __attribute__((minsize)) int nxk_tareas_probar_limites(void) {
         nxk_tarea_consultar(0,&info)!=-1 || nxk_tarea_cancelar(0)!=-1 ||
         nxk_tarea_liberar(0)!=-1 || nxk_tareas_ejecutar(0)!=-1 ||
         nxk_tareas_ejecutar(0x80000000u)!=-1 || nxk_tarea_crear(0,0,&salida)!=-1 ||
+        nxk_tareas_despachar(0)!=-1 || nxk_tareas_despachar(1025)!=-1 || nxk_tareas_despachar(1024) ||
         salida!=0xdeadbeefu || nxk_tarea_crear(sumar,&salida,0)!=-1) return 1;
     struct trabajo trabajos[NXK_TAREAS_MAX]; memset(trabajos,0,sizeof(trabajos));
     posicion=errores=0;
@@ -508,9 +510,11 @@ __attribute__((minsize)) int nxk_tareas_probar_limites(void) {
     if (nxk_tarea_crear(sumar,&salida,&salida)!=-2 || salida!=0xdeadbeefu) return 3;
     uint32_t guardas=nxk_paginacion_guardas(); size_t usado=nxk_heap_used();
     uint32_t f; __asm__ volatile("pushfl; popl %0; cli":"=r"(f)::"memory");
-    int sin_irq=nxk_tareas_ejecutar(20);
+    int sin_irq=nxk_tareas_ejecutar(20), sin_irq_turnos=nxk_tareas_despachar(1);
     __asm__ volatile("pushl %0; popfl"::"r"(f):"memory","cc");
-    if (sin_irq!=-4 || nxk_tareas_ejecutar(100) || errores || posicion!=24) return 4;
+    if (sin_irq!=-4 || sin_irq_turnos!=-4 || nxk_tareas_despachar(1)!=1 || posicion!=1 ||
+        nxk_tareas_despachar(7)!=1 || posicion!=8 || nxk_tareas_ejecutar(100) ||
+        errores || posicion!=24) return 4;
     /* Las tres vueltas deben conservar el mismo orden circular, sin hambre. */
     unsigned vistos=0;
     for (unsigned i=0;i<NXK_TAREAS_MAX;++i) {
@@ -529,12 +533,12 @@ __attribute__((minsize)) int nxk_tareas_probar_limites(void) {
         nxk_tarea_consultar(nuevo,&info) || info.estado!=NXK_TAREA_CANCELADA ||
         nxk_tareas_ejecutar(10) || contador || nxk_tarea_liberar(nuevo) ||
         nxk_tarea_liberar(nuevo)!=-1) return 7;
-    if (nxk_tarea_crear(esperar,&contador,&nuevo) || nxk_tareas_ejecutar(1)!=1 ||
+    if (nxk_tarea_crear(esperar,&contador,&nuevo) || nxk_tareas_despachar(NXK_TAREAS_MAX)!=1 ||
         contador!=1 || nxk_tarea_consultar(nuevo,&info) || info.estado!=NXK_TAREA_DORMIDA ||
         nxk_tarea_liberar(nuevo)!=-2 || nxk_tareas_ejecutar(30) || contador!=2 ||
         nxk_tarea_liberar(nuevo)) return 8;
     contador=0;
-    if (nxk_tarea_crear(esperar,&contador,&nuevo) || nxk_tareas_ejecutar(1)!=1 ||
+    if (nxk_tarea_crear(esperar,&contador,&nuevo) || nxk_tareas_despachar(NXK_TAREAS_MAX)!=1 ||
         nxk_tarea_cancelar(nuevo) || nxk_tareas_ejecutar(10) || contador!=1 ||
         nxk_tarea_liberar(nuevo)) return 9;
     contador_hijo=0; hijo=0;

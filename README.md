@@ -1,7 +1,13 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.65** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.66** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+En x86, `persistencia listar anterior` muestra la copia previa.
+`persistencia recuperar anterior nota rescate` trae solo el archivo
+`nota` bajo el nombre libre `rescate`. La orden `tareas turno` ejecuta
+hasta una activación del planificador cooperativo.
+[Guía y pruebas](ENTREGA-RECUPERACION-SELECTIVA.md).
 
 En x86, `persistencia comparar` cuenta las diferencias entre RAM y disco.
 `persistencia reparar` recupera la redundancia desde la única copia válida,

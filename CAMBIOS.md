@@ -3,6 +3,15 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.66 · Recuperación individual y turnos cooperativos en x86
+
+- Listado de archivos y tamaños por generación NXPD1 y recuperación bajo
+  un nombre libre en RAM. Ninguna de las dos operaciones escribe en el disco.
+- El planificador puede volver al llamador tras un número de activaciones
+  o cuando todas las tareas estén bloqueadas. Las pruebas de sincronización
+  conservan sus verificaciones de estado sin depender del primer pulso del PIT.
+- [Uso, pruebas y límites](ENTREGA-RECUPERACION-SELECTIVA.md).
+
 ## v0.0.65 · Reparación de copias NXPD1 en x86
 
 - Comparación de archivos por nombre y contenido binario sin escribir.

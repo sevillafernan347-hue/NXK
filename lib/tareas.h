@@ -55,6 +55,12 @@ int nxk_tarea_liberar(uint32_t id); /* Solo terminales; -3 si quedan esperadores
 /* 0: no quedan pendientes; 1: presupuesto agotado, se puede reanudar.
  * Negativos: contrato/IF/pila invalidos. El limite no interrumpe callbacks. */
 int nxk_tareas_ejecutar(uint32_t presupuesto_ticks);
+#if defined(__i386__)
+/* Ejecuta hasta 1..1024 activaciones sin esperar a que despierte una tarea.
+ * 0 sin pendientes, 1 quedan pendientes, negativos como en ejecutar.
+ * No interrumpe una tarea cooperativa que aún no ha cedido el control. */
+int nxk_tareas_despachar(uint32_t turnos);
+#endif
 int nxk_tareas_demo(void);
 int nxk_tareas_mensajes_demo(void);
 int nxk_tareas_resultados_demo(void);

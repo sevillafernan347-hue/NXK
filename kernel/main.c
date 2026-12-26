@@ -720,11 +720,12 @@ void kernel_main(void) {
             line[length] = 0;
             if (nxk_equal(line, "help")) print("help | version | mem | salud | tiempo | semaforos | mutex | tareas | usuario | usuario fallos | archivos | discos | discos estado | espacios | pci | pci red | pci almacenamiento | halt\nejecutar hola.nxe | ejecutar hola.exe\nproceso resumen | proceso dependencias | proceso dormir | proceso preempcion | proceso demo | proceso cargar nombre.nxe | proceso cargar-amplio nombre.nxe | proceso listar | proceso paso ID\nproceso ejecutar | proceso liberar ID\nproceso enviar ID VALOR | proceso cancelar ID\nproceso permisos ID MASCARA\nproceso memoria ID LIMITE\nproceso proteger ID BASE CANTIDAD ESCRITURA\nproceso destinos ID [ID1,ID2]\nproceso archivos ID [nombre1,nombre2]\nusuario espacios | usuario listar | usuario cargar archivo.nxe | usuario turno ID | usuario liberar ID\nusuario estado | usuario historial | usuario nulo | usuario bucle | usuario texto | usuario nextry\nejecutar usuario nombre.nxe\nvolumen montar | volumen estado | volumen desmontar | volumen listar | volumen leer nombre\n"
 #if defined(__i386__)
-                "proceso cargar-extendido nombre.nxe\nvolumen montar anterior | volumen verificar | discos reiniciar\nproceso canales\nvolumen iniciar nombre | volumen paso | volumen progreso | volumen cancelar\nproceso ejecutar N (1..1024)\n"
+                "proceso cargar-extendido nombre.nxe\nvolumen montar anterior | volumen verificar | discos reiniciar\nproceso canales | tareas turno\nvolumen iniciar nombre | volumen paso | volumen progreso | volumen cancelar\nproceso ejecutar N (1..1024)\n"
 #endif
                 "escribir nombre texto | agregar nombre texto\nleer nombre | archivo info nombre | borrar nombre | renombrar nombre nuevo\ncopiar origen destino (a RAM, sin reemplazar)\npersistencia guardar | persistencia cargar (reemplaza RAM)"
 #if defined(__i386__)
                 " | persistencia resolver\npersistencia estado | persistencia cargar anterior (reemplaza RAM)\npersistencia comparar | persistencia reparar (escribe respaldo)"
+                "\npersistencia listar [anterior]\npersistencia recuperar actual|anterior origen destino"
 #endif
                 "\nmutex recuperar | tareas resumen | tareas estadisticas | tareas bloqueos | tareas resultados | tareas mensajes | tareas flujo | tareas ocho | tareas preparar | tareas listar | tareas paso\ntareas ejecutar | tareas cancelar ID | tareas limpiar\n");
             else if (nxk_equal(line, "ejecutar hola.nxe")) {
@@ -779,6 +780,43 @@ void kernel_main(void) {
                 print(nxk_usuario_ejecutar_archivo(line+17) ? "No se pudo cargar o ejecutar NXE2.\n" : "Aplicacion NXE2 termino; consola recuperada.\n");
             }
 #if defined(__i386__)
+            else if (nxk_equal(line,"persistencia listar") || nxk_equal(line,"persistencia listar anterior")) {
+                struct nxk_catalogo_persistencia c;
+                int r=nxk_persistencia_listar(nxk_equal(line,"persistencia listar anterior"),&c);
+                if (r==NXK_PERSISTENCIA_INCIERTA) print("Confirmacion pendiente; use persistencia resolver.\n");
+                else if (r==NXK_SIN_COPIA) print("Copia no disponible.\n");
+                else if (r) { print("Persistencia fallo; codigo "); number((unsigned)(-r)); put('\n'); }
+                else {
+                    print("NXPD1 generacion="); number(c.generacion);
+                    print(" archivos="); number(c.cantidad); put('\n');
+                    for (unsigned i=0;i<c.cantidad;++i) {
+                        print(c.archivos[i].nombre); print("  ");
+                        number(c.archivos[i].longitud); print(" bytes\n");
+                    }
+                }
+            }
+            else if (nxk_equal(line,"persistencia recuperar") || prefijo(line,"persistencia recuperar ")) {
+                int anterior=prefijo(line,"persistencia recuperar anterior ");
+                int r=NXK_ARGUMENTO_INVALIDO;
+                if (anterior || prefijo(line,"persistencia recuperar actual ")) {
+                    char *origen=line+(anterior ? sizeof("persistencia recuperar anterior ")-1 :
+                                                   sizeof("persistencia recuperar actual ")-1);
+                    char *destino=origen;
+                    while (*destino && *destino!=' ') ++destino;
+                    if (*destino) {
+                        *destino++=0;
+                        r=nxk_persistencia_recuperar(anterior,origen,destino);
+                    }
+                }
+                if (!r) print("Archivo recuperado en RAM. Disco sin cambios.\n");
+                else if (r==NXK_ARGUMENTO_INVALIDO) print("Uso: persistencia recuperar actual|anterior origen destino\n");
+                else if (r==NXK_PERSISTENCIA_INCIERTA) print("Confirmacion pendiente; use persistencia resolver.\n");
+                else if (r==NXK_SIN_COPIA) print("Copia no disponible.\n");
+                else if (r==NXK_SIN_ARCHIVO) print("Archivo ausente en esa copia.\n");
+                else if (r==NXK_DESTINO_OCUPADO) print("El destino ya existe en RAM.\n");
+                else if (r==NXK_RAM_LLENA) print("RAM sin espacio para otro archivo.\n");
+                else { print("Persistencia fallo; codigo "); number((unsigned)(-r)); put('\n'); }
+            }
             else if (nxk_equal(line,"persistencia estado") || nxk_equal(line,"persistencia cargar anterior")) {
                 int consulta=nxk_equal(line,"persistencia estado");
                 struct nxk_estado_persistencia estado;
@@ -1244,6 +1282,13 @@ void kernel_main(void) {
                 }
                 if (!cantidad) print("Sin tareas registradas.\n");
             }
+#if defined(__i386__)
+            else if (nxk_equal(line,"tareas turno")) {
+                int r=nxk_tareas_despachar(1);
+                print(!r ? "Sin tareas pendientes.\n" : r==1 ? "Quedan tareas pendientes.\n" :
+                      "No se pudo ejecutar el planificador.\n");
+            }
+#endif
             else if (nxk_equal(line,"tareas ejecutar") || nxk_equal(line,"tareas paso")) {
                 int r=nxk_tareas_ejecutar(nxk_equal(line,"tareas paso") ? 1 : 100);
                 print(r==0 ? "Tareas pendientes completadas.\n" : r==1 ? "Presupuesto cumplido; tareas pendientes conservadas.\n" : "No se pudo ejecutar el planificador.\n");

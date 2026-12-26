@@ -106,13 +106,31 @@ def ejecutar(carpeta, caso, rondas, uefi, pae, progreso):
             comprobar(vm,lector,"persistencia cargar anterior",b"Copia anterior recuperada; RAM reemplazada. Disco sin cambios.")
             comprobar(vm,lector,"leer s.txt",datos.encode())
             comprobar(vm,lector,"borrar s.txt",b"Archivo borrado.")
+            comprobar(vm,lector,"persistencia listar anterior",b"NXPD1 generacion=1 archivos=1")
+            comprobar(vm,lector,"persistencia recuperar anterior s.txt copia",b"Archivo recuperado en RAM. Disco sin cambios.")
+            comprobar(vm,lector,"leer copia",datos.encode())
+            comprobar(vm,lector,"borrar copia",b"Archivo borrado.")
             caso["recuperacion_nxpd1"] = True
+            comprobar(vm,lector,"tareas turno",b"Sin tareas pendientes.")
+            comprobar(vm,lector,"tareas preparar",b"Ocho tareas preparadas; usa tareas listar y tareas ejecutar.")
+            for cantidad in (1,2):
+                comprobar(vm,lector,"tareas turno",b"Quedan tareas pendientes.")
+                lista=sondear(vm,lector,"tareas listar")
+                activaciones=re.findall(rb"; activaciones (\d+)",lista)
+                if sorted(map(int,activaciones))!=[0]*(8-cantidad)+[1]*cantidad:
+                    raise RuntimeError(f"Turno cooperativo incorrecto: {lista!r}")
+            comprobar(vm,lector,"tareas ejecutar",b"Tareas pendientes completadas.")
+            comprobar(vm,lector,"tareas limpiar",b"Lote de tareas liberado.")
+            caso["turnos_verificados"] = True
             caso["inicio"] = estado(vm,lector)
             # Primer uso: se permiten reservas permanentes de las pilas de tareas.
             for vuelta in range(rondas+1):
                 for comando,marca in CARGA:
                     comprobar(vm,lector,comando,marca)
                 comprobar(vm,lector,"persistencia estado",b"NXPD1 actual=2 anterior=1")
+                comprobar(vm,lector,"persistencia recuperar actual s.txt copia",b"Archivo recuperado en RAM. Disco sin cambios.")
+                comprobar(vm,lector,"leer copia",datos.encode())
+                comprobar(vm,lector,"borrar copia",b"Archivo borrado.")
                 actual = estado(vm,lector)
                 if not vuelta:
                     for campo in ("libres","prestadas","excluidas","bloques","mayor"):
