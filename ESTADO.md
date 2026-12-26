@@ -1,6 +1,11 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.67. Las tareas cooperativas x86 esperan por
+Versión de desarrollo 0.0.68. La consola x86 informa la topología con
+`cpu`. El [laboratorio SMP](ENTREGA-REPARTO-SMP.md) reparte trabajos
+de memoria entre procesadores disponibles y asigna las pruebas de usuario
+a las CPU elegidas. Se puede cancelar un trabajo antes de que empiece.
+
+Las tareas cooperativas x86 esperan por
 orden de llegada cuando un mutex está ocupado. La cancelación de una tarea
 con turno reservado entrega la reserva a la siguiente.
 [Alcance y pruebas](ENTREGA-MUTEX-FIFO.md).

@@ -3,6 +3,15 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.68 · Afinidad y cancelación de trabajos en el laboratorio SMP
+
+- `cpu` muestra en la consola x86 los identificadores APIC detectados
+  al arrancar y la cantidad de CPU que usa el planificador normal.
+- En el laboratorio x86, los trabajos se asignan en orden circular y se
+  pueden cancelar mientras sigan pendientes. El motor omite las CPU
+  ausentes, ocupadas o excluidas por afinidad.
+- [Contrato, pruebas y límites](ENTREGA-REPARTO-SMP.md).
+
 ## v0.0.67 · Espera ordenada de mutex en x86
 
 - Liberar un mutex reserva el turno para la primera tarea en espera.

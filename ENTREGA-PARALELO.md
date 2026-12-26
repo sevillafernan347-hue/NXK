@@ -23,7 +23,9 @@ en NXE, ABI de usuario ni en el planificador de la imagen normal.
   El turno es local al buzón, no se reutiliza tras agotarse y no constituye
   una capacidad de usuario. El consumidor comprueba el buzón con IF a cero,
   duerme con STI/HLT y ejecuta la función con interrupciones habilitadas.
-  La IPI solo despierta. Sin cancelación, migración ni prioridades.
+  La IPI solo despierta. Desde 0.0.68 se puede
+  [cancelar un turno pendiente](ENTREGA-REPARTO-SMP.md) antes de que
+  el consumidor lo tome. Siguen pendientes migración y prioridades.
 - Cada ronda reserva una página real por CPU, comprueba que llega a cero,
   escribe 1024 palabras, lee la del vecino y espera a todos antes de liberar.
   La cuenta de páginas libres debe volver al valor anterior en cada ronda.

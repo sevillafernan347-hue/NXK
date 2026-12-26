@@ -8,6 +8,7 @@
 
 | Versión | Cambio | Detalles |
 | --- | --- | --- |
+| [v0.0.68](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.68) | Consulta de CPU, afinidad y cancelación de trabajos SMP | [Pruebas](ENTREGA-REPARTO-SMP.md) |
 | [v0.0.67](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.67) | Turnos FIFO y cancelación de esperas en mutex x86 | [Pruebas](ENTREGA-MUTEX-FIFO.md) |
 | [v0.0.66](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.66) | Recuperación individual de archivos y turnos cooperativos | [Pruebas](ENTREGA-RECUPERACION-SELECTIVA.md) |
 | [v0.0.65](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.65) | Reparación del respaldo NXPD1 y comparación de archivos | [Pruebas](ENTREGA-ESTABILIDAD-V065.md) |
@@ -90,7 +91,7 @@ en cada commit. Las etiquetas de desarrollo no implican aprobación en main.
 - [Cambios por versión](CAMBIOS.md) resume lo que incluye cada entrega.
 - Las etiquetas permiten descargar el código fuente de esa versión.
   Para compilarlo, consulta [las herramientas](HERRAMIENTAS.md).
-- [Comparar v0.0.66 con v0.0.67](https://github.com/sevillafernan347-hue/NXK/compare/v0.0.66...v0.0.67).
+- [Comparar v0.0.67 con v0.0.68](https://github.com/sevillafernan347-hue/NXK/compare/v0.0.67...v0.0.68).
 - Tras publicar, ejecutar `python lenguaje/verificar_etiquetas.py` en una
   copia Git con las etiquetas descargadas. Comprueba el índice y el remoto
   origin sin crear, mover ni borrar etiquetas.

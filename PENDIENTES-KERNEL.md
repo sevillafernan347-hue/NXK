@@ -17,7 +17,9 @@ en modo xAPIC y contrasta la dirección física con el registro de la CPU.
 El [laboratorio paralelo](ENTREGA-PARALELO.md) prepara pilas protegidas,
 GDT, TSS y buzones para los secundarios en BIOS y UEFI IA32. Ejecuta
 sondas CPL3 con mapas independientes y permite continuar si faltan AP
-al cerrar la admisión. Queda integrar el arranque de AP en la imagen normal
+al cerrar la admisión. El [reparto por afinidad](ENTREGA-REPARTO-SMP.md)
+permite elegir entre los procesadores admitidos y cancelar trabajos pendientes
+en el laboratorio. Queda integrar el arranque de AP en la imagen normal
 con reserva dinámica de pilas, gestión de excepciones y recuperación ante
 el fallo de un AP ya admitido. Sincronizar el planificador y las retenciones IPC antes
 de ejecutar procesos en paralelo. Medir latencia bajo contención y evaluar

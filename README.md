@@ -1,7 +1,12 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.67** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.68** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+En la consola x86, `cpu` muestra las CPU que detectó el firmware y cuántas
+usa el planificador. La imagen normal utiliza una. En el laboratorio,
+[el reparto de trabajos](ENTREGA-REPARTO-SMP.md) permite seleccionar las
+CPU admitidas y cancelar un encargo antes de que se ejecute.
 
 En x86, los mutex del kernel reservan el siguiente turno por orden de
 llegada. Prueba `mutex` y `mutex cola` en la consola.

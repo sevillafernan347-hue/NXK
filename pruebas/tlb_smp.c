@@ -188,7 +188,9 @@ void prueba_secundaria(void) {
             continue;
         }
         __asm__ volatile("sti":::"memory");
-        EXIGIR(nxk_trabajo_ejecutar(&buzones[cpu],cpu),73);
+        /* El productor puede cancelar entre el sondeo y la toma.
+         * Una IPI tardía no obliga a ejecutar un trabajo ya retirado. */
+        nxk_trabajo_ejecutar(&buzones[cpu],cpu);
     }
 }
 static uint32_t *marcos[MAX_CPU],escritos,leidos;
@@ -217,23 +219,43 @@ static uint32_t trabajo(unsigned cpu,uint32_t ronda) {
     if (cpu) comprobar_pila(cpu);
     return (ronda<<8)|cpu;
 }
+static struct nxk_reparto_smp reparto;
 static void lotes(uint32_t libres) {
+    reparto.buzones=buzones;
+    reparto.cantidad=total;
+    reparto.admitidas=todos|1u;
+    /* Retirar antes de tomar y comprobar que el turno antiguo caducó.
+     * El BSP es el único consumidor local, por lo que el caso es determinista. */
+    struct nxk_turno_smp local;
+    uint32_t centinela=MARCA;
+    EXIGIR(nxk_trabajo_repartir(&reparto,1,trabajo,0,&local)==1 && !local.cpu &&
+           nxk_trabajo_cancelar(buzones,local.turno)==1 &&
+           nxk_trabajo_recoger(buzones,local.turno,&centinela)==-1 &&
+           centinela==MARCA && !nxk_trabajo_ejecutar(buzones,0),87);
     struct nxk_buzon_smp agotado={.turno=UINT32_MAX};
     EXIGIR(!nxk_trabajo_enviar(&agotado,trabajo,1) &&
            !nxk_trabajo_enviar(buzones,0,1) && !nxk_trabajo_ejecutar(buzones,0),54);
     for (unsigned r=1;r<=RONDAS;++r) {
         escritos=leidos=0;
-        uint32_t valor=0;
-        for (unsigned i=1;i<total;++i) {
-            if (!(todos&(1u<<i))) continue;
-            struct nxk_buzon_smp *b=&buzones[i];
-            EXIGIR(nxk_trabajo_enviar(b,trabajo,r)==r &&
-                   !nxk_trabajo_enviar(b,trabajo,r) &&
+        uint32_t valor=0,asignadas=0;
+        /* Una vuelta debe cubrir exactamente el conjunto admitido, aun
+         * con huecos. Ninguna CPU termina hasta recibir la tanda completa. */
+        for (uint32_t quedan=todos;quedan;quedan&=quedan-1) {
+            struct nxk_turno_smp t;
+            EXIGIR(nxk_trabajo_repartir(&reparto,todos,trabajo,r,&t)==1 &&
+                   t.cpu<total && (todos&(1u<<t.cpu)) && !(asignadas&(1u<<t.cpu)),88);
+            asignadas|=1u<<t.cpu;
+            struct nxk_buzon_smp *b=&buzones[t.cpu];
+            EXIGIR(t.turno==r && !nxk_trabajo_enviar(b,trabajo,r) &&
                    nxk_trabajo_recoger(b,r-1,&valor)==-1 &&
                    !nxk_trabajo_recoger(b,r,&valor),56);
-            enviar(i,TRABAJO);
+            enviar(t.cpu,TRABAJO);
         }
-        EXIGIR(trabajo(0,r)==(r<<8),57);
+        EXIGIR(asignadas==todos && nxk_trabajo_repartir(&reparto,1,trabajo,r,&local)==1 &&
+               !local.cpu && local.turno==r+1 && nxk_trabajo_cancelar(buzones,r)==-1 &&
+               !nxk_trabajo_repartir(&reparto,UINT32_MAX,trabajo,r,&local) &&
+               nxk_trabajo_ejecutar(buzones,0) && !nxk_trabajo_cancelar(buzones,local.turno) &&
+               nxk_trabajo_recoger(buzones,local.turno,&valor)==1 && valor==(r<<8),57);
         for (unsigned i=1;i<total;++i) {
             if (!(todos&(1u<<i))) continue;
             int estado;
@@ -247,6 +269,7 @@ static void lotes(uint32_t libres) {
         }
         EXIGIR(nxk_paginas_libres()==libres,60);
     }
+    informar("REPARTO SMP OK: afinidad, saturacion y cancelacion\n");
 }
 extern const unsigned char usuario_inicio[],usuario_fin[];
 extern uint32_t ejecutar_usuario(uint32_t *esp0,uint32_t probar_permiso);
@@ -285,8 +308,10 @@ static void usuarios(uint32_t libres) {
         }
         for (uint32_t m=grupo;m;m&=m-1) {
             unsigned i=__builtin_ctz(m);
-            turnos[i]=nxk_trabajo_enviar(&buzones[i],usuario_ap,ids[i]);
-            EXIGIR(turnos[i],80);
+            struct nxk_turno_smp t;
+            EXIGIR(nxk_trabajo_repartir(&reparto,1u<<i,usuario_ap,ids[i],&t)==1 &&
+                   t.cpu==i,80);
+            turnos[i]=t.turno;
             enviar(i,TRABAJO);
         }
         for (uint32_t m=grupo;m;m&=m-1) {

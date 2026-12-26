@@ -86,6 +86,8 @@ for uefi,(modo,opciones,cantidad,ausencias) in ensayos:
             raise RuntimeError(f"Rechazo de {cantidad} CPU, salida QEMU {r.returncode}")
         print(f"Límite de laboratorio comprobado con {cantidad} CPU")
         continue
+    if b"REPARTO SMP OK" not in r.stdout:
+        raise RuntimeError(f"Fallo de reparto en {cantidad} CPU, salida {r.returncode}: {r.stderr[-300:]!r}")
     if cantidad==1:
         if (r.returncode!=33 or modo.encode() not in r.stdout or b"APIC destino" in r.stdout
                 or b"CPU UNICA: 16 rondas de memoria OK" not in r.stdout):

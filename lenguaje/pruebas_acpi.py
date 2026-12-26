@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory(dir=raiz/"build") as directorio:
                                    "-cpu", "qemu32", "-smp", str(n or 1), "-m", "64M",
                                    "-drive", "file=build/x86/nxk.img,format=raw,if=ide,snapshot=on",
                                    "-display", "none", "-monitor", "none", "-serial", "stdio",
-                                   "-no-reboot"], cwd=raiz, stdout=salida, stdin=subprocess.DEVNULL)
+                                   "-no-reboot"], cwd=raiz, stdout=salida, stdin=subprocess.PIPE)
             try:
                 fin = time.monotonic()+20
                 while vm.poll() is None and time.monotonic()<fin:
@@ -39,6 +39,22 @@ with tempfile.TemporaryDirectory(dir=raiz/"build") as directorio:
                             raise RuntimeError(f"Falta {bsp}, salida {datos[:400]!r}")
                         if not n and b"NXK: BSP APIC" in datos:
                             raise RuntimeError("Se seleccionó un destino sin MADT")
+                        # Consultar la instantánea después de habilitar paginación.
+                        for v in b"cpu\n":
+                            vm.stdin.write(bytes([v]))
+                            vm.stdin.flush()
+                            time.sleep(.005)
+                        limite=time.monotonic()+8
+                        while time.monotonic()<limite:
+                            respuesta=serie.read_bytes()[len(datos):]
+                            if b"nxk> " in respuesta:break
+                            time.sleep(.02)
+                        detalle=(f"CPU detectadas por ACPI: {n} APIC: "+" ".join(map(str,range(n)))
+                                 if n else "CPU: topologia ACPI no disponible.")
+                        if (detalle.encode() not in respuesta.splitlines() or
+                            b"CPU activas del planificador: 1 (arranque)." not in respuesta.splitlines()
+                            or b"nxk> " not in respuesta):
+                            raise RuntimeError(f"Consulta cpu incorrecta: {respuesta!r}")
                         print(esperado,flush=True)
                         break
                     time.sleep(0.05)
