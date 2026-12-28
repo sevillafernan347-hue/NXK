@@ -423,6 +423,7 @@ int nxk_paginacion_probar(void) {
 #endif
 
 #else
+#include "excepciones64.h"
 /* Modo largo. Las dos entradas de arranque construyen sus propias raíces.
  * BIOS usa 0x1000 y UEFI 0x6000. Conservar las ventanas de vídeo UEFI. */
 extern unsigned char __sololectura_fin[];
@@ -440,9 +441,15 @@ static int jerarquia64(uintptr_t raiz) {
     return (raiz==0x1000 || raiz==0x6000) &&
         entrada64(raiz,0)==raiz+0x1003 && entrada64(raiz+4096,0)==raiz+0x2003;
 }
+static int guarda64(uintptr_t a) {
+    uintptr_t desplazamiento=a-(uintptr_t)nxk_ist64;
+    return a==NXK_GUARDA_BSP || (desplazamiento<sizeof(nxk_ist64) &&
+                                 !(desplazamiento%NXK_IST_BYTES));
+}
 static uint64_t hoja64(unsigned i) {
     uintptr_t a=i*4096u;
-    if (!a) return 0;
+    if (!a || guarda64(a)) return 0;
+    if (a==(uintptr_t)&nxk_tablas64) return a|1u|nx64;
     if (a>=0x10000 && a<(uintptr_t)__sololectura_fin) return a|1u;
     /* NXE1 carga código y datos juntos en 128 KiB. */
     return a|3u|((a>=0x180000 && a<0x1a0000) ? 0 : nx64);
@@ -488,7 +495,10 @@ int nxk_paginacion_diagnostico(void) {
     return 0;
 }
 int nxk_paginacion_nx(void) { return nx64!=0; }
-uint32_t nxk_paginacion_guardas(void) { return 0; }
+uint32_t nxk_paginacion_guardas(void) { return raiz64 ? NXK_IST_CANTIDAD+1 : 0; }
 int nxk_paginacion_guarda(void *p) { (void)p; return -64; }
-int nxk_paginacion_es_guarda(void *p) { (void)p; return 0; }
+int nxk_paginacion_es_guarda(void *p) {
+    uintptr_t a=(uintptr_t)p;
+    return raiz64 && guarda64(a) && !entrada64(tabla64(raiz64),a>>12);
+}
 #endif

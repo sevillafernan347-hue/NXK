@@ -10,9 +10,11 @@ GOP y la prueba con Secure Boot firmado.
 [Casos de prueba y límites](ENTREGA-UEFI-X64-GOP.md).
 
 **Modo largo.** [Memoria física x64](ENTREGA-MEMORIA-X64.md) activa hasta
-1 GiB. Priorizar IDT, TSS y pilas de emergencia para contener fallos en
-modo largo. Después, separar código y datos de NXE, crear espacios privados
-de usuario y ampliar el gestor a marcos físicos altos.
+1 GiB. La [IDT x64 y las pilas IST](ENTREGA-EXCEPCIONES-X64.md) cubren
+excepciones en la CPU de arranque. Falta probar el doble fallo, NMI y
+errores de máquina en escenarios controlados. Preparar IRQ, temporizador y
+retorno seguro antes de habilitar interrupciones externas. Separar código
+y datos de NXE, crear espacios privados y ampliar el gestor a marcos altos.
 
 **Memoria y CPU.** NXK 0.0.63 coordina los mapas privados y prueba la
 invalidación remota con dos CPU en una imagen BIOS de laboratorio. Para

@@ -90,7 +90,8 @@ def probar(efi, kernel, memoria, danado=False, reintento=False, autoprueba=False
                 print(marca_cpu)
             marca = b"NXK: PAGINAS OK" if ia32 else b"NXK: LONG MODE OK"
             if (salida != 33 or b"NXK: BOOT PASS" not in registro or marca not in registro
-                    or (not ia32 and (b"NXK: PAGINAS OK" not in registro
+                    or (not ia32 and (b"NXK: SONDAS X64 OK" not in registro
+                                      or b"NXK: PAGINAS OK" not in registro
                                       or b"NXK: X64 WP NX OK" not in registro))
                     or (ia32 and (b"NXK: GUARDAS NXE3 OK" not in registro
                                   or b"NXK: RAICES TLB OK" not in registro
@@ -158,6 +159,7 @@ def probar(efi, kernel, memoria, danado=False, reintento=False, autoprueba=False
                     hasta_consola = time.perf_counter() - inicio
                     assert b"NXK: ESPANOL OK" in salida
                     if not ia32:
+                        assert b"NXK: IDT TSS IST X64 OK" in salida
                         assert b"NXK: X64 WP NX OK" in salida
                         assert b"NXK: PAGINAS X64 OK" in salida
                     if ia32:

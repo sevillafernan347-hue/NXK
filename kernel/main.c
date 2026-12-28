@@ -10,6 +10,9 @@
 #include "acpi.h"
 #include "archivos.h"
 #include "paginacion.h"
+#if defined(__x86_64__)
+#include "excepciones64.h"
+#endif
 #include "usuario.h"
 #include "ata.h"
 #include "volumen.h"
@@ -102,6 +105,24 @@ static void hexadecimal(uint32_t valor) {
     print("0x");
     for (int i=7;i>=0;--i) put(digitos[(valor>>(i*4))&15]);
 }
+#if defined(__x86_64__)
+static void hexadecimal64(uint64_t a) {
+    print("0x");
+    for (int i=60;i>=0;i-=4) put("0123456789ABCDEF"[(a>>i)&15u]);
+}
+_Noreturn void nxk_fatal64(const struct nxk_marco64 *m,uint64_t cr2) {
+    print("\nNXK: EXCEPCION X64. CPU detenida.\nVECTOR: "); hexadecimal(m->vector);
+    print(" ERROR: "); hexadecimal64(m->error);
+    print("\nRIP: "); hexadecimal64(m->rip);
+    print(" RSP: "); hexadecimal64(m->rsp);
+    if (m->vector==14) { print("\nCR2: "); hexadecimal64(cr2); }
+    put('\n');
+#if defined(NXK_EXCEPTION_TEST) || defined(NXK_TEST)
+    out8(0xf4,0x12);
+#endif
+    nxk_es_detener();
+}
+#endif
 void nxk_excepcion_fatal(const uint32_t *pila) {
     nxk_usuario_atender_fallo(pila);
 #if defined(NXK_EXCEPTION_TEST) && defined(__i386__)
@@ -511,6 +532,31 @@ void kernel_main(void) {
         print("NXK: PAGINACION X64 FAIL\n"); nxk_es_detener();
     }
     print(nxk_paginacion_nx() ? "NXK: X64 WP NX OK\n" : "NXK: X64 WP OK\n");
+    if (nxk_excepciones64_estado()) { print("NXK: IDT X64 FAIL\n"); nxk_es_detener(); }
+    print("NXK: IDT TSS IST X64 OK\n");
+#ifdef NXK_EXCEPTION_TEST
+#if NXK_EXCEPTION_VECTOR == 314
+    __asm__ volatile("mov $0x81000,%%esp; pushq %%rax; ud2":::"memory");
+#elif NXK_EXCEPTION_VECTOR == 114
+    __asm__ volatile("movb $0,0x10000":::"memory");
+#elif NXK_EXCEPTION_VECTOR == 14
+    __asm__ volatile("movb $0,0":::"memory");
+#elif NXK_EXCEPTION_VECTOR == 13
+    __asm__ volatile("mov $0xfff8, %%ax; mov %%ax, %%ds":::"rax","memory");
+#elif NXK_EXCEPTION_VECTOR == 6
+    __asm__ volatile("ud2");
+#elif NXK_EXCEPTION_VECTOR == 3
+    __asm__ volatile("int3");
+#else
+#error Vector de prueba no disponible en x64
+#endif
+#endif
+#ifdef NXK_TEST
+    if (nxk_excepciones64_probar()) {
+        print("NXK: SONDAS X64 FAIL\n"); out8(0xf4,0x11); nxk_es_detener();
+    }
+    print("NXK: SONDAS X64 OK\n");
+#endif
 #endif
 #ifdef NXK_TEST
     extern int nxk_ram_probar(void);
@@ -1365,6 +1411,11 @@ void kernel_main(void) {
                 struct nxk_diagnostico_paginas d;
                 int r=nxk_paginacion_diagnostico();
                 if (r) { print("SALUD ERROR mapas "); number((unsigned)-r); }
+#if defined(__x86_64__)
+                else if ((r=nxk_excepciones64_estado())) {
+                    print("SALUD ERROR excepciones "); number((unsigned)-r);
+                }
+#endif
                 else if (nxk_heap_used()>0x80000u) print("SALUD ERROR heap");
                 else if ((r=nxk_paginas_diagnostico(&d))) {
                     print("SALUD ERROR paginas "); number((unsigned)-r);

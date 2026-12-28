@@ -95,3 +95,10 @@ PML4, PDPT, directorio y tabla baja en 0x1000..0x5000. UEFI sitúa el
 bloque GOP en 0x5500, PML4 en 0x6000, PDPT en 0x7000, directorios en
 0x8000..0xc000 y la tabla baja en 0xc000..0xd000. Los metadatos físicos
 ocupan 0x600000..0x610000. [Permisos y límites](ENTREGA-MEMORIA-X64.md).
+
+Desde 0.0.71 se retira la página 0x80000..0x81000 en la base de la
+pila del BSP x64. La BSS contiene cinco pilas IST alineadas a 4 KiB.
+Cada una reserva 12 KiB, con 4 KiB de guarda inferior y 8 KiB útiles.
+Otra página de 4 KiB contiene IDT, GDT y TSS en solo lectura tras cargar
+TR. El enlazador comprueba que la BSS no exceda la reserva del núcleo.
+[Excepciones en modo largo](ENTREGA-EXCEPCIONES-X64.md).

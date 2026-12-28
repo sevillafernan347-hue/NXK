@@ -3,6 +3,16 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.71 · Excepciones y pilas de emergencia en x64
+
+- IDT de 32 vectores, TSS y GDT del procesador de arranque en una página
+  protegida contra escritura. Cinco pilas IST y seis guardas, incluida la
+  de la pila principal.
+- Diagnóstico fatal con registros de 64 bits. `salud` comprueba las tablas.
+- Sondas recuperables solo en autopruebas e imagen independiente para
+  comprobar la detención por agotamiento de pila.
+- [Contrato y pruebas](ENTREGA-EXCEPCIONES-X64.md).
+
 ## v0.0.70 · Gestión de RAM y permisos en x64
 
 - BIOS entrega E820 y UEFI x64 traduce la RAM convencional al mapa de NXK.

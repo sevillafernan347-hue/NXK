@@ -1,7 +1,11 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.70** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.71** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+En x64, `salud` también verifica las [tablas de excepciones](ENTREGA-EXCEPCIONES-X64.md).
+Un fallo inesperado detiene la CPU e informa del vector, error y registros.
+Las pilas de emergencia permiten emitir el diagnóstico al agotar la pila principal.
 
 En [x64](ENTREGA-MEMORIA-X64.md), `mem` muestra la memoria disponible y
 `salud` revisa la paginación y las cuentas del gestor físico. El límite de

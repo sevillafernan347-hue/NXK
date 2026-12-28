@@ -1,5 +1,5 @@
 /* GUIA DE LECTURA NXK - kernel/excepciones.c
- * Construye la IDT: tabla que indica a la CPU donde ir ante una excepcion. Solo implementada para x86.
+ * Construye la IDT: tabla que indica a la CPU donde ir ante una excepcion. Modo largo en excepciones64.c.
  * Contexto y orden de estudio: ver LEER-CODIGO.md en la carpeta principal.
  */
 #include <stdint.h>
@@ -962,7 +962,6 @@ int nxk_usuario_preparar_archivo_con_capacidad(const char *nombre,unsigned capac
 int nxk_usuario_preparar_archivo(const char *n,uint32_t *id) { (void)n;(void)id;return -64; }
 int nxk_usuario_nextry(void) { return -64; }
 int nxk_usuario_demo(void) { return -64; }
-void nxk_excepciones_iniciar(void) {}
 uint32_t nxk_reloj_ticks(void) { return 0; }
 void nxk_reloj_iniciar(void) {}
 #endif

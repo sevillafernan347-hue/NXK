@@ -117,7 +117,8 @@ if ($Architecture -eq 'x86') {
     if ($ramKiB -lt ($size*1024-2048) -or $ramKiB -gt $size*1024) { throw "RAM BIOS inesperada: $ramKiB KiB para $size MiB" }
 }
 if ($Architecture -eq 'x64') {
-    if (!$log.Contains('NXK: PAGINAS OK') -or !$log.Contains('NXK: X64 WP NX OK') -or
+    if (!$log.Contains('NXK: SONDAS X64 OK') -or
+        !$log.Contains('NXK: PAGINAS OK') -or !$log.Contains('NXK: X64 WP NX OK') -or
         $log -notmatch 'NXK: PAGINAS LIBRES: (\d+)' -or [int]$Matches[1] -lt (([Math]::Min(1024,$size)-10)*256) -or
         [int]$Matches[1] -gt (([Math]::Min(1024,$size)-8)*256)) { throw "Fallo de memoria x64: $log" }
 }
@@ -158,6 +159,11 @@ if ($Architecture -eq 'x86' -and $MemoryMatrix) {
 if ($Architecture -eq 'x64' -and $MemoryMatrix) {
     & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_memoria_x64.py"
     if ($LASTEXITCODE) { throw 'Fallo de memoria x64 en la consola normal.' }
+    & "$root\build.ps1" -Architecture x64 -ExceptionTest -ExceptionVector 314 -Uefi:$Uefi
+    $opcionesFallo = @()
+    if ($Uefi) { $opcionesFallo += '--uefi' }
+    & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_excepciones_x64.py" @opcionesFallo
+    if ($LASTEXITCODE) { throw 'Fallo de la pila de emergencia x64.' }
 }
 
 if ($RondasEstabilidad) {

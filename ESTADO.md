@@ -1,6 +1,10 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.70. El [núcleo x64](ENTREGA-MEMORIA-X64.md)
+Versión de desarrollo 0.0.71. En modo largo, las [excepciones del BSP](ENTREGA-EXCEPCIONES-X64.md)
+usan pilas IST con guarda. Se cubren los vectores 0 a 31. Solo las sondas
+de la imagen de pruebas pueden reanudar la ejecución.
+
+El [núcleo x64](ENTREGA-MEMORIA-X64.md)
 activa el gestor de páginas físicas en BIOS y UEFI, protege el código
 contra escritura y marca la RAM de datos como no ejecutable si hay NX.
 

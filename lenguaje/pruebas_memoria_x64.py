@@ -43,6 +43,7 @@ def probar(mib, nx):
                     assert int(re.search(rb"RAM BIOS KiB: (\d+)", arranque)[1])>1024*1024
                 salud = comando(b"salud")
                 assert f"SALUD OK libres={libres} prestadas=0 ".encode() in salud
+                assert b"guardas=6" in salud and b"IDT TSS IST X64 OK" in arranque
                 mem = comando(b"mem")
                 assert (b"WP y NX." if nx else b"x64: WP.") in mem
                 assert f"(4 KiB): {libres} / {libres}".encode() in mem

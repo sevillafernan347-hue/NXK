@@ -20,6 +20,13 @@ if (!(Test-Path $python)) { throw 'Falta el compilador de NXK Espanol: tools\pyt
 if ($Uefi -and $Interfaz) { throw 'La interfaz VGA experimental requiere BIOS.' }
 if ($Interfaz -and $Architecture -ne 'x86') { throw 'Interfaz experimental disponible solo en x86.' }
 $buildDir = if ($Interfaz) { 'build/x86-interfaz' } elseif ($Architecture -eq 'x86') { 'build/x86' } else { 'build' }
+if ($Architecture -eq 'x64' -and $ExceptionTest) {
+    if ($Test -or $ExceptionVector -notin @(3,6,13,14,114,314)) {
+        throw 'Para fallos x64 usar solo -ExceptionTest y un caso 3, 6, 13, 14, 114 o 314.'
+    }
+    # Una imagen que se detiene deliberadamente nunca sustituye la ordinaria.
+    $buildDir = "build/x64-excepcion-$ExceptionVector"
+}
 $target = if ($Architecture -eq 'x86') { 'x86-freestanding-none' } else { 'x86_64-freestanding-none' }
 $bootSource = if ($Architecture -eq 'x86') { 'boot/boot32.S' } else { 'boot/boot.S' }
 $entrySource = if ($Architecture -eq 'x86') { 'kernel/entry32.S' } else { 'kernel/entry.S' }
@@ -151,6 +158,11 @@ Invoke-Zig cc @flags -c compatibilidad/windows/pe.c -o "$buildDir/pe.o"
 Invoke-Zig cc -target $target -c "$buildDir/app_embebida.S" -o "$buildDir/app_embebida.o"
 $objects=@("$buildDir/entry.o","$buildDir/main.o","$buildDir/memory.o","$buildDir/inicio_nxe.o","$buildDir/nxe.o","$buildDir/pe.o","$buildDir/app_embebida.o")
 if ($Architecture -eq 'x64') {
+    $opcionesPuertas = @()
+    if ($Test) { $opcionesPuertas += '-DNXK_TEST' }
+    Invoke-Zig cc @flags -c kernel/excepciones64.c -o "$buildDir/excepciones64.o"
+    Invoke-Zig cc -target $target -c kernel/excepciones64.S -o "$buildDir/puertas64.o" @opcionesPuertas
+    $objects += "$buildDir/excepciones64.o","$buildDir/puertas64.o"
     Invoke-Zig cc @flags -c kernel/consola_gop.c -o "$buildDir/consola_gop.o"
     $objects += "$buildDir/consola_gop.o"
 }
