@@ -22,7 +22,33 @@ start:
     mov ah, 0x42
     int 0x13
     jc disk_error
+    /* Publicar solo mapas E820 completos de hasta 32 regiones. */
+    xor ax, ax
+    mov es, ax
+    mov dword ptr [0x5000], 0
+    mov di, 0x5010
+    xor ebx, ebx
+mapa:
+    mov eax, 0xe820
+    mov edx, 0x534d4150
+    mov ecx, 20
+    int 0x15
+    jc disk_error
+    cmp eax, 0x534d4150
+    jne disk_error
+    cmp ecx, 20
+    jne disk_error
+    inc word ptr [0x5000]
+    test ebx, ebx
+    jz mapa_listo
+    add di, 20
+    cmp di, 0x5290
+    jb mapa
+    jmp disk_error
+mapa_listo:
+    mov word ptr [0x5002], 1
     cli
+    cld
     in al, 0x92
     or al, 2
     out 0x92, al

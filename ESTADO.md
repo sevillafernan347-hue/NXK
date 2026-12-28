@@ -1,6 +1,10 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.69. El laboratorio x86 reserva una pila con guarda
+Versión de desarrollo 0.0.70. El [núcleo x64](ENTREGA-MEMORIA-X64.md)
+activa el gestor de páginas físicas en BIOS y UEFI, protege el código
+contra escritura y marca la RAM de datos como no ejecutable si hay NX.
+
+El laboratorio x86 reserva una pila con guarda
 por CPU secundaria en RAM disponible. La consola normal comprueba la reserva
 con [`cpu pilas`](ENTREGA-PILAS-AP.md) e informa la topología con
 `cpu`. El [laboratorio SMP](ENTREGA-REPARTO-SMP.md) reparte trabajos
@@ -144,7 +148,7 @@ Pruebas de deteccion superadas en QEMU con 32, 64, 128 y 1024 MiB.
 El mapa ya alimenta un gestor de paginas fisicas x86: reserva/liberacion de 4 KiB,
 limite inicial 1 GiB, exclusion de regiones reservadas y proteccion de los primeros
 8 MiB. Los metadatos usan 64 KiB en 0x600000, verificados contra el mapa BIOS.
-El arranque x64 aun no proporciona el mapa ni habilita este gestor.
+Desde 0.0.70 el arranque x64 también proporciona el mapa y habilita el gestor.
 Pruebas de agotamiento y recuperacion de todas las paginas superadas en las cuatro
 configuraciones x86; tambien solapamientos, doble liberacion y direcciones invalidas.
 Cada pagina fisica ahora se limpia al reservarla; las pruebas comprueban que los

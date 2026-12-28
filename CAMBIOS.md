@@ -3,6 +3,15 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.70 · Gestión de RAM y permisos en x64
+
+- BIOS entrega E820 y UEFI x64 traduce la RAM convencional al mapa de NXK.
+- El gestor de 4 KiB administra RAM disponible entre 8 MiB y 1 GiB. Los
+  comandos `mem` y `salud` consultan el estado en modo largo.
+- Página nula ausente, código del núcleo de solo lectura, CR0.WP activo
+  y NX en memoria de datos cuando la CPU lo admite.
+- [Alcance, excepciones y pruebas](ENTREGA-MEMORIA-X64.md).
+
 ## v0.0.69 · Pilas dinámicas en el laboratorio SMP
 
 - El gestor físico reserva 12 KiB útiles y una guarda de 4 KiB por CPU

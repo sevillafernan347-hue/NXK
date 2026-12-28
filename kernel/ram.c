@@ -2,7 +2,7 @@
  * incluye memoria ocupada por NXK. Puente C hasta admitir estructuras NEXTRY. */
 #include "nxk.h"
 struct __attribute__((packed)) region_bios { uint64_t base, longitud; uint32_t tipo; };
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
 /* Barrer extremos permite unir RAM y excluir reservas sin memoria dinamica.
  * Cualquier tipo distinto de 1 prevalece sobre las regiones utilizables. */
 static uint32_t contar_ram(volatile const struct region_bios *r,unsigned n) {
@@ -45,11 +45,11 @@ int nxk_ram_probar(void) {
 #endif
 #endif
 uint32_t nxk_ram_kib(void) {
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
     volatile const uint16_t *cabecera=(const uint16_t *)0x5000;
     if (cabecera[1]!=1) return 0;
     return contar_ram((const void *)0x5010,cabecera[0]);
 #else
-    return 0; /* El arranque x64 no proporciona todavia el mapa. */
+    return 0;
 #endif
 }

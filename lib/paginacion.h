@@ -16,10 +16,10 @@ int nxk_paginacion_guarda(void *pagina);
 int nxk_paginacion_es_guarda(void *pagina);
 uint32_t nxk_paginacion_guardas(void);
 int nxk_paginacion_nx(void);
-#if defined(__i386__)
 /* Solo en la raíz del núcleo, fuera de interrupciones y sin mutar mapas.
  * 0 correcto, -1 control, -2 jerarquía, -3 permisos, -4 guardas. */
 int nxk_paginacion_diagnostico(void);
+#if defined(__i386__)
 #define NXK_PILAS_AP_MAX 7u
 #define NXK_PILA_AP_BYTES 16384u
 /* Solo BSP, raíz del núcleo. El sondeo devuelve toda la RAM sin publicar.

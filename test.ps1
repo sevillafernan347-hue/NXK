@@ -116,6 +116,11 @@ if ($Architecture -eq 'x86') {
     $ramKiB=[int]$Matches[1]
     if ($ramKiB -lt ($size*1024-2048) -or $ramKiB -gt $size*1024) { throw "RAM BIOS inesperada: $ramKiB KiB para $size MiB" }
 }
+if ($Architecture -eq 'x64') {
+    if (!$log.Contains('NXK: PAGINAS OK') -or !$log.Contains('NXK: X64 WP NX OK') -or
+        $log -notmatch 'NXK: PAGINAS LIBRES: (\d+)' -or [int]$Matches[1] -lt (([Math]::Min(1024,$size)-10)*256) -or
+        [int]$Matches[1] -gt (([Math]::Min(1024,$size)-8)*256)) { throw "Fallo de memoria x64: $log" }
+}
 Write-Host "PRUEBA SUPERADA: NXK $Architecture, paginacion $modo, $size MiB de RAM virtual."
 $results += [PSCustomObject]@{ architecture=$Architecture; memoryMiB=$size; cpu=$cpu; paging=$modo; firmware='BIOS'; boot='PASS'; exitCode=$process.ExitCode }
 $process.Dispose()
@@ -148,6 +153,11 @@ if ($Architecture -eq 'x86' -and $MemoryMatrix) {
     if ($Uefi) { $opcionesSmp += '--uefi' }
     & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_tlb_smp.py" @opcionesSmp
     if ($LASTEXITCODE) { throw 'Fallo del laboratorio SMP de memoria y ejecución CPL3.' }
+}
+
+if ($Architecture -eq 'x64' -and $MemoryMatrix) {
+    & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_memoria_x64.py"
+    if ($LASTEXITCODE) { throw 'Fallo de memoria x64 en la consola normal.' }
 }
 
 if ($RondasEstabilidad) {

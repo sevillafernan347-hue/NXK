@@ -506,7 +506,12 @@ void kernel_main(void) {
     {
         print("NXK: RAM BIOS KiB: "); number(nxk_ram_kib()); put('\n');
     }
-#if defined(__i386__)
+#if defined(__x86_64__)
+    if (nxk_paginacion_iniciar() || nxk_paginacion_diagnostico()) {
+        print("NXK: PAGINACION X64 FAIL\n"); nxk_es_detener();
+    }
+    print(nxk_paginacion_nx() ? "NXK: X64 WP NX OK\n" : "NXK: X64 WP OK\n");
+#endif
 #ifdef NXK_TEST
     extern int nxk_ram_probar(void);
     if (nxk_ram_probar()) { print("NXK: RAM MAPA FAIL\n"); out8(0xf4,0x11); nxk_es_detener(); }
@@ -519,8 +524,16 @@ void kernel_main(void) {
     print("NXK: PAGINAS PREINICIO OK\n");
 #endif
     if (nxk_paginas_bios()) print("NXK: gestor de paginas no disponible\n");
-    print("NXK: PAGINAS LIBRES: "); number(nxk_paginas_libres()); put('\n');
+#if defined(__x86_64__) && !defined(NXK_TEST)
+    /* El mapa de UEFI varía con los dispositivos presentes. Consultar
+     * las cifras exactas bajo demanda con mem y salud. */
+    if (arranque_uefi)
+        print(nxk_paginas_libres() ? "NXK: PAGINAS X64 OK\n" : "NXK: SIN PAGINAS X64\n");
+    else
 #endif
+    {
+        print("NXK: PAGINAS LIBRES: "); number(nxk_paginas_libres()); put('\n');
+    }
     uint8_t *block = nxk_alloc(64);
     if (!block || block[0] || nxk_alloc(0x80001)) {
         print("NXK: MEMORY FAIL\n");
@@ -1349,7 +1362,6 @@ void kernel_main(void) {
                 print("Ticks PIT (~100 Hz; contador de 32 bits): "); number(nxk_reloj_ticks()); put('\n');
             }
             else if (nxk_equal(line, "salud")) {
-#if defined(__i386__)
                 struct nxk_diagnostico_paginas d;
                 int r=nxk_paginacion_diagnostico();
                 if (r) { print("SALUD ERROR mapas "); number((unsigned)-r); }
@@ -1366,16 +1378,19 @@ void kernel_main(void) {
                     print(" guardas="); number(nxk_paginacion_guardas());
                 }
                 put('\n');
-#else
-                print("Diagnostico disponible en x86 de 32 bits.\n");
-#endif
             }
             else if (nxk_equal(line, "mem")) {
                 if (sizeof(void*)==4) print(nxk_paginacion_nx() ? "Paginacion x86: PAE con NX.\n" : "Paginacion x86: clasica.\n");
+                else print(nxk_paginacion_nx() ? "Paginacion x64: WP y NX.\n" : "Paginacion x64: WP.\n");
                 print("Paginas de guarda activas: "); number(nxk_paginacion_guardas()); put('\n');
                 print("Heap fijo usado: "); number(nxk_heap_used()); print(" / 524288 bytes\n");
                 print("Heap disponible: "); number(nxk_heap_available()); print(" bytes\n");
-                print("RAM utilizable descrita por BIOS: "); number(nxk_ram_kib());
+#if defined(__x86_64__)
+                print(arranque_uefi ? "RAM descrita en mapa NXK UEFI: " : "RAM utilizable descrita por BIOS: ");
+#else
+                print("RAM utilizable descrita por BIOS: ");
+#endif
+                number(nxk_ram_kib());
                 print(" KiB (0 = mapa no disponible; no es RAM libre)\n");
                 print("Paginas fisicas libres/total (4 KiB): "); number(nxk_paginas_libres());
                 print(" / "); number(nxk_paginas_total()); put('\n');

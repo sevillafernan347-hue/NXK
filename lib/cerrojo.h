@@ -11,7 +11,13 @@ static inline struct nxk_guardia nxk_entrar(struct nxk_cerrojo *c) {
 #if !__STDC_HOSTED__
     /* En el núcleo, impedir reentrada local antes de competir por el turno.
      * La prueba nativa de hilos no tiene privilegios para cambiar IF. */
+#if defined(__x86_64__)
+    uintptr_t rflags;
+    __asm__ volatile("pushfq; popq %0; cli":"=r"(rflags)::"memory");
+    flags=(uint32_t)rflags;
+#else
     __asm__ volatile("pushfl; popl %0; cli":"=r"(flags)::"memory");
+#endif
 #endif
     while (__atomic_exchange_n(&c->ocupado,1,__ATOMIC_ACQUIRE))
         while (__atomic_load_n(&c->ocupado,__ATOMIC_RELAXED))

@@ -9,6 +9,11 @@ Quedan la validación con firmware físico, la ampliación de formatos y direcci
 GOP y la prueba con Secure Boot firmado.
 [Casos de prueba y límites](ENTREGA-UEFI-X64-GOP.md).
 
+**Modo largo.** [Memoria física x64](ENTREGA-MEMORIA-X64.md) activa hasta
+1 GiB. Priorizar IDT, TSS y pilas de emergencia para contener fallos en
+modo largo. Después, separar código y datos de NXE, crear espacios privados
+de usuario y ampliar el gestor a marcos físicos altos.
+
 **Memoria y CPU.** NXK 0.0.63 coordina los mapas privados y prueba la
 invalidación remota con dos CPU en una imagen BIOS de laboratorio. Para
 llevarla al arranque normal, la rama [MADT](ENTREGA-MADT.md) ya enumera

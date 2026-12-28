@@ -1,5 +1,6 @@
 /* Paginacion x86, puente C. Identidad 0..1 GiB, solo supervisor.
- * Tablas en RAM reservada bajo 8 MiB: no se entregan por el gestor fisico.
+ * Tablas iniciales en RAM reservada bajo 8 MiB. El laboratorio x86 añade
+ * una tabla dinámica al preparar las pilas de los secundarios en PAE.
  * PAE conserva paginas pequenas en la zona que admite mapas privados. */
 #include "paginas.h"
 #include "paginacion.h"
@@ -422,9 +423,72 @@ int nxk_paginacion_probar(void) {
 #endif
 
 #else
-int nxk_paginacion_nx(void) { return 0; }
+/* Modo largo. Las dos entradas de arranque construyen sus propias raíces.
+ * BIOS usa 0x1000 y UEFI 0x6000. Conservar las ventanas de vídeo UEFI. */
+extern unsigned char __sololectura_fin[];
+static uintptr_t raiz64;
+static uint64_t nx64;
+static uintptr_t control64(void) {
+    uintptr_t cr3;
+    __asm__ volatile("mov %%cr3,%0":"=r"(cr3));
+    return cr3;
+}
+static uint64_t entrada64(uintptr_t tabla,unsigned i) {
+    return ((const volatile uint64_t *)tabla)[i]&~UINT64_C(0x60);
+}
+static int jerarquia64(uintptr_t raiz) {
+    return (raiz==0x1000 || raiz==0x6000) &&
+        entrada64(raiz,0)==raiz+0x1003 && entrada64(raiz+4096,0)==raiz+0x2003;
+}
+static uint64_t hoja64(unsigned i) {
+    uintptr_t a=i*4096u;
+    if (!a) return 0;
+    if (a>=0x10000 && a<(uintptr_t)__sololectura_fin) return a|1u;
+    /* NXE1 carga código y datos juntos en 128 KiB. */
+    return a|3u|((a>=0x180000 && a<0x1a0000) ? 0 : nx64);
+}
+static uintptr_t tabla64(uintptr_t raiz) { return raiz==0x1000 ? 0x4000 : 0xc000; }
+int nxk_paginacion_iniciar(void) {
+    if (raiz64) return -2;
+    uintptr_t raiz=control64(),cr0;
+    if (!jerarquia64(raiz) || entrada64(raiz+8192,0)!=0x83) return -1;
+    volatile uint64_t *pd=(void *)(raiz+8192),*pt=(void *)tabla64(raiz);
+    for (unsigned i=1;i<512;++i) {
+        uint64_t e=entrada64(raiz+8192,i);
+        if (e && (e&~UINT64_C(0x18))!=((i<<21)|0x83u)) return -1;
+    }
+    uint32_t a,b,c,d;
+    __asm__ volatile("cpuid":"=a"(a),"=b"(b),"=c"(c),"=d"(d):"a"(0x80000001u));
+    if (d&(1u<<20)) {
+        __asm__ volatile("rdmsr":"=a"(a),"=d"(d):"c"(0xc0000080u));
+        __asm__ volatile("wrmsr"::"a"(a|0x800u),"d"(d),"c"(0xc0000080u):"memory");
+        nx64=NXK_PAGINA_NX;
+    }
+    for (unsigned i=0;i<512;++i) pt[i]=hoja64(i);
+    for (unsigned i=1;i<512;++i)
+        pd[i]=nx64|(i<<21)|0x83u|(pd[i]&0x18u);
+    pd[0]=(uintptr_t)pt|3u;
+    __asm__ volatile("mov %0,%%cr3"::"r"(raiz):"memory");
+    __asm__ volatile("mov %%cr0,%0":"=r"(cr0));
+    __asm__ volatile("mov %0,%%cr0"::"r"(cr0|0x10000u):"memory");
+    raiz64=raiz;
+    return 0;
+}
+int nxk_paginacion_diagnostico(void) {
+    uintptr_t cr0;
+    __asm__ volatile("mov %%cr0,%0":"=r"(cr0));
+    if (!raiz64 || control64()!=raiz64 || !(cr0&0x10000u)) return -1;
+    uintptr_t tabla=tabla64(raiz64);
+    if (!jerarquia64(raiz64) || entrada64(raiz64+8192,0)!=(tabla|3u)) return -2;
+    if (((const volatile uint64_t *)tabla)[0]) return -3;
+    for (unsigned i=1;i<512;++i) {
+        if (entrada64(tabla,i)!=hoja64(i) ||
+            (entrada64(raiz64+8192,i)&~UINT64_C(0x18))!=(nx64|(i<<21)|0x83u)) return -3;
+    }
+    return 0;
+}
+int nxk_paginacion_nx(void) { return nx64!=0; }
 uint32_t nxk_paginacion_guardas(void) { return 0; }
-int nxk_paginacion_iniciar(void) { return -64; }
 int nxk_paginacion_guarda(void *p) { (void)p; return -64; }
 int nxk_paginacion_es_guarda(void *p) { (void)p; return 0; }
 #endif

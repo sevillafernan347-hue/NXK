@@ -1,7 +1,11 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.69** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.70** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+En [x64](ENTREGA-MEMORIA-X64.md), `mem` muestra la memoria disponible y
+`salud` revisa la paginación y las cuentas del gestor físico. El límite de
+asignación sigue en 1 GiB. La versión de 32 bits conserva su ruta de arranque.
 
 En la consola x86, `cpu` muestra las CPU que detectó el firmware y cuántas
 usa el planificador. La imagen normal utiliza una. Con `cpu pilas` puedes

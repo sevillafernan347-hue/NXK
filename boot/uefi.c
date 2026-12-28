@@ -61,7 +61,8 @@ struct reserva { uint32_t base,paginas,tipo; };
  * Reservar el código y los datos por separado del mapa y la pila. */
 static const struct reserva fijas[]={
 #if defined(__x86_64__)
-    {0x5000,7,2},{0x10000,48,2},{0x80000,16,2},{0x100000,0x100,2}
+    {0x5000,8,2},{0x10000,48,2},{0x80000,16,2},{0x100000,0x100,2},
+    {0x600000,16,2}
 #else
 #ifdef NXK_LAB_SMP
     /* Solo la ventana MMIO y la entrada SIPI. Las pilas usan RAM del gestor. */
@@ -97,31 +98,53 @@ static uint32_t buscar_rsdp(const struct sistema *s) {
     }
     return 0;
 }
+#endif
 static int construir_mapa(size_t bytes,size_t paso,uint32_t version,const struct sistema *s) {
+#if defined(__i386__)
     struct nxk_acpi *a=(void *)NXK_ACPI_BASE;
     a->cantidad=0;
     a->rsdp=buscar_rsdp(s);
     *(volatile uint16_t *)0x5004=NXK_ACPI_EFI;
+#else
+    (void)s;
+#endif
     struct mapa_nxk *m=(void *)0x5000;
     m->valido=0;
     if (version!=1 || paso<sizeof(struct descriptor) || paso%8 || bytes>sizeof descriptores ||
         !bytes || bytes%paso) return 0;
+#if defined(__i386__)
     unsigned n=1;
     m->regiones[0]=(struct region){0x100000,0x700000,1};
+#else
+    /* Bajo 8 MiB solo mostramos el heap y los mapas de bits reservados. */
+    unsigned n=2;
+    m->regiones[0]=(struct region){0x100000,0x100000,1};
+    m->regiones[1]=(struct region){0x600000,0x10000,1};
+    const struct nxk_gop *g=(const void *)NXK_ARRANQUE_GOP;
+    uint64_t video=nxk_gop_bytes_visibles(g);
+    if (video && g->base<0x610000 && g->base+video>0x600000) return 0;
+#endif
+    int hay_ram=0;
     for (size_t pos=0;pos<bytes;pos+=paso) {
         const struct descriptor *d=(const void *)(descriptores+pos);
+#if defined(__i386__)
         /* ACPI recuperable y NVS se conservan fuera del asignador. */
         if ((d->tipo==9 || d->tipo==10) && d->base<UINT32_MAX && d->paginas &&
             d->paginas<=(UINT32_MAX-d->base)/4096u && a->cantidad<32) {
             a->rangos[a->cantidad].inicio=(uint32_t)d->base;
             a->rangos[a->cantidad++].fin=(uint32_t)(d->base+d->paginas*4096u);
         }
+#endif
         if (d->tipo!=7 || d->atributos>>63 || d->base>=0x40000000u || !d->paginas) continue;
         if ((d->base&4095u) || d->paginas>(UINT64_MAX-d->base)/4096u) return 0;
         uint64_t fin=d->base+d->paginas*4096u;
         uint64_t inicio=d->base<0x800000u ? 0x800000u : d->base;
         if (fin>0x40000000u) fin=0x40000000u;
         if (fin<=inicio) continue;
+#if defined(__x86_64__)
+        if (video && g->base<fin && g->base+video>inicio) return 0;
+#endif
+        hay_ram=1;
         struct region *ultima=&m->regiones[n-1];
         if (ultima->base+ultima->longitud==inicio) ultima->longitud=fin-ultima->base;
         else {
@@ -129,13 +152,13 @@ static int construir_mapa(size_t bytes,size_t paso,uint32_t version,const struct
             m->regiones[n++]=(struct region){inicio,fin-inicio,1};
         }
     }
-    if (n==1 && m->regiones[0].longitud==0x700000) return 0;
+    if (!hay_ram) return 0;
     m->cantidad=(uint16_t)n;
     m->valido=1;
     return 1;
 }
 
-#else
+#if defined(__x86_64__)
 extern const unsigned char fin_transicion[];
 struct gop_informacion {
     uint32_t version,ancho,alto,formato,mascaras[4],paso;
@@ -250,9 +273,7 @@ estado efi_main(void *imagen,struct sistema *s) {
         size_t bytes=sizeof descriptores,clave=0,paso=0;
         uint32_t version=0;
         r=bs->mapa(&bytes,descriptores,&clave,&paso,&version);
-#if defined(__i386__)
         if (r==EXITO && !construir_mapa(bytes,paso,version,s)) r=INCOMPATIBLE;
-#endif
         if (r!=EXITO) {
             if (intento) break;
             aviso(s,u"NXK UEFI: mapa de memoria incompatible.\r\n");

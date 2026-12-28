@@ -1,5 +1,6 @@
 /* Casos sinteticos y agotamiento real. Solo se enlaza en la imagen de pruebas. */
 #include "paginas.h"
+#include "paginacion.h"
 /* Un error debe conservar cada byte de la salida, no publicar un resumen parcial. */
 static int diagnostico_error(int esperado) {
     struct nxk_diagnostico_paginas d;
@@ -11,15 +12,9 @@ static int diagnostico_error(int esperado) {
 }
 int nxk_probar_paginas_preinicio(void) {
     uint32_t pagina=0x800000;
-#if defined(__i386__)
     return diagnostico_error(-3) || nxk_paginas_diagnostico(0)!=-1 ||
         nxk_paginas_liberar_lista(&pagina,1)!=-3 ||
         nxk_paginas_reservar_lista(&pagina,1)!=-3 || pagina!=0x800000;
-#else
-    return diagnostico_error(-64) || nxk_paginas_diagnostico(0)!=-64 ||
-        nxk_paginas_liberar_lista(&pagina,1)!=-64 || nxk_paginas_liberar_lista(0,0)!=-64 ||
-        nxk_paginas_reservar_lista(&pagina,1)!=-64 || pagina!=0x800000;
-#endif
 }
 #if defined(__i386__)
 static int diagnostico_igual(uint32_t total,uint32_t libres,uint32_t prestadas,
@@ -239,7 +234,28 @@ __attribute__((minsize)) int nxk_probar_paginas(void) {
                          inicial.mayor_bloque,inicial.bloques_libres)) return 55;
     int lista=probar_lista(); if (lista) return 60+lista;
 #else
-    if (nxk_probar_paginas_preinicio()) return 56;
+    /* Usar solo marcos del firmware, también cuando UEFI fragmenta la RAM. */
+    struct nxk_diagnostico_paginas antes,despues;
+    if (nxk_paginacion_iniciar()!=-2 || nxk_paginacion_diagnostico() ||
+        nxk_paginas_diagnostico(&antes) || antes.libres<8) return 56;
+    uint32_t lista[3];
+    if (nxk_paginas_reservar_lista(lista,3)) return 57;
+    uintptr_t alta=UINT64_C(0x100000000)+lista[0];
+    if (nxk_pagina_liberar((void *)alta)!=-1 ||
+        nxk_paginas_liberar_bloque((void *)alta,1)!=-1) return 58;
+    uint32_t dobles[]={lista[1],lista[1]};
+    if (nxk_paginas_liberar_lista(dobles,2)!=-1 ||
+        nxk_paginas_libres()!=antes.libres-3 || nxk_paginas_liberar_lista(lista,3)) return 59;
+    unsigned char *p=nxk_paginas_reservar_bloque(3,4);
+    if (!p || ((uintptr_t)p&16383)) return 60;
+    memset(p,0xa5,3*4096);
+    if (nxk_paginas_liberar_bloque(p,3) || nxk_pagina_liberar(p)!=-2) return 61;
+    unsigned char *q=nxk_paginas_reservar_bloque(3,4);
+    if (q!=p) return 62;
+    for (unsigned i=0;i<3*4096;++i) if (q[i]) return 63;
+    if (nxk_paginas_liberar_bloque(q,3) || nxk_paginas_diagnostico(&despues) ||
+        antes.libres!=despues.libres || antes.prestadas!=despues.prestadas ||
+        antes.mayor_bloque!=despues.mayor_bloque || nxk_paginacion_diagnostico()) return 64;
 #endif
     return 0;
 }

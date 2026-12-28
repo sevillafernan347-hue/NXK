@@ -10,7 +10,7 @@
 #define CANTIDAD (LIMITE/4096)
 #define BYTES (CANTIDAD/8)
 static uint32_t libres, total;
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
 #include "cerrojo.h"
 static struct nxk_cerrojo gestor;
 static uint32_t pista=PRIMERA, entregas_activas;
@@ -30,7 +30,7 @@ static void marcar(unsigned char *mapa, uint32_t n, int valor) {
 }
 #endif
 int nxk_paginas_iniciar(const struct nxk_region_ram *mapa, unsigned cantidad) {
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
     NXK_GUARDIA(guardia,&gestor);
     /* No reinicializar mientras alguien conserve paginas del gestor anterior. */
     if (!mapa || !cantidad || cantidad>32 || entregas_activas) return -1;
@@ -95,7 +95,7 @@ int nxk_paginas_iniciar(const struct nxk_region_ram *mapa, unsigned cantidad) {
 #endif
 }
 int nxk_paginas_bios(void) {
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
     volatile const uint16_t *cabecera=(const void *)0x5000;
     if (cabecera[1]!=1) return -1;
     return nxk_paginas_iniciar((const void *)0x5010,cabecera[0]);
@@ -103,7 +103,7 @@ int nxk_paginas_bios(void) {
     return -64;
 #endif
 }
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
 static uint32_t siguiente_libre(uint32_t p) {
     while (p<CANTIDAD && !bit(disponibles,p)) ++p;
     return p;
@@ -115,7 +115,7 @@ static void prestar(uint32_t p) {
 }
 #endif
 void *nxk_pagina_reservar(void) {
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
     NXK_GUARDIA(guardia,&gestor);
     if (!iniciado || !libres) return 0;
     uint32_t p=siguiente_libre(pista);
@@ -130,7 +130,7 @@ void *nxk_pagina_reservar(void) {
     return 0;
 }
 int nxk_paginas_reservar_lista(uint32_t *salida,uint32_t cantidad) {
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
     NXK_GUARDIA(guardia,&gestor);
     if (!iniciado) return -3;
     if (!salida || !cantidad || cantidad>NXK_PAGINAS_LISTA_MAX) return -1;
@@ -163,7 +163,7 @@ int nxk_paginas_reservar_lista(uint32_t *salida,uint32_t cantidad) {
 #endif
 }
 int nxk_pagina_liberar(void *direccion) {
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
     NXK_GUARDIA(guardia,&gestor);
     if (!iniciado) return -3;
     uintptr_t a=(uintptr_t)direccion;
@@ -180,7 +180,7 @@ int nxk_pagina_liberar(void *direccion) {
 #endif
 }
 int nxk_paginas_reservar_region(uint32_t inicio, uint32_t longitud) {
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
     NXK_GUARDIA(guardia,&gestor);
     /* Nunca acceder a metadatos fijos antes de validar su RAM mediante BIOS. */
     if (!iniciado) return -3;
@@ -207,7 +207,7 @@ int nxk_paginas_reservar_region(uint32_t inicio, uint32_t longitud) {
 }
 /* Busca una corrida completa antes de tocar los mapas. */
 void *nxk_paginas_reservar_bloque(uint32_t cantidad,uint32_t alineacion) {
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
     NXK_GUARDIA(guardia,&gestor);
     if (!iniciado || !cantidad || cantidad>libres || !alineacion ||
         alineacion>CANTIDAD || (alineacion&(alineacion-1))) return 0;
@@ -233,7 +233,7 @@ void *nxk_paginas_reservar_bloque(uint32_t cantidad,uint32_t alineacion) {
     return 0;
 }
 int nxk_paginas_liberar_bloque(void *inicio,uint32_t cantidad) {
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
     NXK_GUARDIA(guardia,&gestor);
     uintptr_t a=(uintptr_t)inicio;
     if (!iniciado || !cantidad || (a&4095) || a<0x800000 || a>=LIMITE) return -1;
@@ -252,7 +252,7 @@ int nxk_paginas_liberar_bloque(void *inicio,uint32_t cantidad) {
 #endif
 }
 uint32_t nxk_paginas_libres(void) {
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
     NXK_GUARDIA(guardia,&gestor);
 #endif
     return libres;
@@ -262,7 +262,7 @@ int nxk_paginas_liberar_lista(const uint32_t *paginas,uint32_t cantidad) {
 }
 int nxk_paginas_liberar_mapeadas(const uint32_t *paginas,uint32_t cantidad,
                                  void (*retirar)(void *),void *contexto) {
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
     NXK_GUARDIA(guardia,&gestor);
     if (!iniciado) return -3;
     if (!paginas || !cantidad || cantidad>NXK_PAGINAS_LISTA_MAX) return -1;
@@ -293,13 +293,13 @@ int nxk_paginas_liberar_mapeadas(const uint32_t *paginas,uint32_t cantidad,
 #endif
 }
 uint32_t nxk_paginas_total(void) {
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
     NXK_GUARDIA(guardia,&gestor);
 #endif
     return total;
 }
 int nxk_paginas_diagnostico(struct nxk_diagnostico_paginas *salida) {
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
     NXK_GUARDIA(guardia,&gestor);
     if (!salida) return -1;
     if (!iniciado) return -3;

@@ -87,3 +87,11 @@ Este mapa describe el prototipo actual. El arranque BIOS aun presupone memoria
 convencional suficiente; las pruebas QEMU no certifican un equipo fisico. La
 variante x64 comparte este linker, con ruta de arranque separada y limite de
 archivo de 56 KiB adicional en build.ps1.
+
+## Variante x64 desde 0.0.70
+
+El mapa de regiones usa el mismo formato en 0x5000..0x5290. BIOS emplea
+PML4, PDPT, directorio y tabla baja en 0x1000..0x5000. UEFI sitúa el
+bloque GOP en 0x5500, PML4 en 0x6000, PDPT en 0x7000, directorios en
+0x8000..0xc000 y la tabla baja en 0xc000..0xd000. Los metadatos físicos
+ocupan 0x600000..0x610000. [Permisos y límites](ENTREGA-MEMORIA-X64.md).

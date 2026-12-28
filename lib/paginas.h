@@ -1,4 +1,4 @@
-/* Paginas fisicas de 4 KiB. Solo núcleo x86. Cerrojo interno no recursivo. */
+/* Paginas fisicas de 4 KiB. Núcleo x86 y x64 hasta 1 GiB. Cerrojo interno no recursivo. */
 #ifndef NXK_PAGINAS_H
 #define NXK_PAGINAS_H
 #include "nxk.h"
@@ -21,13 +21,13 @@ int nxk_paginas_liberar_bloque(void *inicio,uint32_t cantidad);
 /* Reserva páginas físicas independientes en cero, en orden ascendente.
  * Salida kernel escribible para cantidad direcciones, fuera de las páginas
  * seleccionadas y los metadatos. En error conserva salida y asignador.
- * -1 contrato, -3 sin iniciar, -4 RAM insuficiente, -64 en x64. */
+ * -1 contrato, -3 sin iniciar, -4 RAM insuficiente, -64 en otra arquitectura. */
 int nxk_paginas_reservar_lista(uint32_t *salida,uint32_t cantidad);
 /* Lista de 1..154 direcciones fisicas, sin exigir contiguidad. Copia y valida
  * toda la lista antes de borrar paginas; el rechazo no tiene efectos.
  * La lista kernel confiable puede residir dentro de una pagina que libera.
  * 0 exito; -1 null/cantidad/direccion/duplicados, -2 alguna no prestada,
- * -3 no iniciado, -64 x64. Una CPU, sin concurrencia ni llamadas desde IRQ. */
+ * -3 no iniciado, -64 otra arquitectura. Una CPU, sin concurrencia ni llamadas desde IRQ. */
 int nxk_paginas_liberar_lista(const uint32_t *paginas,uint32_t cantidad);
 /* La retirada opcional se ejecuta una sola vez tras validar todo el lote,
  * antes de borrarlo. Solo kernel, síncrona, infalible y sin reentrar al
@@ -45,7 +45,7 @@ struct nxk_diagnostico_paginas {
 /* Consulta explicita O(paginas), sin asignaciones ni cambios del gestor.
  * Solo núcleo, fuera de IRQ. El recorrido mantiene el cerrojo del gestor.
  * salida debe apuntar a memoria kernel escribible fuera de los metadatos.
- * 0 exito; -1 nulo, -3 no iniciado, -2 incoherencia, -64 x64 no soportado.
+ * 0 exito; -1 nulo, -3 no iniciado, -2 incoherencia, -64 arquitectura no soportada.
  * En error no modifica salida. */
 int nxk_paginas_diagnostico(struct nxk_diagnostico_paginas *salida);
 #endif

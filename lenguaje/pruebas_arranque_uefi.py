@@ -90,6 +90,8 @@ def probar(efi, kernel, memoria, danado=False, reintento=False, autoprueba=False
                 print(marca_cpu)
             marca = b"NXK: PAGINAS OK" if ia32 else b"NXK: LONG MODE OK"
             if (salida != 33 or b"NXK: BOOT PASS" not in registro or marca not in registro
+                    or (not ia32 and (b"NXK: PAGINAS OK" not in registro
+                                      or b"NXK: X64 WP NX OK" not in registro))
                     or (ia32 and (b"NXK: GUARDAS NXE3 OK" not in registro
                                   or b"NXK: RAICES TLB OK" not in registro
                                   or b"NXK: RECORTE PILA OK" not in registro
@@ -155,6 +157,9 @@ def probar(efi, kernel, memoria, danado=False, reintento=False, autoprueba=False
                     salida=esperar(b"nxk> ")
                     hasta_consola = time.perf_counter() - inicio
                     assert b"NXK: ESPANOL OK" in salida
+                    if not ia32:
+                        assert b"NXK: X64 WP NX OK" in salida
+                        assert b"NXK: PAGINAS X64 OK" in salida
                     if ia32:
                         if marca_cpu.encode() not in salida.splitlines():
                             raise RuntimeError(f"Falta la topología IA32 esperada {marca_cpu}")
@@ -168,6 +173,21 @@ def probar(efi, kernel, memoria, danado=False, reintento=False, autoprueba=False
                     while serie.read_bytes().count(b"nxk> ")<2 and time.monotonic()<fin:
                         time.sleep(.05)
                     assert serie.read_bytes().count(b"nxk> ")>=2
+                    if not ia32 and not captura:
+                        for orden in (b"salud\n",b"mem\n"):
+                            for byte in orden:
+                                vm.stdin.write(bytes([byte]))
+                                vm.stdin.flush()
+                                time.sleep(.01)
+                        esperar(b"Paginas fisicas libres/total")
+                        fin=time.monotonic()+8
+                        while serie.read_bytes().count(b"nxk> ")<4 and time.monotonic()<fin:
+                            time.sleep(.05)
+                        texto=serie.read_bytes()
+                        assert texto.count(b"nxk> ")>=4
+                        libres=int(texto.split(b"SALUD OK libres=")[1].split()[0])
+                        assert 0<libres<=(memoria-8)*256
+                        assert f"(4 KiB): {libres} / {libres}".encode() in texto
                     if sin_gop:
                         assert b"NXK: GOP no disponible" in salida
                     if captura:
