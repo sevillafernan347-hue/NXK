@@ -427,7 +427,11 @@ int nxk_paginacion_probar(void) {
 /* Modo largo. Las dos entradas de arranque construyen sus propias raíces.
  * BIOS usa 0x1000 y UEFI 0x6000. Conservar las ventanas de vídeo UEFI. */
 extern unsigned char __sololectura_fin[];
+#include "smp64.h"
+static uint32_t fisica_apic;
+static unsigned sellada_ap;
 static uintptr_t raiz64;
+uintptr_t nxk_tope_guarda64;
 static uint64_t nx64;
 static uintptr_t control64(void) {
     uintptr_t cr3;
@@ -450,19 +454,44 @@ static int guarda64(uintptr_t a) {
         unsigned n=(a-0x100000u)>>12;
         return (marcas_heap[n/64]>>(n%64))&1u;
     }
+    if (fisica_apic && a>=NXK_IST_AP && a<=NXK_GUARDA_AP &&
+        !((a-NXK_IST_AP)%NXK_IST_BYTES)) return 1;
     uintptr_t desplazamiento=a-(uintptr_t)nxk_ist64;
-    return a==NXK_GUARDA_BSP || (desplazamiento<sizeof(nxk_ist64) &&
+    return a+4096==nxk_tope_guarda64 || (desplazamiento<sizeof(nxk_ist64) &&
                                  !(desplazamiento%NXK_IST_BYTES));
 }
 static uint64_t hoja64(unsigned i) {
     uintptr_t a=i*4096u;
     if (!a || guarda64(a)) return 0;
+    if (a==NXK_TABLAS_AP && __atomic_load_n(&sellada_ap,__ATOMIC_ACQUIRE)) return a|1u|nx64;
     if (a==(uintptr_t)&nxk_tablas64) return a|1u|nx64;
     if (a>=0x10000 && a<(uintptr_t)__sololectura_fin) return a|1u;
     /* NXE1 carga código y datos juntos en 128 KiB. */
     return a|3u|((a>=0x180000 && a<0x1a0000) ? 0 : nx64);
 }
 static uintptr_t tabla64(uintptr_t raiz) { return raiz==0x1000 ? 0x4000 : 0xc000; }
+/* PDPT[4] da una sola página de MMIO sin caché y solo supervisor.
+ * Se instala una vez, antes de arrancar el AP o publicar trabajos. */
+int nxk_mapear_apic64(uint32_t base) {
+    if (!nx64 || fisica_apic || base!=0xfee00000u || nxk_paginacion_diagnostico()) return -1;
+    uint64_t *pdpt=(void *)(raiz64+4096),*pd=(void *)NXK_PD_APIC,*pt=(void *)NXK_PT_APIC;
+    if (pdpt[4]) return -1;
+    memset(pd,0,4096); memset(pt,0,4096);
+    pt[0]=base|0x1bu|nx64;
+    pd[0]=NXK_PT_APIC|3u;
+    pdpt[4]=NXK_PD_APIC|3u;
+    fisica_apic=base;
+    uint64_t *bajas=(void *)tabla64(raiz64);
+    for (unsigned a=NXK_IST_AP;a<=NXK_GUARDA_AP;a+=NXK_IST_BYTES) bajas[a>>12]=0;
+    __asm__ volatile("mov %0,%%cr3"::"r"(raiz64):"memory");
+    return nxk_paginacion_diagnostico();
+}
+void nxk_sellar_ap64(void) {
+    uint64_t *pt=(void *)tabla64(raiz64);
+    pt[NXK_TABLAS_AP>>12]=NXK_TABLAS_AP|1u|nx64;
+    __asm__ volatile("invlpg (%0)"::"r"((uintptr_t)NXK_TABLAS_AP):"memory");
+    __atomic_store_n(&sellada_ap,1,__ATOMIC_RELEASE);
+}
 int nxk_paginacion_iniciar(void) {
     if (raiz64) return -2;
     uintptr_t raiz=control64(),cr0;
@@ -479,6 +508,9 @@ int nxk_paginacion_iniciar(void) {
         __asm__ volatile("wrmsr"::"a"(a|0x800u),"d"(d),"c"(0xc0000080u):"memory");
         nx64=NXK_PAGINA_NX;
     }
+    uint32_t tope=raiz==0x6000 ? *(volatile uint32_t *)0x5008 : 0x90000;
+    if (tope!=0x90000 && tope!=0x80000) return -1;
+    nxk_tope_guarda64=tope-0xf000;
     for (unsigned i=0;i<512;++i) pt[i]=hoja64(i);
     for (unsigned i=1;i<512;++i)
         pd[i]=nx64|(i<<21)|0x83u|(pd[i]&0x18u);
@@ -496,6 +528,13 @@ int nxk_paginacion_diagnostico(void) {
     uintptr_t tabla=tabla64(raiz64);
     if (!jerarquia64(raiz64) || entrada64(raiz64+8192,0)!=(tabla|3u)) return -2;
     if (((const volatile uint64_t *)tabla)[0]) return -3;
+    if (fisica_apic) {
+        if (entrada64(raiz64+4096,4)!=(NXK_PD_APIC|3u) ||
+            entrada64(NXK_PD_APIC,0)!=(NXK_PT_APIC|3u) ||
+            entrada64(NXK_PT_APIC,0)!=(fisica_apic|0x1bu|nx64)) return -5;
+        for (unsigned i=1;i<512;++i)
+            if (entrada64(NXK_PD_APIC,i) || entrada64(NXK_PT_APIC,i)) return -5;
+    }
     unsigned cantidad=0;
     for (uintptr_t a=0x100000u;a<0x180000u;a+=4096u) {
         if (!guarda64(a)) continue;
@@ -511,7 +550,7 @@ int nxk_paginacion_diagnostico(void) {
 }
 int nxk_paginacion_nx(void) { return nx64!=0; }
 uint32_t nxk_paginacion_guardas(void) {
-    return raiz64 ? NXK_IST_CANTIDAD+1+guardas_heap : 0;
+    return raiz64 ? NXK_IST_CANTIDAD+1+guardas_heap+(fisica_apic ? NXK_IST_CANTIDAD+1 : 0) : 0;
 }
 int nxk_paginacion_guarda(void *p) {
     uintptr_t a=(uintptr_t)p;

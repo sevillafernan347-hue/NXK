@@ -1,0 +1,120 @@
+"""Arranque real, NXFS de prueba en modo instantánea y servicios de CPL3."""
+import argparse
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from crear_volumen import crear
+from nxe64 import ensamblar, paquete
+
+raiz=Path(__file__).resolve().parents[1]
+qemu=raiz/"tools/qemu"
+
+
+def probar(cpus=1,uefi=False):
+    hola=ensamblar((raiz/"lenguaje/ejemplos/hola64.nxa64").read_text(encoding="utf8"))
+    # Solicitar dos bytes desde el último de la página de datos.
+    invalida=paquete(bytes.fromhex("48 bf ff 1f 00 00 80 00 00 00 48 be 02 00 00 00 00 00 00 00 "
+                                   "48 b8 02 00 00 00 00 00 00 00 cd 31 cd 30"))
+    archivos={"hola.nxe":hola, "id.nxe":ensamblar("reloj\nceder\npid\nsalir"),
+              "lento.nxe":ensamblar("contar 50000000\ncpu\nsalir"),
+              "rango.nxe":invalida,"corto.nxe":hola[:-1],"firma.nxe":b"!"+hola[1:],
+              "op.nxe":paquete(b"\xff\xcd\x30"),"suma.nxe":hola}
+    imagen=crear(archivos,version=2 if uefi else 1)
+    imagen[imagen.rfind(hola)+18]^=1
+    with tempfile.TemporaryDirectory(dir=raiz/"build") as tmp:
+        base=Path(tmp)
+        (base/"apps.img").write_bytes(imagen)
+        args=[qemu/"qemu-system-x86_64.exe","-accel","tcg","-cpu","qemu64","-smp",str(cpus),
+              "-m","64M","-display","none","-serial","stdio","-monitor","none","-no-reboot"]
+        if uefi:
+            shutil.copytree(raiz/"build/uefi/EFI",base/"esp/EFI")
+            shutil.copyfile(qemu/"share/edk2-i386-vars.fd",base/"vars.fd")
+            args+=["-drive",f"if=pflash,unit=0,format=raw,readonly=on,file={(qemu/'share/edk2-x86_64-code.fd').as_posix()}",
+                   "-drive","if=pflash,unit=1,format=raw,file=vars.fd"]
+            disco="fat:ro:esp"
+        else:
+            disco=(raiz/"build/nxk.img").as_posix()
+        for i,nombre in enumerate((disco,"apps.img")):
+            args+=["-drive",f"if=ide,index={i},format=raw,snapshot=on,file={nombre}"]
+        serie=base/"serie"
+        with serie.open("wb") as log,subprocess.Popen(args,cwd=base,stdin=subprocess.PIPE,stdout=log) as vm:
+            def orden(s="",marca=""):
+                inicio=serie.stat().st_size if s else 0
+                if s:
+                    for b in (s+"\n").encode():
+                        vm.stdin.write(bytes([b]))
+                        vm.stdin.flush()
+                        time.sleep(.006)
+                limite=time.monotonic()+18
+                while vm.poll() is None and time.monotonic()<limite:
+                    salida=serie.read_bytes()[inicio:].decode("ascii","replace").replace("\r","")
+                    if "Shell> " in salida: raise RuntimeError(salida[:1100])
+                    if "nxk> " in salida:
+                        assert marca in salida,(s,salida)
+                        return salida
+                    time.sleep(.02)
+                raise RuntimeError((s,serie.read_bytes()[-600:]))
+            try:
+                orden()
+                orden("cpu iniciar",f"CPU x64 activas {min(cpus,2)}")
+                orden("cpu iniciar",f"CPU x64 activas {min(cpus,2)}")
+                orden("proceso cargar hola.nxe","rechazada")
+                orden("volumen montar","solo lectura")
+                for nombre in ("corto","firma","op","suma","ausente"):
+                    orden("proceso cargar "+nombre+".nxe","rechazada")
+                orden("proceso listar","Sin procesos")
+                salud=orden("salud","SALUD OK")
+                for app in ("hola","id","rango","lento"):
+                    pid=int(re.search(r"PID x64 (\d+)",orden("proceso cargar "+app+".nxe","PID x64"))[1])
+                    if app=="id":
+                        identidad=pid
+                orden("volumen desmontar")
+                orden("proceso ejecutar 4","Quedan procesos")
+                inicial=orden("proceso listar")
+                assert inicial.count(" CPU 1 ")==(2 if cpus>1 else 0),inicial
+                assert inicial.count(" CPU 0 ")==(2 if cpus>1 else 4),inicial
+                orden("proceso ejecutar","Sin procesos pendientes")
+                resultado=orden("proceso listar","salida Hola desde NXK de 64 bits")
+                assert "resultado 0x000000000000002A" in resultado,resultado
+                assert f"resultado 0x{identidad:016X}" in resultado,resultado
+                assert "resultado 0xFFFFFFFFFFFFFFFF" in resultado,resultado
+                assert "llamadas 2 salida Hola" in resultado and "llamadas 3" in resultado,resultado
+                assert resultado.count("terminado")==4,resultado
+                assert re.search(fr"PID {pid} terminado desalojos [1-9][0-9]* resultado 0x0{{15}}[01]",resultado),resultado
+                orden("proceso limpiar")
+                assert salud==orden("salud")
+                if cpus>1:
+                    for _ in range(4):
+                        orden("proceso crear 5","PID x64")
+                    orden("proceso ejecutar 4","Quedan procesos")
+                    lista=orden("proceso listar")
+                    assert lista.count("listo desalojos 1 CPU 0")==2,lista
+                    assert lista.count("listo desalojos 1 CPU 1")==2,lista
+                    orden("proceso ejecutar","Sin procesos")
+                    assert orden("proceso listar").count("terminado")==4
+                    orden("proceso limpiar")
+                    orden("usuario fallos","Seis fallos CPL3 contenidos")
+                    orden("proceso demo","dos procesos aislados")
+                    assert salud==orden("salud")
+                    ap=orden("cpu","turnos AP")
+                    assert int(ap.split("turnos AP ")[1].split()[0],16)>=12,ap
+                print("UEFI" if uefi else "BIOS",cpus,"CPU, NX64 OK",resultado,flush=True)
+            finally:
+                if vm.poll() is None:
+                    vm.kill()
+        assert (base/"apps.img").read_bytes()==imagen
+
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("--uefi",action="store_true")
+    opciones=p.parse_args()
+    probar()
+    probar(2)
+    if opciones.uefi:
+        probar(4,True)

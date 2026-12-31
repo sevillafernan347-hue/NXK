@@ -75,7 +75,7 @@ def probar(mib, nx, pit=True):
                         assert b"No se pudo planificar" in comando(f"proceso ejecutar {n}".encode())
                     assert b"Quedan procesos pendientes" in comando(b"proceso ejecutar 4")
                     lista=comando(b"proceso listar")
-                    assert lista.count(b" listo desalojos 1\n")==4, lista
+                    assert lista.count(b" listo desalojos 1 CPU 0 ")==4, lista
                     assert b"Sin procesos pendientes" in comando(b"proceso ejecutar")
                     lista=comando(b"proceso listar")
                     for pid in ids:
@@ -99,7 +99,7 @@ def probar(mib, nx, pit=True):
                         lista=comando(b"proceso listar")
                         for i,pid in enumerate(largos):
                             turnos=total//4+(i<total%4)
-                            assert f"PID {pid} listo desalojos {turnos}\n".encode() in lista,lista
+                            assert f"PID {pid} listo desalojos {turnos} CPU 0 ".encode() in lista,lista
                     assert b"Sin procesos pendientes" in comando(b"proceso ejecutar")
                     lista=comando(b"proceso listar")
                     for pid in largos:

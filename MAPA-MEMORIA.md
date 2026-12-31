@@ -86,7 +86,7 @@ completas. Se conservan la página superior y el intervalo desde ESP menos
 Este mapa describe el prototipo actual. El arranque BIOS aun presupone memoria
 convencional suficiente; las pruebas QEMU no certifican un equipo fisico. La
 variante x64 comparte este linker, con ruta de arranque separada y limite de
-archivo de 60 KiB adicional en build.ps1.
+archivo de 96 KiB adicional en build.ps1.
 
 ## Variante x64 desde 0.0.70
 
@@ -97,7 +97,9 @@ bloque GOP en 0x5500, PML4 en 0x6000, PDPT en 0x7000, directorios en
 ocupan 0x600000..0x610000. [Permisos y límites](ENTREGA-MEMORIA-X64.md).
 
 Desde 0.0.71 se retira la página 0x80000..0x81000 en la base de la
-pila del BSP x64. En 0.0.73 la BSS contiene siete pilas IST alineadas a 4 KiB.
+pila del BSP x64. Desde 0.0.74, si UEFI reserva ese intervalo, NXK solicita
+0x70000..0x80000, usa su primera página como guarda y transmite el tope
+en 0x5008. La BSS contiene siete pilas IST alineadas a 4 KiB.
 Cada una reserva 12 KiB, con 4 KiB de guarda inferior y 8 KiB útiles.
 Otra página de 4 KiB contiene IDT, GDT y TSS en solo lectura tras cargar
 TR. El enlazador comprueba que la BSS no exceda la reserva del núcleo.
@@ -109,7 +111,13 @@ Cada ranura reserva al primer uso 16 KiB, de los que 8 KiB son útiles,
 4 KiB corresponden a la guarda inferior y 4 KiB cubren la alineación.
 Ocho ranuras consumen 128 KiB que se reutilizan. La cuenta de guardas
 pasa de ocho al arrancar a dieciséis con las ocho ranuras inicializadas.
-La séptima IST atiende la salida de usuario por el vector 48.
+La séptima IST atiende la salida y los servicios por los vectores 48 y 49.
+
+Al iniciar el [AP x64](ENTREGA-APPS-X64.md) se usan dentro de la reserva fija
+0x1a0000..0x1a2000 para directorio y tabla de la página xAPIC en 0x100000000,
+0x1a2000..0x1a3000 para IDT, GDT y TSS, 0x1a3000..0x1b8000 para las siete
+IST y 0x1b8000..0x1bd000 para la pila principal del AP con guarda inferior.
+Son ocho guardas adicionales. NXE1 conserva sus 128 KiB en 0x180000..0x1a0000.
 
 Cada [proceso x64](ENTREGA-USUARIO-X64.md) reserva siete marcos de 4 KiB.
 Cuatro contienen PML4, PDPT, directorio y tabla. PML4[0] conserva el mapa

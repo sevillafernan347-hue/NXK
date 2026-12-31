@@ -162,6 +162,10 @@ if ($Architecture -eq 'x64' -and $MemoryMatrix) {
     & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_memoria_x64.py"
     if ($LASTEXITCODE) { throw 'Fallo de memoria x64 en la consola normal.' }
     & "$root\build.ps1" -Architecture x64 -ExceptionTest -ExceptionVector 314 -Uefi:$Uefi
+    $apps = @()
+    if ($Uefi) { $apps += '--uefi' }
+    & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_apps_x64.py" @apps
+    if ($LASTEXITCODE) { throw 'Fallo de aplicaciones NX64 o reparto entre CPU.' }
     $opcionesFallo = @()
     if ($Uefi) { $opcionesFallo += '--uefi' }
     & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_excepciones_x64.py" @opcionesFallo

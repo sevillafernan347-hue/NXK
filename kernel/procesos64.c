@@ -1,11 +1,12 @@
-/* Planificador de procesos de usuario en modo largo. Solo BSP, sin SMP.
- * El núcleo decide qué programa integrado se copia. No acepta punteros de
- * usuario para cargar código ni para recuperar el contexto privilegiado. */
+/* El BSP valida y mantiene el grupo. Cada CPU ejecuta como máximo un
+ * proceso por ronda, con su propio contexto privilegiado de retorno. */
+#include "smp64.h"
 #include "procesos64.h"
 #include "excepciones64.h"
 #include "paginas.h"
 #include "paginacion.h"
 #include "tareas.h"
+#include "volumen.h"
 
 #define BASE64 UINT64_C(0x8000000000)
 #define PILA64 (BASE64+0x3000)
@@ -15,12 +16,14 @@ struct proceso64 {
     struct nxk_info64 info;
     struct nxk_marco64 marco;
     uint32_t paginas[MARCOS];
+    unsigned externo,impresos;
 };
-static struct proceso64 grupo[NXK_P64_MAX],*actual;
+static struct proceso64 grupo[NXK_P64_MAX],*actual[2];
+static uintptr_t retorno[2];
 static uint32_t generacion[NXK_P64_MAX];
 static unsigned cursor;
 extern const unsigned char trabajo64[],fin_trabajo64[],sondas_cpl3[],fin_sondas_cpl3[];
-extern void nxk_entrar64(struct nxk_marco64 *m,uintptr_t raiz);
+extern void nxk_entrar64(struct nxk_marco64 *m,uintptr_t raiz,uintptr_t *pila);
 _Static_assert(offsetof(struct nxk_marco64,cs)==144,"CS en el puente x64");
 
 static uintptr_t cr3(void) {
@@ -29,7 +32,7 @@ static uintptr_t cr3(void) {
     return r;
 }
 static int disponible(void) {
-    return !actual && !nxk_tarea_actual() && nxk_paginacion_nx() &&
+    return !actual[0] && !actual[1] && !nxk_tarea_actual() && nxk_paginacion_nx() &&
            !nxk_reloj64_estado() && !nxk_excepciones64_estado() && !nxk_paginacion_diagnostico();
 }
 static uint64_t *pagina(struct proceso64 *p,unsigned n) {
@@ -39,7 +42,7 @@ static uint64_t *pagina(struct proceso64 *p,unsigned n) {
  * puede actualizar Accedido y Sucio en las entradas presentes. No seguir
  * punteros leídos de las tablas para inspeccionar los niveles inferiores. */
 int nxk_procesos64_diagnostico(void) {
-    if (actual) return -1;
+    if (actual[0] || actual[1]) return -1;
     uint32_t usados[NXK_P64_MAX*MARCOS];
     unsigned n=0;
     for (unsigned i=0;i<NXK_P64_MAX;++i) {
@@ -102,6 +105,46 @@ static int crear(unsigned pulsos,unsigned sonda,uint32_t *id) {
     return 0;
 }
 int nxk_proceso64_crear(uint32_t pulsos,uint32_t *id) { return crear(pulsos,0,id); }
+/* Perfil NX64 v1. Sin saltos libres, prefijos sueltos ni retornos.
+ * DEC RCX/JNZ solo puede volver a su propio DEC. No reinterpretar los
+ * inmediatos como instrucciones ni admitir caída al relleno de la página. */
+static int texto_valido(const uint8_t *s,unsigned n) {
+    while (n>=2) {
+        unsigned paso;
+        if (s[0]==0xcd && s[1]==NXK_SALIDA64) return n==2;
+        if (s[0]==0xcd && s[1]==NXK_SERVICIO64) paso=2;
+        else if (s[0]==0x48 && (s[1]==0xb8 || s[1]==0xb9 || s[1]==0xbe || s[1]==0xbf)) paso=10;
+        else if (s[0]==0x48 && s[1]==5) paso=6;
+        else if (n>=5 && s[0]==0x48 && s[1]==0xff && s[2]==0xc9 &&
+                 s[3]==0x75 && s[4]==0xfb) paso=5;
+        else return 0;
+        if (paso>n) return 0;
+        s+=paso; n-=paso;
+    }
+    return 0;
+}
+int nxk_proceso64_cargar(const char *nombre,uint32_t *id) {
+    /* NXFS copia y verifica el archivo completo antes de crear el proceso.
+     * Buffer en la pila del BSP, nunca en la pila de una interrupción. */
+    uint32_t archivo[1024];
+    if (!id || !nombre || !disponible()) return -1;
+    int n=nxk_volumen_leer(nombre,archivo,sizeof archivo);
+    if (n<18 || archivo[0]!=0x3436584eu || archivo[1]!=1 ||
+        archivo[2]>(unsigned)n-16 || archivo[3]!=(unsigned)n-16-archivo[2]) return -2;
+    const uint8_t *s=(const uint8_t *)(archivo+4);
+    if (!texto_valido(s,archivo[2])) return -2;
+    uint32_t pid;
+    if (crear(1,0,&pid)) return -3;
+    struct proceso64 *p=&grupo[(pid&255u)-1];
+    memset(pagina(p,CODIGO),0,4096);
+    memcpy(pagina(p,CODIGO),s,archivo[2]);
+    memcpy(pagina(p,DATOS),s+archivo[2],archivo[3]);
+    p->marco.rdi=BASE64+4096;
+    p->marco.rsi=archivo[3];
+    p->externo=1;
+    *id=pid;
+    return 0;
+}
 int nxk_proceso64_info(unsigned i,struct nxk_info64 *salida) {
     if (i>=NXK_P64_MAX || !salida || !grupo[i].info.estado) return -1;
     *salida=grupo[i].info;
@@ -109,7 +152,7 @@ int nxk_proceso64_info(unsigned i,struct nxk_info64 *salida) {
 }
 int nxk_proceso64_liberar(uint32_t id) {
     unsigned i=(id&255u)-1;
-    if (actual || i>=NXK_P64_MAX || grupo[i].info.id!=id || grupo[i].paginas[RAIZ]==cr3())
+    if (actual[0] || actual[1] || i>=NXK_P64_MAX || grupo[i].info.id!=id || grupo[i].paginas[RAIZ]==cr3())
         return -1;
     if (nxk_paginas_liberar_lista(grupo[i].paginas,MARCOS)) return -2;
     memset(&grupo[i],0,sizeof(grupo[i]));
@@ -123,9 +166,10 @@ int nxk_procesos64_limpiar(void) {
 }
 
 /* Entrada desde IST con IF=0. Cero vuelve al mismo marco tras una IRQ
- * ajena al reloj. Uno vuelve al planificador por la pila del núcleo. */
-int nxk_evento64(const struct nxk_marco64 *m,uint64_t cr2) {
-    struct proceso64 *p=actual;
+ * ajena al reloj. En otro caso se devuelve la pila de la CPU local. */
+uintptr_t nxk_evento64(const struct nxk_marco64 *m,uint64_t cr2) {
+    unsigned cpu=nxk_marco_ap(m);
+    struct proceso64 *p=actual[cpu];
     if (!p || p->info.estado!=P64_EJECUTANDO || p->paginas[RAIZ]!=cr3() ||
         m->cs!=NXK_CS_USUARIO64 || m->ss!=NXK_SS_USUARIO64 || (m->flags&0x3000u))
         nxk_fatal64(m,cr2);
@@ -134,7 +178,34 @@ int nxk_evento64(const struct nxk_marco64 *m,uint64_t cr2) {
         p->marco=*m;
         /* No propagar permisos, traza ni banderas privilegiadas a IRETQ. */
         p->marco.flags=(m->flags&0xcd5u)|0x202u;
-        pagina(p,DATOS)[1]=++p->info.desalojos;
+        ++p->info.desalojos;
+        if (!p->externo) pagina(p,DATOS)[1]=p->info.desalojos;
+        p->info.estado=P64_LISTO;
+    } else if (m->vector==NXK_SERVICIO64) {
+        /* Una llamada consume un evento del presupuesto. El servicio de
+         * salida copia desde la hoja privada, nunca desreferencia RDI. */
+        p->marco=*m;
+        p->marco.flags=(m->flags&0xcd5u)|0x202u;
+        ++p->info.servicios;
+        uint64_t r=UINT64_MAX;
+        if (m->rax==0) r=p->info.id;
+        else if (m->rax==1) r=nxk_reloj64_ticks();
+        else if (m->rax==3) r=0;
+        else if (m->rax==4) r=p->info.cpu;
+        else if (m->rax==2) {
+            uint64_t pos=m->rdi-(BASE64+4096);
+            if (pos<4096 && m->rsi<=4096-pos && m->rsi<=128-p->impresos) {
+                const unsigned char *s=(const unsigned char *)pagina(p,DATOS)+pos;
+                unsigned i=0;
+                while (i<m->rsi && s[i]>=32 && s[i]<=126) ++i;
+                if (i==m->rsi) {
+                    memcpy(p->info.texto+p->impresos,s,i);
+                    p->impresos+=i;
+                    r=i;
+                }
+            }
+        }
+        p->marco.rax=r;
         p->info.estado=P64_LISTO;
     } else if (m->vector==NXK_SALIDA64) {
         p->info.resultado=m->rax;
@@ -149,37 +220,58 @@ int nxk_evento64(const struct nxk_marco64 *m,uint64_t cr2) {
         if (m->vector==14) p->info.direccion=cr2;
         p->info.estado=P64_FALLO;
     }
-    return 1;
+    return retorno[cpu];
+}
+int nxk_despachar64(void *proceso,unsigned cpu) {
+    struct proceso64 *p=proceso;
+    if (!p || cpu>1 || p->info.estado!=P64_LISTO) return -1;
+    if (p->marco.rip<BASE64 || p->marco.rip>=BASE64+4096 ||
+        p->marco.rsp<PILA64 || p->marco.rsp>TOPE64) {
+        p->info.estado=P64_FALLO;
+        return 0;
+    }
+    uintptr_t origen=cr3();
+    __asm__ volatile("cli":::"memory");
+    p->info.estado=P64_EJECUTANDO;
+    p->info.cpu=cpu;
+    actual[cpu]=p;
+    __asm__ volatile("":::"memory");
+    nxk_entrar64(&p->marco,p->paginas[RAIZ],&retorno[cpu]);
+    __asm__ volatile("":::"memory");
+    actual[cpu]=0;
+    retorno[cpu]=0;
+    if (cr3()!=origen) __asm__ volatile("ud2");
+    if (!cpu) __asm__ volatile("sti":::"memory");
+    return p->info.estado==P64_EJECUTANDO ? -2 : 0;
+}
+static struct proceso64 *siguiente(struct proceso64 *excluir) {
+    for (unsigned n=0;n<NXK_P64_MAX;++n) {
+        struct proceso64 *p=&grupo[cursor];
+        cursor=(cursor+1)%NXK_P64_MAX;
+        if (p!=excluir && p->info.estado==P64_LISTO) return p;
+    }
+    return 0;
 }
 int nxk_procesos64_ejecutar(unsigned presupuesto) {
     if (!presupuesto || presupuesto>1024 || !disponible()) return -1;
     if (nxk_procesos64_diagnostico()) return -3;
-    uintptr_t origen=cr3();
-    for (;;) {
-        unsigned i=cursor;
-        while (grupo[i].info.estado!=P64_LISTO) {
-            i=(i+1)%NXK_P64_MAX;
-            if (i==cursor) return 0;
+    while (presupuesto) {
+        struct proceso64 *primero=siguiente(0);
+        if (!primero) return 0;
+        --presupuesto;
+        struct proceso64 *segundo=presupuesto && nxk_smp64_activo() ? siguiente(primero) : 0;
+        if (segundo) {
+            if (nxk_smp64_publicar(segundo)) return -2;
+            --presupuesto;
         }
-        if (!presupuesto--) return 1;
-        cursor=(i+1)%NXK_P64_MAX;
-        struct proceso64 *p=&grupo[i];
-        if (p->marco.rip<BASE64 || p->marco.rip>=BASE64+4096 ||
-            p->marco.rsp<PILA64 || p->marco.rsp>TOPE64) {
-            p->info.estado=P64_FALLO;
-            continue;
-        }
-        __asm__ volatile("cli":::"memory");
-        p->info.estado=P64_EJECUTANDO;
-        actual=p;
-        /* El manejador modifica el marco y el estado entre ambas barreras. */
-        __asm__ volatile("":::"memory");
-        nxk_entrar64(&p->marco,p->paginas[RAIZ]);
-        __asm__ volatile("":::"memory");
-        actual=0;
-        __asm__ volatile("sti":::"memory");
-        if (cr3()!=origen || p->info.estado==P64_EJECUTANDO) return -2;
+        int r=nxk_despachar64(primero,0);
+        /* No leer ningún PCB cedido hasta la confirmación del AP. */
+        if (segundo && nxk_smp64_esperar()) return -2;
+        if (r) return -2;
     }
+    for (unsigned i=0;i<NXK_P64_MAX;++i)
+        if (grupo[i].info.estado==P64_LISTO) return 1;
+    return 0;
 }
 static int validar(unsigned sonda) {
     uint32_t a,b;

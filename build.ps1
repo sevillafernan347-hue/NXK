@@ -139,9 +139,9 @@ Invoke-Zig cc @flags -c kernel/preempcion.c -o "$buildDir/preempcion.o"
 Invoke-Zig cc @flags -c kernel/procesos.c -o "$buildDir/procesos.o"
 Invoke-Zig cc @flags -c kernel/ejecucion_privada.c -o "$buildDir/ejecucion_privada.o"
 Invoke-Zig cc @flags -c kernel/espacios.c -o "$buildDir/espacios.o"
+Invoke-Zig cc @flags -Oz -c kernel/acpi.c -o "$buildDir/acpi.o"
+Invoke-Zig cc @flags -Oz -c kernel/madt.c -o "$buildDir/madt.o"
 if ($Architecture -eq 'x86') {
-    Invoke-Zig cc @flags -Oz -c kernel/acpi.c -o "$buildDir/acpi.o"
-    Invoke-Zig cc @flags -Oz -c kernel/madt.c -o "$buildDir/madt.o"
     Invoke-Zig cc @flags -c kernel/tlb.c -o "$buildDir/tlb.o"
     $enlaceKernel += @('-u','nxk_tlb_conectar','-u','nxk_tlb_atender')
 }
@@ -162,6 +162,10 @@ Invoke-Zig cc @flags -c compatibilidad/windows/pe.c -o "$buildDir/pe.o"
 Invoke-Zig cc -target $target -c "$buildDir/app_embebida.S" -o "$buildDir/app_embebida.o"
 $objects=@("$buildDir/entry.o","$buildDir/main.o","$buildDir/memory.o","$buildDir/inicio_nxe.o","$buildDir/nxe.o","$buildDir/pe.o","$buildDir/app_embebida.o")
 if ($Architecture -eq 'x64') {
+    $objects += "$buildDir/acpi.o","$buildDir/madt.o"
+    Invoke-Zig cc @flags -c kernel/smp64.c -o "$buildDir/smp64.o"
+    Invoke-Zig cc -target $target -c kernel/ap64.S -o "$buildDir/ap64.o"
+    $objects += "$buildDir/smp64.o","$buildDir/ap64.o"
     $opcionesPuertas = @()
     if ($Test) { $opcionesPuertas += '-DNXK_TEST' }
     Invoke-Zig cc -target $target -c kernel/tareas64.S -o "$buildDir/tareas64.o"
@@ -258,7 +262,7 @@ if ($Architecture -eq 'x86') {
 $boot = [IO.File]::ReadAllBytes((Join-Path $PWD "$buildDir/boot.bin"))
 $kernel = [IO.File]::ReadAllBytes((Join-Path $PWD "$buildDir/kernel.bin"))
 if ($boot.Length -ne 512 -or $boot[510] -ne 0x55 -or $boot[511] -ne 0xaa) { throw 'Sector de arranque invalido' }
-$limiteKernel = if ($Architecture -eq 'x86') { 122880 } else { 61440 }
+$limiteKernel = if ($Architecture -eq 'x86') { 122880 } else { 98304 }
 if ($kernel.Length -gt $limiteKernel) { throw 'Kernel demasiado grande para su cargador BIOS' }
 $disk = New-Object byte[] (1024*1024)
 [Array]::Copy($boot,0,$disk,0,$boot.Length)

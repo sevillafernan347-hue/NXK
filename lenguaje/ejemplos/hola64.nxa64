@@ -1,0 +1,6 @@
+# Aplicación externa NX64. El registro de resultado es RAX.
+escribir Hola desde NXK de 64 bits
+ceder
+valor 40
+sumar 2
+salir

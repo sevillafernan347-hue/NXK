@@ -28,7 +28,7 @@ segmentos:
     movq %rax, %cr4
     movl $0x6000, %eax
     movq %rax, %cr3
-    movl $0x90000, %esp
+    movl 0x5008, %esp
     movl $0x5500, %edi
     movl $0x10000, %eax
     jmp *%rax

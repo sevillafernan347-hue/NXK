@@ -1,7 +1,12 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.73. En x64 el [planificador de usuario](ENTREGA-USUARIO-X64.md)
-alterna hasta cuatro procesos integrados en CPL3 con una raíz de paginación
+Versión de desarrollo 0.0.74. En x64 se pueden [cargar programas NX64](ENTREGA-APPS-X64.md)
+desde NXFS, llamar a cinco servicios y ejecutar dos procesos en paralelo
+con el segundo procesador activado. El planificador admite hasta cuatro
+procesos de usuario en total y conserva el modo de una sola CPU.
+
+En x64 el [planificador de usuario](ENTREGA-USUARIO-X64.md)
+alterna hasta cuatro procesos en CPL3 con una raíz de paginación
 por proceso, una pila privada y un turno por pulso de IRQ0. Requiere NX y PIT.
 El grupo se ejecuta en primer plano hasta agotar el presupuesto o terminar.
 

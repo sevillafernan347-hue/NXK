@@ -17,15 +17,41 @@ start:
     mov ss, ax
     mov sp, 0x7c00
     cld
+    mov [unidad],dl
     sti
     mov si, offset packet
     mov ah, 0x42
     int 0x13
     jc disk_error
+    /* Segundo tramo desde LBA 65 en la segunda mitad de la ventana. */
+    xor ax,ax
+    mov ds,ax
+    mov si,offset packet
+    mov word ptr [si+2],64
+    mov word ptr [si+6],0x1800
+    mov word ptr [si+8],65
+    mov dl,[unidad]
+    mov ah,0x42
+    int 0x13
+    jc disk_error
+    xor ax,ax
+    mov ds,ax
+    mov si,offset packet
+    mov word ptr [si+2],64
+    mov word ptr [si+6],0x2000
+    mov word ptr [si+8],129
+    mov dl,[unidad]
+    mov ah,0x42
+    int 0x13
+    jc disk_error
     /* Publicar solo mapas E820 completos de hasta 32 regiones. */
     xor ax, ax
     mov es, ax
+    mov ds, ax
     mov dword ptr [0x5000], 0
+    mov dword ptr [0x5004],0
+    mov ax,[0x40e]
+    mov [0x5006],ax
     mov di, 0x5010
     xor ebx, ebx
 mapa:
@@ -67,10 +93,11 @@ disk_error:
 .balign 8
 packet:
     .byte 16, 0
-    /* 60 KiB en 1000:0000, por debajo de la frontera física de 64 KiB. */
-    .word 120
+    /* Tres tramos de 32 KiB sin cruzar ventanas físicas de 64 KiB. */
+    .word 64
     .word 0, 0x1000
     .quad 1
+unidad: .byte 0
 gdt:
     .quad 0
     .quad 0x00cf9a000000ffff

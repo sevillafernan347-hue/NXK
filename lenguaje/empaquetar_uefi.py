@@ -8,7 +8,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 
 def empaquetar(kernel, carpeta, inicio=RAIZ/"boot/uefi.c", *, arquitectura="x86"):
     ia32 = arquitectura == "x86"
-    maximo = (120 if ia32 else 60) * 1024
+    maximo = (120 if ia32 else 96) * 1024
     contenido = kernel.read_bytes()
     if not 0 < len(contenido) <= maximo:
         raise ValueError(f"El kernel {arquitectura} debe ocupar entre 1 byte y {maximo//1024} KiB")

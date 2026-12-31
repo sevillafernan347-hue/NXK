@@ -1,8 +1,8 @@
-/* Controlador original ATA PIO de lectura y escritura acotada. Puente C para x86 BIOS/QEMU.
+/* Controlador original ATA PIO de lectura y escritura acotada. Puente C para x86 y lectura en x64.
  * Un comando por vez, canal primario, unidades 0/1, sectores de 512 bytes.
  * Escritura solo en esclavo; los sondeos tienen limite, sin IRQ ATA ni DMA. */
 #include "ata.h"
-#if defined(__i386__) || defined(NXK_ATA_PRUEBA_HOST)
+#if defined(__i386__) || defined(__x86_64__) || defined(NXK_ATA_PRUEBA_HOST)
 static uint32_t capacidad[2];
 static uint32_t revision_esclavo;
 static uint32_t generacion_canal;
@@ -45,7 +45,9 @@ extern uint32_t nxk_reloj_ticks(void);
 static uint8_t entrada(uint16_t p) { uint8_t v; __asm__ volatile("inb %1,%0":"=a"(v):"Nd"(p)); return v; }
 static void salida(uint16_t p,uint8_t v) { __asm__ volatile("outb %0,%1" :: "a"(v),"Nd"(p)); }
 static uint16_t entrada_palabra(void) { uint16_t v; __asm__ volatile("inw %1,%0":"=a"(v):"Nd"((uint16_t)0x1f0)); return v; }
+#if defined(__i386__)
 static void salida_palabra(uint16_t v) { __asm__ volatile("outw %0,%1" :: "a"(v),"Nd"((uint16_t)0x1f0)); }
+#endif
 #endif
 static void pausa(void) { for (unsigned i=0;i<4;++i) (void)entrada(0x3f6); }
 /* Dos avances dejan al menos un periodo entero, aun si el primero llega
@@ -278,6 +280,16 @@ int nxk_ata_leer_sector(unsigned unidad,uint32_t lba,void *destino) {
     pausa(); r=esperar(d,3,0); if (r) return terminar(d,r);
     memcpy(destino,datos,512); return terminar(d,0);
 }
+#if defined(__x86_64__) && !defined(NXK_ATA_PRUEBA_HOST)
+/* El perfil x64 solo admite lectura del segundo disco. */
+int nxk_ata_escribir_sector(unsigned u,uint32_t l,const void *p) { (void)u;(void)l;(void)p;return -64; }
+int nxk_ata_sincronizar(unsigned u) { (void)u;return -64; }
+int nxk_ata_probar(void) {
+    unsigned char sector[512]={0};
+    return nxk_ata_escribir_sector(1,0,sector)!=-64 || nxk_ata_sincronizar(1)!=-64 ||
+           nxk_ata_leer_sector(2,0,sector)!=-1;
+}
+#else
 /* Solo se permite el esclavo: nunca sobrescribir el disco de arranque maestro.
  * El llamador valida formato y autorizacion del volumen antes de llegar aqui. */
 int nxk_ata_escribir_sector(unsigned unidad,uint32_t lba,const void *origen) {
@@ -331,6 +343,7 @@ int nxk_ata_probar(void) {
         !d.emitido || d.resultado || d.error_valido || !d.sondeos || d.limite) return 13;
     return 0;
 }
+#endif
 #else
 uint32_t nxk_ata_revision_esclavo(void) { return UINT32_MAX; }
 uint32_t nxk_ata_generacion_canal(void) { return 0; }

@@ -1,6 +1,7 @@
-/* Puente x64 para el PIC dual y el PIT del PC. Solo el BSP recibe IRQ.
+/* Puente x64 para el PIC dual y el PIT del PC. Solo el BSP recibe el PIT.
  * Las tareas conservan plazos modulares de 32 bits. El planificador de usuario recibe el pulso tras el EOI. */
 #include "excepciones64.h"
+#include "smp64.h"
 
 enum { PIC=0x20, ESCLAVO=0xa0, PIT=0x40, DIVISOR=11932 };
 static uint64_t ticks;
@@ -34,6 +35,7 @@ int nxk_reloj64_estado(void) {
 }
 
 int nxk_irq64(const struct nxk_marco64 *m) {
+    if (nxk_marco_ap(m)) return nxk_irq_ap64(m);
     /* La puerta inhibe IRQ anidadas. Validar el marco antes de retornar. */
     if (m->vector<32 || m->vector>47 || m->error || ((m->cs&3) && m->cs!=NXK_CS_USUARIO64) ||
         (uintptr_t)(m+1)!=(uintptr_t)nxk_ist64[5]+NXK_IST_BYTES)

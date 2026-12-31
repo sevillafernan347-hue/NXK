@@ -18,7 +18,7 @@ fallo_\n:
 .global nxk_vectores64
 nxk_vectores64:
 .section .text
-.irp numero,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48
+.irp numero,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49
     vector \numero
 .endr
 comun:
@@ -47,12 +47,12 @@ excepcion:
 desde_usuario:
     mov rsi,cr2
     call nxk_evento64
-    test eax,eax
+    test rax,rax
     jz restaurar
     /* Volver por IRETQ al punto fijo de entrada del núcleo, nunca al RIP
      * de un proceso que ya terminó. IF sigue apagado hasta devolver CR3. */
     push 16
-    push qword ptr [rip+pila_nucleo64]
+    push rax
     push 2
     xor eax,eax
     mov ax,cs
@@ -61,13 +61,9 @@ desde_usuario:
     push rax
     iretq
 
-/* Un solo BSP y una sola entrada activa. La raíz supervisora permanece
+/* Una pila de retorno por CPU en RDX. La raíz supervisora permanece
  * visible al núcleo en ambos mapas. Guardar los registros de la ABI y
  * deshabilitar FPU/SIMD de usuario hasta disponer de contexto extendido. */
-.bss
-.balign 8
-pila_nucleo64: .quad 0
-.text
 .global nxk_entrar64
 nxk_entrar64:
     push rbp
@@ -82,7 +78,7 @@ nxk_entrar64:
     mov cr0,rax
     mov rax,cr3
     push rax
-    mov [rip+pila_nucleo64],rsp
+    mov [rdx],rsp
     mov ax,0x3b
     mov ds,ax
     mov es,ax
@@ -97,7 +93,6 @@ regreso64:
     mov ax,16
     mov ds,ax
     mov es,ax
-    mov qword ptr [rip+pila_nucleo64],0
     pop r15
     pop r14
     pop r13
@@ -137,7 +132,7 @@ sonda_ro:
     mov byte ptr [rax],0
 tras_ro:
     mov r11,rsp
-    mov esp,0x81000
+    mov rsp,[rip+nxk_tope_guarda64]
 sonda_pila:
     push rax
 tras_pila:

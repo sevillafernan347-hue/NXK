@@ -16,10 +16,11 @@ errores de máquina en escenarios controlados. Ya funcionan [IRQ0 y las
 tareas cooperativas](ENTREGA-RELOJ-X64.md). Falta una fuente de tiempo
 independiente del PIT y detectar la pérdida de pulsos tras el arranque.
 Los [procesos x64 en CPL3](ENTREGA-USUARIO-X64.md) ya tienen desalojo en el BSP.
-Quedan definir un formato x64 con segmentos separados y un cargador validado,
-añadir servicios con copia verificada de datos, guardar el contexto extendido
-y ampliar el gestor a marcos altos. Antes del reparto SMP hacen falta
-estructuras por CPU e invalidación remota de traducciones en modo largo.
+El [perfil NX64](ENTREGA-APPS-X64.md) ofrece segmentos separados, servicios
+y un AP con trabajo por parejas. Falta ampliar las operaciones de datos,
+añadir IPC y esperas, guardar contexto extendido, calibrar el reloj local
+y admitir más CPU. Antes de modificar raíces activas en paralelo se necesita
+invalidación remota de traducciones. Quedan pendientes los marcos altos.
 
 **Memoria y CPU.** NXK 0.0.63 coordina los mapas privados y prueba la
 invalidación remota con dos CPU en una imagen BIOS de laboratorio. Para

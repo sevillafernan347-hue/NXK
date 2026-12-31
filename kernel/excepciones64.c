@@ -1,7 +1,7 @@
-/* Excepciones y PIC del procesador de arranque en modo largo.
- * Cada CPU futura necesitará su propia TSS y sus IST. */
+/* Excepciones de modo largo con TSS e IST privadas para BSP y AP. */
 #include "excepciones64.h"
 #include "paginacion.h"
+#include "smp64.h"
 #include <stddef.h>
 struct __attribute__((packed)) descriptor64 { uint16_t limite; uintptr_t base; };
 struct __attribute__((packed)) puerta64 {
@@ -23,19 +23,19 @@ unsigned char nxk_ist64[NXK_IST_CANTIDAD][NXK_IST_BYTES] __attribute__((aligned(
 /* La CPU escribe el bit ocupado al ejecutar LTR. Después de cargar TR
  * las tablas quedan en su propia página protegida contra escritura. */
 struct __attribute__((aligned(4096))) nxk_tablas64 {
-    struct puerta64 idt[NXK_SALIDA64+1];
+    struct puerta64 idt[NXK_SERVICIO64+1];
     uint64_t gdt[8];
     struct tss64 tss;
 };
 _Static_assert(sizeof(struct nxk_tablas64)==4096,"Una página para las tablas del BSP");
 struct nxk_tablas64 nxk_tablas64;
-extern const uintptr_t nxk_vectores64[NXK_SALIDA64+1];
+extern const uintptr_t nxk_vectores64[NXK_SERVICIO64+1];
 static uint16_t selector;
 static int detenido;
-/* La única puerta invocable desde CPL3 termina el proceso actual. */
-static unsigned atributos(unsigned v) { return v==NXK_SALIDA64 ? 0xee : 0x8e; }
+/* Solo salida y servicios se pueden invocar desde CPL3. */
+static unsigned atributos(unsigned v) { return v>=NXK_SALIDA64 ? 0xee : 0x8e; }
 static unsigned pila(unsigned v) {
-    if (v==NXK_SALIDA64) return 7;
+    if (v>=NXK_SALIDA64) return 7;
     if (v>=32) return 6;
     if (v==14) return 2;
     if (v==8) return 3;
@@ -44,10 +44,24 @@ static unsigned pila(unsigned v) {
     return 1;
 }
 static uintptr_t cima(unsigned i) { return (uintptr_t)nxk_ist64[i]+NXK_IST_BYTES; }
-static uint64_t descriptor_tss(void) {
-    uintptr_t a=(uintptr_t)&nxk_tablas64.tss;
+static uint64_t descriptor_tss_para(uintptr_t a) {
     return (sizeof(nxk_tablas64.tss)-1) | ((a&0xffffffu)<<16) | (UINT64_C(0x89)<<40) |
            ((a&0xff000000u)<<32);
+}
+static uint64_t descriptor_tss(void) {
+    return descriptor_tss_para((uintptr_t)&nxk_tablas64.tss);
+}
+void nxk_excepciones_ap64(void) {
+    struct nxk_tablas64 *t=(void *)NXK_TABLAS_AP;
+    *t=nxk_tablas64;
+    t->gdt[4]=descriptor_tss_para((uintptr_t)&t->tss);
+    t->gdt[5]=(uintptr_t)&t->tss>>32;
+    for (unsigned i=0;i<NXK_IST_CANTIDAD;++i)
+        t->tss.ist[i]=NXK_IST_AP+(i+1)*NXK_IST_BYTES;
+    const struct descriptor64 gd={sizeof(t->gdt)-1,(uintptr_t)t->gdt};
+    const struct descriptor64 id={sizeof(t->idt)-1,(uintptr_t)t->idt};
+    __asm__ volatile("lgdt %0; ltr %w2; lidt %1"::"m"(gd),"m"(id),"r"(32):"memory");
+    nxk_sellar_ap64();
 }
 void nxk_excepciones_iniciar(void) {
     /* UEFI entra con CS=8, BIOS con CS=24. Conservar ambos descriptores
@@ -62,7 +76,7 @@ void nxk_excepciones_iniciar(void) {
     nxk_tablas64.gdt[7]=UINT64_C(0x00cff3000000ffff);
     nxk_tablas64.tss.io=sizeof(nxk_tablas64.tss);
     for (unsigned i=0;i<NXK_IST_CANTIDAD;++i) nxk_tablas64.tss.ist[i]=cima(i);
-    for (unsigned i=0;i<=NXK_SALIDA64;++i) {
+    for (unsigned i=0;i<=NXK_SERVICIO64;++i) {
         uintptr_t a=nxk_vectores64[i];
         nxk_tablas64.idt[i]=(struct puerta64){a,selector,pila(i),atributos(i),a>>16,a>>32,0};
     }
@@ -87,7 +101,7 @@ int nxk_excepciones64_estado(void) {
         nxk_tablas64.gdt[4]!=(descriptor_tss()|(UINT64_C(2)<<40)) ||
         nxk_tablas64.gdt[5]!=((uintptr_t)&nxk_tablas64.tss>>32) || nxk_tablas64.tss.io!=sizeof(nxk_tablas64.tss)) return -2;
     for (unsigned i=0;i<NXK_IST_CANTIDAD;++i) if (nxk_tablas64.tss.ist[i]!=cima(i)) return -3;
-    for (unsigned i=0;i<=NXK_SALIDA64;++i) {
+    for (unsigned i=0;i<=NXK_SERVICIO64;++i) {
         const struct puerta64 *p=&nxk_tablas64.idt[i];
         uintptr_t a=p->bajo|((uintptr_t)p->medio<<16)|((uintptr_t)p->alto<<32);
         if (p->cs!=selector || p->ist!=pila(i) || p->atributo!=atributos(i) ||
@@ -106,13 +120,13 @@ static const struct caso64 casos[]={
     {13,0xfff8,(uintptr_t)sonda_gp,(uintptr_t)tras_gp,0},
     {14,0,(uintptr_t)sonda_nula,(uintptr_t)tras_nula,0},
     {14,3,(uintptr_t)sonda_ro,(uintptr_t)tras_ro,0x10000},
-    {14,2,(uintptr_t)sonda_pila,(uintptr_t)tras_pila,0x80ff8},
+    {14,2,(uintptr_t)sonda_pila,(uintptr_t)tras_pila,0},
     {14,3,(uintptr_t)sonda_idt,(uintptr_t)tras_idt,(uintptr_t)&nxk_tablas64},
     {14,17,0x100000,(uintptr_t)tras_nx,0x100000}
 };
 static volatile unsigned paso,limite;
 int nxk_excepciones64_probar(void) {
-    if (!nxk_paginacion_es_guarda((void *)NXK_GUARDA_BSP)) return 1;
+    if (!nxk_paginacion_es_guarda((void *)(nxk_tope_guarda64-4096))) return 1;
     for (unsigned i=0;i<NXK_IST_CANTIDAD;++i)
         if (!nxk_paginacion_es_guarda(nxk_ist64[i]) ||
             nxk_paginacion_es_guarda(nxk_ist64[i]+4096)) return 1;
@@ -132,8 +146,8 @@ void nxk_atender64(struct nxk_marco64 *m,uint64_t cr2) {
     if (n<limite && n<sizeof(casos)/sizeof(casos[0])) {
         const struct caso64 *c=&casos[n];
         if (m->cs==selector && m->vector==c->vector && m->error==c->error &&
-            m->rip==c->instruccion && (m->vector!=14 || cr2==c->cr2) &&
-            m->r10==UINT64_C(0x1122334455667788) && (n!=5 || m->rsp==0x81000) &&
+            m->rip==c->instruccion && (m->vector!=14 || n==5 || cr2==c->cr2) &&
+            m->r10==UINT64_C(0x1122334455667788) && (n!=5 || (m->rsp==nxk_tope_guarda64 && cr2==m->rsp-8)) &&
             (uintptr_t)(m+1)==cima(pila(c->vector)-1)) {
             m->rip=c->retorno;
             paso=n+1;

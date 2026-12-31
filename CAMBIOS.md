@@ -3,6 +3,16 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.74 · Aplicaciones externas y dos CPU en x64
+
+- El nuevo perfil NX64 de NXE se carga desde un volumen NXFS1 o NXFS2 de
+  lectura. Un verificador valida el repertorio nativo antes de entrar en CPL3.
+- INT 49 permite consultar PID, ticks y CPU, escribir en la salida privada
+  y ceder el turno. INT 48 conserva la salida de 64 bits.
+- `cpu iniciar` activa un trabajador xAPIC con temporizador, TSS y pilas
+  independientes. Si UEFI ya ocupa la pila original se reserva una alternativa.
+- [Guía de uso, pruebas y límites](ENTREGA-APPS-X64.md).
+
 ## v0.0.73 · Procesos de usuario en x64
 
 - Hasta cuatro procesos integrados con espacios privados y desalojo por IRQ0.

@@ -8,6 +8,7 @@
 
 | Versión | Cambio | Detalles |
 | --- | --- | --- |
+| [v0.0.74](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.74) | Aplicaciones externas, cinco servicios y reparto entre dos CPU x64 | [Pruebas](ENTREGA-APPS-X64.md) |
 | [v0.0.73](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.73) | Procesos aislados y desalojo por reloj en x64 | [Pruebas](ENTREGA-USUARIO-X64.md) |
 | [v0.0.72](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.72) | Temporizador y tareas cooperativas en x64 | [Pruebas](ENTREGA-RELOJ-X64.md) |
 | [v0.0.71](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.71) | Excepciones, pilas de emergencia y tablas protegidas en x64 | [Pruebas](ENTREGA-EXCEPCIONES-X64.md) |
@@ -96,7 +97,7 @@ en cada commit. Las etiquetas de desarrollo no implican aprobación en main.
 - [Cambios por versión](CAMBIOS.md) resume lo que incluye cada entrega.
 - Las etiquetas permiten descargar el código fuente de esa versión.
   Para compilarlo, consulta [las herramientas](HERRAMIENTAS.md).
-- [Comparar v0.0.72 con v0.0.73](https://github.com/sevillafernan347-hue/NXK/compare/v0.0.72...v0.0.73).
+- [Comparar v0.0.73 con v0.0.74](https://github.com/sevillafernan347-hue/NXK/compare/v0.0.73...v0.0.74).
 - Tras publicar, ejecutar `python lenguaje/verificar_etiquetas.py` en una
   copia Git con las etiquetas descargadas. Comprueba el índice y el remoto
   origin sin crear, mover ni borrar etiquetas.

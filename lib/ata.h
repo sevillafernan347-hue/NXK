@@ -19,7 +19,7 @@ struct nxk_ata_diagnostico {
     int32_t resultado;
     uint32_t limite;
 };
-/* Sin I/O ni asignaciones. -1 argumento invalido; -64 en x64; salida intacta. */
+/* Sin I/O ni asignaciones. -1 argumento invalido; salida intacta. */
 int nxk_ata_consultar(unsigned unidad,struct nxk_ata_diagnostico *salida);
 /* Revision del esclavo sin I/O. Cambia antes de identificarlo o escribir.
  * UINT32_MAX indica que el llamador no puede reutilizar lecturas antiguas. */
@@ -53,7 +53,7 @@ int nxk_ata_lectura_paso(unsigned unidad,uint32_t lba,void *destino);
 /* Si ya se emitió, terminar de atender la orden descartando los bytes. */
 void nxk_ata_lectura_descartar(void);
 void nxk_ata_lectura_drenar(void);
-/* Solo esclavo 1 identificado; origen de 512 bytes, puede estar desalineado.
+/* En x64, escritura y sincronización devuelven -64. Solo esclavo 1 identificado; origen de 512 bytes, puede estar desalineado.
  * El llamador debe validar que es un volumen propio escribible. Exito aun puede
  * estar en cache; sincronizar debe completar antes de anunciar persistencia. */
 int nxk_ata_escribir_sector(unsigned unidad,uint32_t lba,const void *origen);

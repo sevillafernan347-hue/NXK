@@ -5,7 +5,9 @@ param(
     [string]$Volumen = '',
     [string]$Persistencia = '',
     [ValidateRange(16, 4096)][int]$MemoryMiB = 64,
-    [ValidateSet('x86','x64')][string]$Architecture = 'x86'
+    [ValidateSet('x86','x64')][string]$Architecture = 'x86',
+    [ValidateRange(1,2)][int]$Procesadores = 1,
+    [switch]$SoloSerie
 )
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -14,12 +16,13 @@ $qemuName = if ($Architecture -eq 'x86') { 'qemu-system-i386.exe' } else { 'qemu
 $cpu = if ($Architecture -eq 'x86') { 'qemu32' } else { 'qemu64' }
 $qemu = Join-Path $PSScriptRoot "tools/qemu/$qemuName"
 if (!(Test-Path "$buildDir/nxk.img")) { & .\build.ps1 -Architecture $Architecture }
-Write-Host 'Haz clic en la ventana NXK para escribir: help, version, mem, halt. Ctrl+Alt+G libera el teclado y el raton.'
+if (!$SoloSerie) { Write-Host 'Haz clic en la ventana NXK para escribir: help, version, mem, halt. Ctrl+Alt+G libera el teclado y el raton.' }
+if ($Procesadores -gt 1 -and $Architecture -eq 'x64') { Write-Host 'Usa cpu iniciar en NXK para activar el segundo procesador.' }
 $extra=@()
 if ($Volumen -and $Persistencia) { throw "Elegir Volumen NXFS o Persistencia NXPD1, no ambos." }
 if ($Volumen) {
-    if ($Architecture -ne 'x86') { throw 'Volumen ATA disponible solo en x86.' }
     $rutaVolumen=(Resolve-Path -LiteralPath $Volumen).Path
+    if ($rutaVolumen.Contains(',')) { throw 'La ruta del volumen no debe contener comas.' }
     $extra=@('-drive',"file=$rutaVolumen,format=raw,if=ide,index=1,snapshot=on")
 }
 if ($Persistencia) {
@@ -35,8 +38,11 @@ if ($Persistencia) {
 $sessionName = 'nxk-session-' + [Guid]::NewGuid().ToString('N') + '.img'
 $sessionPath = Join-Path $PSScriptRoot "$buildDir/$sessionName"
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "$buildDir/nxk.img") -Destination $sessionPath
+$pantalla = if ($SoloSerie) { 'none' } else { 'gtk' }
+$serie = if ($SoloSerie) { 'stdio' } else { "file:$buildDir/serial-$sessionName.log" }
 try {
-    & $qemu -name "NXK $Architecture - Computadora virtual - $MemoryMiB MiB" -machine pc -accel tcg -cpu $cpu -m ($MemoryMiB.ToString()+'M') -drive "file=$buildDir/$sessionName,format=raw,if=ide,index=0,snapshot=on" @extra -boot c -display gtk -serial "file:$buildDir/serial-$sessionName.log" -monitor none -no-reboot
+    & $qemu -name "NXK $Architecture - Computadora virtual - $MemoryMiB MiB" -machine pc -accel tcg -cpu $cpu -m ($MemoryMiB.ToString()+'M') -drive "file=$buildDir/$sessionName,format=raw,if=ide,index=0,snapshot=on" @extra -boot c -smp $Procesadores -display $pantalla -serial $serie -monitor none -no-reboot
+    if ($LASTEXITCODE) { throw "QEMU termino con codigo $LASTEXITCODE" }
 } finally {
     if (Test-Path -LiteralPath $sessionPath) { Remove-Item -LiteralPath $sessionPath }
 }

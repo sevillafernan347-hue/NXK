@@ -80,7 +80,6 @@ static void aviso_direccion(struct sistema *s,uint32_t direccion) {
     for (unsigned i=0;i<8;++i) texto[7-i]=digitos[(direccion>>(i*4))&15];
     aviso(s,texto);
 }
-#if defined(__i386__)
 /* Solo se entrega RAM convencional. El área fija 1..8 MiB, reservada por
  * nosotros, debe figurar como RAM para que NXK valide sus tablas y mapas.
  * El asignador del kernel excluye los primeros 8 MiB por diseño. */
@@ -94,20 +93,15 @@ static uint32_t buscar_rsdp(const struct sistema *s) {
     for (unsigned k=0;k<2;++k) for (size_t i=0;i<s->cantidad;++i) {
         unsigned j=0;
         while (j<16 && firmas[k][j]==s->tablas[i].guid[j]) ++j;
-        if (j==16) return (uintptr_t)s->tablas[i].tabla;
+        if (j==16 && (uintptr_t)s->tablas[i].tabla<=UINT32_MAX) return (uint32_t)(uintptr_t)s->tablas[i].tabla;
     }
     return 0;
 }
-#endif
 static int construir_mapa(size_t bytes,size_t paso,uint32_t version,const struct sistema *s) {
-#if defined(__i386__)
     struct nxk_acpi *a=(void *)NXK_ACPI_BASE;
     a->cantidad=0;
     a->rsdp=buscar_rsdp(s);
     *(volatile uint16_t *)0x5004=NXK_ACPI_EFI;
-#else
-    (void)s;
-#endif
     struct mapa_nxk *m=(void *)0x5000;
     m->valido=0;
     if (version!=1 || paso<sizeof(struct descriptor) || paso%8 || bytes>sizeof descriptores ||
@@ -127,14 +121,12 @@ static int construir_mapa(size_t bytes,size_t paso,uint32_t version,const struct
     int hay_ram=0;
     for (size_t pos=0;pos<bytes;pos+=paso) {
         const struct descriptor *d=(const void *)(descriptores+pos);
-#if defined(__i386__)
         /* ACPI recuperable y NVS se conservan fuera del asignador. */
         if ((d->tipo==9 || d->tipo==10) && d->base<UINT32_MAX && d->paginas &&
             d->paginas<=(UINT32_MAX-d->base)/4096u && a->cantidad<32) {
             a->rangos[a->cantidad].inicio=(uint32_t)d->base;
             a->rangos[a->cantidad++].fin=(uint32_t)(d->base+d->paginas*4096u);
         }
-#endif
         if (d->tipo!=7 || d->atributos>>63 || d->base>=0x40000000u || !d->paginas) continue;
         if ((d->base&4095u) || d->paginas>(UINT64_MAX-d->base)/4096u) return 0;
         uint64_t fin=d->base+d->paginas*4096u;
@@ -227,7 +219,7 @@ estado efi_main(void *imagen,struct sistema *s) {
     uintptr_t longitud=(uintptr_t)carga_fin-(uintptr_t)carga_inicio;
     if (!s || s->h.firma!=0x5453595320494249ULL || !s->boot) return INCOMPATIBLE;
 #if defined(__x86_64__)
-    const size_t maximo=61440;
+    const size_t maximo=98304;
 #else
     const size_t maximo=122880;
 #endif
@@ -242,13 +234,11 @@ estado efi_main(void *imagen,struct sistema *s) {
     for (;tomadas<sizeof fijas/sizeof fijas[0];++tomadas) {
         uint64_t base=fijas[tomadas].base;
         r=bs->reservar(2,fijas[tomadas].tipo,fijas[tomadas].paginas,&base);
-#if defined(__i386__)
         /* Algunos firmware reservan la zona de 0x80000 para otras CPU. */
         if (r!=EXITO && fijas[tomadas].base==0x80000) {
             base=pila=0x70000;
             r=bs->reservar(2,2,16,&base);
         }
-#endif
         if (r!=EXITO) {
             aviso(s,u"NXK UEFI: memoria fija no disponible en ");
             aviso_direccion(s,fijas[tomadas].base);
@@ -258,6 +248,7 @@ estado efi_main(void *imagen,struct sistema *s) {
     uint64_t *gdt=(void *)0x5400;
     gdt[0]=0; gdt[1]=0x00cf9a000000ffffULL; gdt[2]=0x00cf92000000ffffULL;
 #if defined(__x86_64__)
+    *(volatile uint32_t *)0x5008=pila+0x10000;
     gdt[1]=0x00af9a000000ffffULL;
     if (!preparar_tablas(bs)) {
         aviso(s,u"NXK UEFI x64: paginacion de firmware incompatible.\r\n");

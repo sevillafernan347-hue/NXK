@@ -13,6 +13,7 @@
 #if defined(__x86_64__)
 #include "excepciones64.h"
 #include "procesos64.h"
+#include "smp64.h"
 #endif
 #include "usuario.h"
 #include "ata.h"
@@ -537,7 +538,7 @@ void kernel_main(void) {
     print("NXK: IDT TSS IST X64 OK\n");
 #ifdef NXK_EXCEPTION_TEST
 #if NXK_EXCEPTION_VECTOR == 314
-    __asm__ volatile("mov $0x81000,%%esp; pushq %%rax; ud2":::"memory");
+    __asm__ volatile("mov nxk_tope_guarda64(%%rip),%%rsp; pushq %%rax; ud2":::"memory");
 #elif NXK_EXCEPTION_VECTOR == 114
     __asm__ volatile("movb $0,0x10000":::"memory");
 #elif NXK_EXCEPTION_VECTOR == 14
@@ -688,8 +689,8 @@ void kernel_main(void) {
     if (nxk_pci_probar()) { print("NXK: PCI FAIL\n"); out8(0xf4,0x11); nxk_es_detener(); }
     print("NXK: PCI INVENTARIO OK\n");
 #else
-    if (nxk_ata_probar()) { print("NXK: ATA STUB FAIL\n"); out8(0xf4,0x11); nxk_es_detener(); }
-    print("NXK: ATA SIN SOPORTE OK\n");
+    if (nxk_ata_probar()) { print("NXK: ATA VALIDACION X64 FAIL\n"); out8(0xf4,0x11); nxk_es_detener(); }
+    print("NXK: ATA X64 SOLO LECTURA OK\n");
 #endif
     unsigned char prueba_memoria[19];
     memset(prueba_memoria, 0xcc, sizeof(prueba_memoria));
@@ -830,6 +831,7 @@ void kernel_main(void) {
                 "proceso cargar-extendido nombre.nxe\nvolumen montar anterior | volumen verificar | discos reiniciar\nproceso canales | tareas turno | mutex cola | cpu | cpu pilas\nvolumen iniciar nombre | volumen paso | volumen progreso | volumen cancelar\nproceso ejecutar N (1..1024)\n"
 #else
                 "help | version | mem | salud | tiempo | halt | archivos | ejecutar hola.nxe\n"
+                "cpu | cpu iniciar | volumen montar | volumen listar | proceso cargar nombre.nxe\n"
                 "usuario | usuario fallos | proceso demo | proceso preempcion\n"
                 "proceso crear N (1..128 pulsos) | proceso listar | proceso ejecutar [1..1024]\n"
                 "proceso liberar ID | proceso cancelar ID | proceso limpiar\n"
@@ -1330,6 +1332,16 @@ void kernel_main(void) {
                 print(nxk_usuario_demo() ? "Modo usuario no disponible o fallo.\n" : "Programa ring3 termino con 42; control devuelto al kernel.\n");
             }
 #else
+            else if (nxk_equal(line,"cpu") || nxk_equal(line,"cpu iniciar")) {
+                if (nxk_equal(line,"cpu iniciar")) {
+                    int r=nxk_smp64_iniciar();
+                    if (r) { print("AP no disponible, codigo "); number((unsigned)-r); put('\n'); }
+                }
+                if (nxk_smp64_activo()) {
+                    print("CPU x64 activas 2 APIC "); number(nxk_smp64_id());
+                    print(" turnos AP "); hexadecimal64(nxk_smp64_turnos()); put('\n');
+                } else print("CPU x64 activas 1\n");
+            }
             else if (nxk_equal(line,"proceso listar") || nxk_equal(line,"proceso resumen") ||
                      nxk_equal(line,"usuario estado")) {
                 unsigned total=0;
@@ -1340,6 +1352,10 @@ void kernel_main(void) {
                     print(p.estado==P64_LISTO ? " listo" : p.estado==P64_FIN ? " terminado" : " fallido");
                     print(" desalojos "); number(p.desalojos);
                     if (p.estado==P64_FIN) { print(" resultado "); hexadecimal64(p.resultado); }
+                    if (p.estado==P64_LISTO && !p.desalojos && !p.servicios) print(" CPU -");
+                    else { print(" CPU "); number(p.cpu); }
+                    print(" llamadas "); number(p.servicios);
+                    if (p.texto[0]) { print(" salida "); print(p.texto); }
                     if (p.estado==P64_FALLO) { print(" vector "); number(p.vector); }
                     put('\n'); ++total;
                 }
@@ -1358,7 +1374,10 @@ void kernel_main(void) {
                 uint32_t n,id;
                 if (!nxk_paginacion_nx() || nxk_reloj64_estado())
                     print("CPL3 x64 requiere NX y reloj activo.\n");
-                else if (prefijo(line,"proceso crear ")) {
+                else if (prefijo(line,"proceso cargar ")) {
+                    if (nxk_proceso64_cargar(line+15,&id)) print("Carga NX64 rechazada.\n");
+                    else { print("PID x64 "); number(id); put('\n'); }
+                } else if (prefijo(line,"proceso crear ")) {
                     if (!leer_id(line+14,&n) || nxk_proceso64_crear(n,&id))
                         print("No se pudo crear el proceso x64.\n");
                     else { print("PID x64 "); number(id); put('\n'); }
