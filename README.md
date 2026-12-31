@@ -1,7 +1,25 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.72** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.73** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+En x64, `proceso demo` ejecuta dos [procesos aislados](ENTREGA-USUARIO-X64.md)
+en modo usuario. Para observar el reparto automático de CPU con NX y reloj,
+escribe estas órdenes una por una en la consola del núcleo.
+
+```text
+proceso crear 3
+proceso crear 5
+proceso ejecutar 2
+proceso listar
+proceso ejecutar
+proceso listar
+proceso limpiar
+```
+
+La primera lista muestra un desalojo por proceso. La segunda muestra los
+resultados. `proceso limpiar` libera el grupo, incluidos los pendientes.
+Por ahora se ejecutan programas integrados en una sola CPU.
 
 En x64 puedes comprobar el [reloj y el planificador](ENTREGA-RELOJ-X64.md)
 con `tiempo`, `tareas ocho` y `tareas resumen`. Las tareas del núcleo
@@ -9,7 +27,7 @@ ceden voluntariamente la CPU. Si falta el temporizador, la consola mantiene
 el sondeo y no se reservan pilas nuevas para tareas.
 
 En x64, `salud` también verifica las [tablas de excepciones](ENTREGA-EXCEPCIONES-X64.md).
-Un fallo inesperado detiene la CPU e informa del vector, error y registros.
+Un fallo inesperado del núcleo detiene la CPU e informa del vector, error y registros.
 Las pilas de emergencia permiten emitir el diagnóstico al agotar la pila principal.
 
 En [x64](ENTREGA-MEMORIA-X64.md), `mem` muestra la memoria disponible y

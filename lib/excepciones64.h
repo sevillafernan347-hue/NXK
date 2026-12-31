@@ -2,7 +2,7 @@
 #ifndef NXK_EXCEPCIONES64_H
 #define NXK_EXCEPCIONES64_H
 #include <stdint.h>
-enum { NXK_IST_CANTIDAD=6, NXK_IST_BYTES=12288, NXK_GUARDA_BSP=0x80000 };
+enum { NXK_IST_CANTIDAD=7, NXK_IST_BYTES=12288, NXK_GUARDA_BSP=0x80000 };
 extern unsigned char nxk_ist64[NXK_IST_CANTIDAD][NXK_IST_BYTES];
 /* Una página completa que se vuelve de solo lectura después de LTR. */
 extern struct nxk_tablas64 nxk_tablas64;
@@ -13,6 +13,8 @@ struct nxk_marco64 {
 uint64_t nxk_reloj64_ticks(void);
 int nxk_reloj64_activo(void);
 int nxk_reloj64_estado(void);
+enum { NXK_CS_USUARIO64=0x33, NXK_SS_USUARIO64=0x3b, NXK_SALIDA64=48 };
+int nxk_irq64(const struct nxk_marco64 *m);
 void nxk_excepciones_iniciar(void);
 int nxk_excepciones64_estado(void);
 _Noreturn void nxk_fatal64(const struct nxk_marco64 *m,uint64_t cr2);

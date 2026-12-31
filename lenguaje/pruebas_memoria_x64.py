@@ -40,6 +40,7 @@ def probar(mib, nx, pit=True):
                 if not pit:
                     assert b"PIT no disponible, consola por sondeo" in arranque
                     assert b"PIT no disponible." in comando(b"tiempo")
+                    assert b"requiere NX y reloj" in comando(b"proceso crear 1")
                     assert b"SALUD ERROR reloj" in comando(b"salud")
                     assert b"Planificador no disponible" in comando(b"tareas ocho")
                     assert b"Pilas reservadas 0; bytes 0" in comando(b"tareas resumen")
@@ -52,16 +53,67 @@ def probar(mib, nx, pit=True):
                     assert int(re.search(rb"RAM BIOS KiB: (\d+)", arranque)[1])>1024*1024
                 salud = comando(b"salud")
                 assert f"SALUD OK libres={libres} prestadas=0 ".encode() in salud
-                assert b"guardas=7" in salud and b"IDT TSS IST X64 OK" in arranque
+                assert b"guardas=8" in salud and b"IDT TSS IST X64 OK" in arranque
                 mem = comando(b"mem")
                 assert (b"WP y NX." if nx else b"x64: WP.") in mem
                 assert f"(4 KiB): {libres} / {libres}".encode() in mem
+                assert comando(b"salud")==salud
+                if not nx:
+                    assert b"requiere NX y reloj" in comando(b"proceso crear 1")
+                else:
+                    for n in (0,129,4294967296):
+                        assert b"No se pudo crear" in comando(f"proceso crear {n}".encode())
+                    def crear(pulsos=3):
+                        salida=comando(f"proceso crear {pulsos}".encode())
+                        return int(re.search(rb"PID x64 (\d+)",salida)[1])
+                    ids=[crear() for _ in range(4)]
+                    assert len(set(ids))==4
+                    assert b"No se pudo crear" in comando(b"proceso crear 1")
+                    assert b"Conservados" in comando(b"proceso demo")
+                    assert f"SALUD OK libres={libres-28} prestadas=28 ".encode() in comando(b"salud")
+                    for n in (0,1025):
+                        assert b"No se pudo planificar" in comando(f"proceso ejecutar {n}".encode())
+                    assert b"Quedan procesos pendientes" in comando(b"proceso ejecutar 4")
+                    lista=comando(b"proceso listar")
+                    assert lista.count(b" listo desalojos 1\n")==4, lista
+                    assert b"Sin procesos pendientes" in comando(b"proceso ejecutar")
+                    lista=comando(b"proceso listar")
+                    for pid in ids:
+                        patron=rf"PID {pid} terminado desalojos (\d+) resultado 0x{0x1234567800000000|pid:016X}"
+                        m=re.search(patron.encode(),lista)
+                        assert m and int(m[1])>=3,lista
+                    baja=f"proceso liberar {ids[0]}".encode()
+                    assert b"Proceso x64 liberado" in comando(baja)
+                    nuevo=crear()
+                    assert nuevo not in ids and b"PID x64 no valido" in comando(baja)
+                    assert b"Proceso x64 liberado" in comando(f"proceso cancelar {nuevo}".encode())
+                    assert b"Procesos x64 liberados" in comando(b"proceso limpiar")
+                    assert b"Sin procesos x64" in comando(b"proceso listar")
+                    assert b"Seis fallos CPL3 contenidos" in comando(b"usuario fallos")
+                    assert b"dos procesos aislados" in comando(b"proceso preempcion")
+                    # Un presupuesto impar deja el cursor a mitad del grupo.
+                    # Al reanudar, cada PID debe recibir su turno sin reiniciar el reparto.
+                    largos=[crear(128) for _ in range(4)]
+                    for total in (127,254,381,508):
+                        assert b"Quedan procesos pendientes" in comando(b"proceso ejecutar 127")
+                        lista=comando(b"proceso listar")
+                        for i,pid in enumerate(largos):
+                            turnos=total//4+(i<total%4)
+                            assert f"PID {pid} listo desalojos {turnos}\n".encode() in lista,lista
+                    assert b"Sin procesos pendientes" in comando(b"proceso ejecutar")
+                    lista=comando(b"proceso listar")
+                    for pid in largos:
+                        patron=rf"PID {pid} terminado desalojos (\d+) resultado 0x{0x1234567800000000|pid:016X}"
+                        m=re.search(patron.encode(),lista)
+                        assert m and int(m[1])>=128,lista
+                    assert b"Procesos x64 liberados" in comando(b"proceso limpiar")
+                    print("BIOS x64 CPL3: cuatro procesos, 512 desalojos o mas, PID y fallos OK",flush=True)
                 assert comando(b"salud")==salud
                 def ticks():
                     return int(re.search(rb"Ticks PIT x64 \(~100 Hz\): (\d+)",comando(b"tiempo"))[1])
                 inicio=ticks()
                 assert b"Ocho tareas:" in comando(b"tareas ocho")
-                assert b"guardas=15" in comando(b"salud")
+                assert b"guardas=16" in comando(b"salud")
                 base=comando(b"salud")
                 for orden,marca in (
                         (b"tareas preparar",b"Ocho tareas preparadas"),

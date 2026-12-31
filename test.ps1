@@ -117,7 +117,8 @@ if ($Architecture -eq 'x86') {
     if ($ramKiB -lt ($size*1024-2048) -or $ramKiB -gt $size*1024) { throw "RAM BIOS inesperada: $ramKiB KiB para $size MiB" }
 }
 if ($Architecture -eq 'x64') {
-    if (!$log.Contains('NXK: RELOJ IRQ X64 OK') -or !$log.Contains('NXK: TAREAS X64 OK') -or
+    if (!$log.Contains('NXK: CPL3 X64 IRQ AISLAMIENTO OK') -or
+        !$log.Contains('NXK: RELOJ IRQ X64 OK') -or !$log.Contains('NXK: TAREAS X64 OK') -or
         !$log.Contains('NXK: SONDAS X64 OK') -or
         !$log.Contains('NXK: PAGINAS OK') -or !$log.Contains('NXK: X64 WP NX OK') -or
         $log -notmatch 'NXK: PAGINAS LIBRES: (\d+)' -or [int]$Matches[1] -lt (([Math]::Min(1024,$size)-10)*256) -or

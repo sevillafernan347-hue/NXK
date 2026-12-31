@@ -23,16 +23,19 @@ unsigned char nxk_ist64[NXK_IST_CANTIDAD][NXK_IST_BYTES] __attribute__((aligned(
 /* La CPU escribe el bit ocupado al ejecutar LTR. Después de cargar TR
  * las tablas quedan en su propia página protegida contra escritura. */
 struct __attribute__((aligned(4096))) nxk_tablas64 {
-    struct puerta64 idt[48];
-    uint64_t gdt[6];
+    struct puerta64 idt[NXK_SALIDA64+1];
+    uint64_t gdt[8];
     struct tss64 tss;
 };
 _Static_assert(sizeof(struct nxk_tablas64)==4096,"Una página para las tablas del BSP");
 struct nxk_tablas64 nxk_tablas64;
-extern const uintptr_t nxk_vectores64[48];
+extern const uintptr_t nxk_vectores64[NXK_SALIDA64+1];
 static uint16_t selector;
 static int detenido;
+/* La única puerta invocable desde CPL3 termina el proceso actual. */
+static unsigned atributos(unsigned v) { return v==NXK_SALIDA64 ? 0xee : 0x8e; }
 static unsigned pila(unsigned v) {
+    if (v==NXK_SALIDA64) return 7;
     if (v>=32) return 6;
     if (v==14) return 2;
     if (v==8) return 3;
@@ -54,11 +57,14 @@ void nxk_excepciones_iniciar(void) {
     nxk_tablas64.gdt[2]=UINT64_C(0x00cf93000000ffff);
     nxk_tablas64.gdt[4]=descriptor_tss();
     nxk_tablas64.gdt[5]=(uintptr_t)&nxk_tablas64.tss>>32;
+    /* Marcar Accedido de antemano. La GDT queda de solo lectura. */
+    nxk_tablas64.gdt[6]=UINT64_C(0x00affb000000ffff);
+    nxk_tablas64.gdt[7]=UINT64_C(0x00cff3000000ffff);
     nxk_tablas64.tss.io=sizeof(nxk_tablas64.tss);
     for (unsigned i=0;i<NXK_IST_CANTIDAD;++i) nxk_tablas64.tss.ist[i]=cima(i);
-    for (unsigned i=0;i<48;++i) {
+    for (unsigned i=0;i<=NXK_SALIDA64;++i) {
         uintptr_t a=nxk_vectores64[i];
-        nxk_tablas64.idt[i]=(struct puerta64){a,selector,pila(i),0x8e,a>>16,a>>32,0};
+        nxk_tablas64.idt[i]=(struct puerta64){a,selector,pila(i),atributos(i),a>>16,a>>32,0};
     }
     const struct descriptor64 gd={sizeof(nxk_tablas64.gdt)-1,(uintptr_t)nxk_tablas64.gdt};
     const struct descriptor64 id={sizeof(nxk_tablas64.idt)-1,(uintptr_t)nxk_tablas64.idt};
@@ -73,16 +79,18 @@ int nxk_excepciones64_estado(void) {
         gd.base!=(uintptr_t)nxk_tablas64.gdt || gd.limite!=sizeof(nxk_tablas64.gdt)-1 ||
         id.base!=(uintptr_t)nxk_tablas64.idt || id.limite!=sizeof(nxk_tablas64.idt)-1) return -1;
     /* LTR marca el descriptor de TSS como ocupado. */
-    if (nxk_tablas64.gdt[1]!=UINT64_C(0x00af9b000000ffff) ||
+    if (nxk_tablas64.gdt[6]!=UINT64_C(0x00affb000000ffff) ||
+        nxk_tablas64.gdt[7]!=UINT64_C(0x00cff3000000ffff) ||
+        nxk_tablas64.gdt[1]!=UINT64_C(0x00af9b000000ffff) ||
         nxk_tablas64.gdt[3]!=nxk_tablas64.gdt[1] ||
         nxk_tablas64.gdt[2]!=UINT64_C(0x00cf93000000ffff) ||
         nxk_tablas64.gdt[4]!=(descriptor_tss()|(UINT64_C(2)<<40)) ||
         nxk_tablas64.gdt[5]!=((uintptr_t)&nxk_tablas64.tss>>32) || nxk_tablas64.tss.io!=sizeof(nxk_tablas64.tss)) return -2;
     for (unsigned i=0;i<NXK_IST_CANTIDAD;++i) if (nxk_tablas64.tss.ist[i]!=cima(i)) return -3;
-    for (unsigned i=0;i<48;++i) {
+    for (unsigned i=0;i<=NXK_SALIDA64;++i) {
         const struct puerta64 *p=&nxk_tablas64.idt[i];
         uintptr_t a=p->bajo|((uintptr_t)p->medio<<16)|((uintptr_t)p->alto<<32);
-        if (p->cs!=selector || p->ist!=pila(i) || p->atributo!=0x8e ||
+        if (p->cs!=selector || p->ist!=pila(i) || p->atributo!=atributos(i) ||
             p->reservado || a!=nxk_vectores64[i]) return -4;
     }
     return 0;

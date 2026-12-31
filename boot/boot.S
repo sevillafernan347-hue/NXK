@@ -67,8 +67,8 @@ disk_error:
 .balign 8
 packet:
     .byte 16, 0
-    /* 56 KiB en 1000:0000, por debajo de la frontera física de 64 KiB. */
-    .word 112
+    /* 60 KiB en 1000:0000, por debajo de la frontera física de 64 KiB. */
+    .word 120
     .word 0, 0x1000
     .quad 1
 gdt:

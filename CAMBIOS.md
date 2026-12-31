@@ -3,6 +3,15 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.73 · Procesos de usuario en x64
+
+- Hasta cuatro procesos integrados con espacios privados y desalojo por IRQ0.
+  `proceso ejecutar` alterna los procesos listos en la CPU de arranque.
+- Salida de 64 bits, retención de resultados y liberación por PID con generación.
+  `usuario fallos` verifica seis errores locales con otro proceso en ejecución.
+- `salud` comprueba también los mapas privados. BIOS y UEFI x64 admiten una
+  imagen de hasta 60 KiB. [Contrato y límites](ENTREGA-USUARIO-X64.md).
+
 ## v0.0.72 · Temporizador y tareas del núcleo en x64
 
 - IRQ0 con retorno por IRETQ y pila de interrupciones protegida. El comando

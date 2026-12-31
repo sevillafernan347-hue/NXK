@@ -1,5 +1,5 @@
 /* Puente x64 para el PIC dual y el PIT del PC. Solo el BSP recibe IRQ.
- * Las tareas conservan plazos modulares de 32 bits. No se planifica en IRQ. */
+ * Las tareas conservan plazos modulares de 32 bits. El planificador de usuario recibe el pulso tras el EOI. */
 #include "excepciones64.h"
 
 enum { PIC=0x20, ESCLAVO=0xa0, PIT=0x40, DIVISOR=11932 };
@@ -33,10 +33,10 @@ int nxk_reloj64_estado(void) {
     return nxk_reloj64_activo() && leer(PIC+1)==0xfe && leer(ESCLAVO+1)==0xff ? 0 : -1;
 }
 
-void nxk_irq64(const struct nxk_marco64 *m) {
+int nxk_irq64(const struct nxk_marco64 *m) {
     /* La puerta inhibe IRQ anidadas. Validar el marco antes de retornar. */
-    if (m->vector<32 || m->vector>47 || m->error || (m->cs&3) ||
-        (uintptr_t)(m+1)!=(uintptr_t)nxk_ist64+sizeof(nxk_ist64))
+    if (m->vector<32 || m->vector>47 || m->error || ((m->cs&3) && m->cs!=NXK_CS_USUARIO64) ||
+        (uintptr_t)(m+1)!=(uintptr_t)nxk_ist64[5]+NXK_IST_BYTES)
         nxk_fatal64(m,0);
     unsigned irq=m->vector-32;
     uint16_t pic=irq<8 ? PIC : ESCLAVO;
@@ -45,7 +45,7 @@ void nxk_irq64(const struct nxk_marco64 *m) {
      * no recibe EOI. La IRQ15 espuria puede dejar en servicio la cascada. */
     if (!en_servicio(pic,linea)) {
         if (irq==15 && en_servicio(PIC,2)) enviar(PIC,0x62);
-        return;
+        return 0;
     }
     if (!irq) {
         /* Un único escritor y la puerta mantiene IF=0. */
@@ -56,6 +56,7 @@ void nxk_irq64(const struct nxk_marco64 *m) {
     }
     enviar(pic,0x60u|linea);
     if (pic==ESCLAVO) enviar(PIC,0x62);
+    return irq==0;
 }
 
 void nxk_reloj_iniciar(void) {

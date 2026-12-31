@@ -12,6 +12,7 @@
 #include "paginacion.h"
 #if defined(__x86_64__)
 #include "excepciones64.h"
+#include "procesos64.h"
 #endif
 #include "usuario.h"
 #include "ata.h"
@@ -256,13 +257,13 @@ static int leer_proteccion(const char *s,uint32_t valores[4]) {
     }
     return 0;
 }
-#endif
 static void usuario_resultado(const struct nxk_usuario_resultado *r) {
     print("Ejecucion "); number(r->secuencia);
     if (!r->fallo) { print(": normal, salida "); number(r->salida); put('\n'); return; }
     print(": fallo, vector "); number(r->vector); print(" error "); number(r->error);
     print(" EIP "); hexadecimal(r->eip); print(" direccion "); hexadecimal(r->direccion); print(" pila "); hexadecimal(r->pila); put('\n');
 }
+#endif
 /* Puente pequeno entre NXK Espanol y las operaciones del nucleo. */
 void nxk_es_ceder(void) { if (nxk_tarea_ceder()) nxk_es_fallo(0); }
 void nxk_es_dormir(uint32_t ticks) { if (nxk_tarea_dormir(ticks)) nxk_es_fallo(0); }
@@ -599,6 +600,18 @@ void kernel_main(void) {
         out8(0xf4,0x11); nxk_es_detener();
     }
     print("NXK: RELOJ IRQ X64 OK\n");
+    int r64=nxk_procesos64_demo(0);
+    if (nxk_paginacion_nx()) {
+        if (!r64) r64=nxk_procesos64_demo(1);
+        if (!r64) print("NXK: CPL3 X64 IRQ AISLAMIENTO OK\n");
+    } else if (r64==-1) {
+        r64=0;
+        print("NXK: CPL3 X64 SIN NX RECHAZADO\n");
+    } else r64=99;
+    if (r64) {
+        print("NXK: CPL3 X64 FAIL "); number(r64); put('\n');
+        out8(0xf4,0x11); nxk_es_detener();
+    }
 #endif
 #endif
 #if defined(NXK_TEST) && defined(__i386__)
@@ -640,7 +653,7 @@ void kernel_main(void) {
     if (nxk_paginacion_guarda((void *)0x100000)!=-1 ||
         nxk_paginacion_guarda((void *)0x100001)!=-1 ||
         nxk_paginacion_guarda((void *)0x180000)!=-1 ||
-        nxk_paginacion_guardas()!=7) {
+        nxk_paginacion_guardas()!=NXK_IST_CANTIDAD+1) {
         print("NXK: GUARDAS X64 FAIL\n"); out8(0xf4,0x11); nxk_es_detener();
     }
 #endif
@@ -655,7 +668,7 @@ void kernel_main(void) {
     if (resultado_semaforos) { print("NXK: SEMAFOROS FAIL "); number((unsigned)resultado_semaforos); put('\n'); out8(0xf4,0x11); nxk_es_detener(); }
     print("NXK: SEMAFOROS OK\n");
 #if defined(__x86_64__)
-    if (nxk_paginacion_diagnostico() || nxk_paginacion_guardas()!=7+NXK_TAREAS_MAX ||
+    if (nxk_paginacion_diagnostico() || nxk_paginacion_guardas()!=NXK_IST_CANTIDAD+1+NXK_TAREAS_MAX ||
         nxk_excepciones64_estado() || nxk_reloj64_estado()) {
         print("NXK: TAREAS X64 FAIL\n"); out8(0xf4,0x11); nxk_es_detener();
     }
@@ -811,11 +824,16 @@ void kernel_main(void) {
                 continue;
             }
             line[length] = 0;
-            if (nxk_equal(line, "help")) print("help | version | mem | salud | tiempo | semaforos | mutex | tareas | usuario | usuario fallos | archivos | discos | discos estado | espacios | pci | pci red | pci almacenamiento | halt\nejecutar hola.nxe | ejecutar hola.exe\nproceso resumen | proceso dependencias | proceso dormir | proceso preempcion | proceso demo | proceso cargar nombre.nxe | proceso cargar-amplio nombre.nxe | proceso listar | proceso paso ID\nproceso ejecutar | proceso liberar ID\nproceso enviar ID VALOR | proceso cancelar ID\nproceso permisos ID MASCARA\nproceso memoria ID LIMITE\nproceso proteger ID BASE CANTIDAD ESCRITURA\nproceso destinos ID [ID1,ID2]\nproceso archivos ID [nombre1,nombre2]\nusuario espacios | usuario listar | usuario cargar archivo.nxe | usuario turno ID | usuario liberar ID\nusuario estado | usuario historial | usuario nulo | usuario bucle | usuario texto | usuario nextry\nejecutar usuario nombre.nxe\nvolumen montar | volumen estado | volumen desmontar | volumen listar | volumen leer nombre\n"
+            if (nxk_equal(line, "help")) print(
 #if defined(__i386__)
+                "help | version | mem | salud | tiempo | semaforos | mutex | tareas | usuario | usuario fallos | archivos | discos | discos estado | espacios | pci | pci red | pci almacenamiento | halt\nejecutar hola.nxe | ejecutar hola.exe\nproceso resumen | proceso dependencias | proceso dormir | proceso preempcion | proceso demo | proceso cargar nombre.nxe | proceso cargar-amplio nombre.nxe | proceso listar | proceso paso ID\nproceso ejecutar | proceso liberar ID\nproceso enviar ID VALOR | proceso cancelar ID\nproceso permisos ID MASCARA\nproceso memoria ID LIMITE\nproceso proteger ID BASE CANTIDAD ESCRITURA\nproceso destinos ID [ID1,ID2]\nproceso archivos ID [nombre1,nombre2]\nusuario espacios | usuario listar | usuario cargar archivo.nxe | usuario turno ID | usuario liberar ID\nusuario estado | usuario historial | usuario nulo | usuario bucle | usuario texto | usuario nextry\nejecutar usuario nombre.nxe\nvolumen montar | volumen estado | volumen desmontar | volumen listar | volumen leer nombre\n"
                 "proceso cargar-extendido nombre.nxe\nvolumen montar anterior | volumen verificar | discos reiniciar\nproceso canales | tareas turno | mutex cola | cpu | cpu pilas\nvolumen iniciar nombre | volumen paso | volumen progreso | volumen cancelar\nproceso ejecutar N (1..1024)\n"
 #else
-                "tareas turno | mutex cola\n"
+                "help | version | mem | salud | tiempo | halt | archivos | ejecutar hola.nxe\n"
+                "usuario | usuario fallos | proceso demo | proceso preempcion\n"
+                "proceso crear N (1..128 pulsos) | proceso listar | proceso ejecutar [1..1024]\n"
+                "proceso liberar ID | proceso cancelar ID | proceso limpiar\n"
+                "tareas | tareas turno | mutex | mutex cola | semaforos\n"
 #endif
                 "escribir nombre texto | agregar nombre texto\nleer nombre | archivo info nombre | borrar nombre | renombrar nombre nuevo\ncopiar origen destino (a RAM, sin reemplazar)\npersistencia guardar | persistencia cargar (reemplaza RAM)"
 #if defined(__i386__)
@@ -1248,9 +1266,6 @@ void kernel_main(void) {
                 uint32_t id;
                 print(!leer_id(line+17,&id) || nxk_proceso_cancelar(id) ? "No se pudo cancelar proceso.\n" : "Proceso cancelado.\n");
             }
-#else
-            else if (prefijo(line,"proceso ")) print("Procesos CPL3 disponibles en x86 de 32 bits.\n");
-#endif
             else if (nxk_equal(line,"usuario espacios")) {
                 print(nxk_usuario_espacios_demo() ? "No se pudo verificar ejecucion privada.\n" : "Programas privados: datos independientes, fallo y bucle contenidos.\n");
             }
@@ -1314,6 +1329,56 @@ void kernel_main(void) {
             else if (nxk_equal(line, "usuario")) {
                 print(nxk_usuario_demo() ? "Modo usuario no disponible o fallo.\n" : "Programa ring3 termino con 42; control devuelto al kernel.\n");
             }
+#else
+            else if (nxk_equal(line,"proceso listar") || nxk_equal(line,"proceso resumen") ||
+                     nxk_equal(line,"usuario estado")) {
+                unsigned total=0;
+                for (unsigned i=0;i<NXK_P64_MAX;++i) {
+                    struct nxk_info64 p;
+                    if (nxk_proceso64_info(i,&p)) continue;
+                    print("PID "); number(p.id);
+                    print(p.estado==P64_LISTO ? " listo" : p.estado==P64_FIN ? " terminado" : " fallido");
+                    print(" desalojos "); number(p.desalojos);
+                    if (p.estado==P64_FIN) { print(" resultado "); hexadecimal64(p.resultado); }
+                    if (p.estado==P64_FALLO) { print(" vector "); number(p.vector); }
+                    put('\n'); ++total;
+                }
+                if (!total) print("Sin procesos x64.\n");
+            }
+            else if (nxk_equal(line,"proceso limpiar")) {
+                print(nxk_procesos64_limpiar() ? "Error de liberacion.\n" : "Procesos x64 liberados.\n");
+            }
+            else if (prefijo(line,"proceso liberar ") || prefijo(line,"proceso cancelar ")) {
+                uint32_t id;
+                const char *n=line+(prefijo(line,"proceso liberar ") ? 16 : 17);
+                print(!leer_id(n,&id) || nxk_proceso64_liberar(id) ?
+                      "PID x64 no valido.\n" : "Proceso x64 liberado.\n");
+            }
+            else if (nxk_equal(line,"usuario") || prefijo(line,"usuario ") || prefijo(line,"proceso ")) {
+                uint32_t n,id;
+                if (!nxk_paginacion_nx() || nxk_reloj64_estado())
+                    print("CPL3 x64 requiere NX y reloj activo.\n");
+                else if (prefijo(line,"proceso crear ")) {
+                    if (!leer_id(line+14,&n) || nxk_proceso64_crear(n,&id))
+                        print("No se pudo crear el proceso x64.\n");
+                    else { print("PID x64 "); number(id); put('\n'); }
+                } else if (nxk_equal(line,"proceso ejecutar") || prefijo(line,"proceso ejecutar ")) {
+                    int valido=nxk_equal(line,"proceso ejecutar") ? (n=1024,1) : leer_id(line+17,&n);
+                    int r=valido ? nxk_procesos64_ejecutar(n) : -1;
+                    print(!r ? "Sin procesos pendientes.\n" : r==1 ? "Quedan procesos pendientes.\n" :
+                          "No se pudo planificar.\n");
+                } else if (nxk_equal(line,"usuario") || nxk_equal(line,"usuario espacios") ||
+                           nxk_equal(line,"proceso demo") || nxk_equal(line,"proceso preempcion") ||
+                           nxk_equal(line,"usuario fallos")) {
+                    int fallos=nxk_equal(line,"usuario fallos");
+                    int r=nxk_procesos64_demo(fallos);
+                    print(r==-2 ? "Hay procesos x64 registrados. Conservados.\n" :
+                          r ? "Fallo de verificacion CPL3 x64.\n" :
+                          fallos ? "Seis fallos CPL3 contenidos. Proceso vecino intacto.\n" :
+                          "CPL3 x64: dos procesos aislados, desalojos IRQ0 y memoria recuperada.\n");
+                } else print("Usa proceso crear N, proceso ejecutar, proceso listar o proceso limpiar.\n");
+            }
+#endif
 #if defined(__i386__)
             else if (nxk_equal(line,"cpu pilas")) {
                 if (!topologia || cpus.cantidad<=1) print("Sin CPU secundarias detectadas.\n");
@@ -1455,6 +1520,8 @@ void kernel_main(void) {
                 else if (nxk_reloj64_estado()) print("SALUD ERROR reloj");
                 else if ((r=nxk_excepciones64_estado())) {
                     print("SALUD ERROR excepciones "); number((unsigned)-r);
+                } else if ((r=nxk_procesos64_diagnostico())) {
+                    print("SALUD ERROR procesos "); number((unsigned)-r);
                 }
 #endif
                 else if (nxk_heap_used()>0x80000u) print("SALUD ERROR heap");

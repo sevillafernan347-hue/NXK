@@ -18,7 +18,7 @@ fallo_\n:
 .global nxk_vectores64
 nxk_vectores64:
 .section .text
-.irp numero,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47
+.irp numero,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48
     vector \numero
 .endr
 comun:
@@ -27,6 +27,8 @@ comun:
         push \reg
     .endr
     mov rdi,rsp
+    test byte ptr [rsp+144],3
+    jnz desde_usuario
     cmp qword ptr [rsp+120],32
     jb excepcion
     call nxk_irq64
@@ -34,12 +36,75 @@ comun:
 excepcion:
     mov rsi,cr2
     call nxk_atender64
-#ifndef NXK_TEST
+#ifdef NXK_TEST
+    jmp restaurar
+#else
     /* La imagen normal nunca reanuda una excepción interna. */
 1:  cli
     hlt
     jmp 1b
 #endif
+desde_usuario:
+    mov rsi,cr2
+    call nxk_evento64
+    test eax,eax
+    jz restaurar
+    /* Volver por IRETQ al punto fijo de entrada del núcleo, nunca al RIP
+     * de un proceso que ya terminó. IF sigue apagado hasta devolver CR3. */
+    push 16
+    push qword ptr [rip+pila_nucleo64]
+    push 2
+    xor eax,eax
+    mov ax,cs
+    push rax
+    lea rax,[rip+regreso64]
+    push rax
+    iretq
+
+/* Un solo BSP y una sola entrada activa. La raíz supervisora permanece
+ * visible al núcleo en ambos mapas. Guardar los registros de la ABI y
+ * deshabilitar FPU/SIMD de usuario hasta disponer de contexto extendido. */
+.bss
+.balign 8
+pila_nucleo64: .quad 0
+.text
+.global nxk_entrar64
+nxk_entrar64:
+    push rbp
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov rax,cr0
+    push rax
+    or rax,8
+    mov cr0,rax
+    mov rax,cr3
+    push rax
+    mov [rip+pila_nucleo64],rsp
+    mov ax,0x3b
+    mov ds,ax
+    mov es,ax
+    mov cr3,rsi
+    mov rsp,rdi
+    jmp restaurar
+regreso64:
+    pop rax
+    mov cr3,rax
+    pop rax
+    mov cr0,rax
+    mov ax,16
+    mov ds,ax
+    mov es,ax
+    mov qword ptr [rip+pila_nucleo64],0
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    pop rbp
+    ret
 restaurar:
     .irp reg,r15,r14,r13,r12,r11,r10,r9,r8,rdi,rsi,rbp,rdx,rcx,rbx,rax
         pop \reg

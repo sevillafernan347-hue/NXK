@@ -1,13 +1,17 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.72. En x64 el [temporizador y el planificador](ENTREGA-RELOJ-X64.md)
+Versión de desarrollo 0.0.73. En x64 el [planificador de usuario](ENTREGA-USUARIO-X64.md)
+alterna hasta cuatro procesos integrados en CPL3 con una raíz de paginación
+por proceso, una pila privada y un turno por pulso de IRQ0. Requiere NX y PIT.
+El grupo se ejecuta en primer plano hasta agotar el presupuesto o terminar.
+
+En x64 el [temporizador y el planificador](ENTREGA-RELOJ-X64.md)
 permiten ejecutar hasta ocho tareas cooperativas en la CPU de arranque.
-Hay buzones, esperas con plazo, semáforos y mutex. La ejecución de procesos
-aislados en modo usuario sigue pendiente en esta arquitectura.
+Hay buzones, esperas con plazo, semáforos y mutex.
 
 En modo largo, las [excepciones del BSP](ENTREGA-EXCEPCIONES-X64.md)
 usan pilas IST con guarda. Se cubren los vectores 0 a 31. Solo las sondas
-de la imagen de pruebas pueden reanudar la ejecución.
+de la imagen de pruebas pueden reanudar una excepción interna del núcleo.
 
 El [núcleo x64](ENTREGA-MEMORIA-X64.md)
 activa el gestor de páginas físicas en BIOS y UEFI, protege el código

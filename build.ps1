@@ -166,6 +166,9 @@ if ($Architecture -eq 'x64') {
     if ($Test) { $opcionesPuertas += '-DNXK_TEST' }
     Invoke-Zig cc -target $target -c kernel/tareas64.S -o "$buildDir/tareas64.o"
     $objects += "$buildDir/tareas64.o"
+    Invoke-Zig cc @flags -c kernel/procesos64.c -o "$buildDir/procesos64.o"
+    Invoke-Zig cc -target $target -c kernel/usuario64.S -o "$buildDir/usuario64.o"
+    $objects += "$buildDir/procesos64.o","$buildDir/usuario64.o"
     Invoke-Zig cc @flags -c kernel/reloj64.c -o "$buildDir/reloj64.o"
     $objects += "$buildDir/reloj64.o"
     Invoke-Zig cc @flags -c kernel/excepciones64.c -o "$buildDir/excepciones64.o"
@@ -255,7 +258,7 @@ if ($Architecture -eq 'x86') {
 $boot = [IO.File]::ReadAllBytes((Join-Path $PWD "$buildDir/boot.bin"))
 $kernel = [IO.File]::ReadAllBytes((Join-Path $PWD "$buildDir/kernel.bin"))
 if ($boot.Length -ne 512 -or $boot[510] -ne 0x55 -or $boot[511] -ne 0xaa) { throw 'Sector de arranque invalido' }
-$limiteKernel = if ($Architecture -eq 'x86') { 122880 } else { 57344 }
+$limiteKernel = if ($Architecture -eq 'x86') { 122880 } else { 61440 }
 if ($kernel.Length -gt $limiteKernel) { throw 'Kernel demasiado grande para su cargador BIOS' }
 $disk = New-Object byte[] (1024*1024)
 [Array]::Copy($boot,0,$disk,0,$boot.Length)
@@ -267,5 +270,5 @@ Write-Host "NXK $Architecture compilado: $buildDir/$name ($($kernel.Length) byte
 if ($Uefi) {
     $carpetaEfi = if ($Test) { 'uefi-prueba' } else { 'uefi' }
     & $python lenguaje/empaquetar_uefi.py "$buildDir/kernel.bin" "$buildDir/$carpetaEfi" --arquitectura $Architecture
-    if ($LASTEXITCODE) { throw 'Error al empaquetar NXK para UEFI IA32.' }
+    if ($LASTEXITCODE) { throw "Error al empaquetar NXK para UEFI $Architecture." }
 }

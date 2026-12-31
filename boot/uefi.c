@@ -227,7 +227,7 @@ estado efi_main(void *imagen,struct sistema *s) {
     uintptr_t longitud=(uintptr_t)carga_fin-(uintptr_t)carga_inicio;
     if (!s || s->h.firma!=0x5453595320494249ULL || !s->boot) return INCOMPATIBLE;
 #if defined(__x86_64__)
-    const size_t maximo=57344;
+    const size_t maximo=61440;
 #else
     const size_t maximo=122880;
 #endif

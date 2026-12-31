@@ -90,7 +90,8 @@ def probar(efi, kernel, memoria, danado=False, reintento=False, autoprueba=False
                 print(marca_cpu)
             marca = b"NXK: PAGINAS OK" if ia32 else b"NXK: LONG MODE OK"
             if (salida != 33 or b"NXK: BOOT PASS" not in registro or marca not in registro
-                    or (not ia32 and (b"NXK: RELOJ IRQ X64 OK" not in registro
+                    or (not ia32 and (b"NXK: CPL3 X64 IRQ AISLAMIENTO OK" not in registro
+                                      or b"NXK: RELOJ IRQ X64 OK" not in registro
                                       or b"NXK: TAREAS X64 OK" not in registro
                                       or b"NXK: SONDAS X64 OK" not in registro
                                       or b"NXK: PAGINAS OK" not in registro
@@ -178,20 +179,23 @@ def probar(efi, kernel, memoria, danado=False, reintento=False, autoprueba=False
                         time.sleep(.05)
                     assert serie.read_bytes().count(b"nxk> ")>=2
                     if not ia32 and not captura:
-                        for orden in (b"salud\n",b"mem\n",b"tareas ocho\n",b"salud\n"):
-                            for byte in orden:
+                        ordenes=(b"salud",b"mem",b"proceso demo",b"usuario fallos",b"tareas ocho",b"salud")
+                        for numero,orden in enumerate(ordenes,3):
+                            for byte in orden+b"\n":
                                 vm.stdin.write(bytes([byte]))
                                 vm.stdin.flush()
                                 time.sleep(.01)
-                        esperar(b"Paginas fisicas libres/total")
-                        fin=time.monotonic()+8
-                        while serie.read_bytes().count(b"nxk> ")<6 and time.monotonic()<fin:
-                            time.sleep(.05)
+                            fin=time.monotonic()+8
+                            while serie.read_bytes().count(b"nxk> ")<numero and time.monotonic()<fin:
+                                time.sleep(.05)
+                            assert serie.read_bytes().count(b"nxk> ")>=numero,orden
                         texto=serie.read_bytes()
-                        assert texto.count(b"nxk> ")>=6
+                        assert b"Paginas fisicas libres/total" in texto
+                        assert b"CPL3 x64: dos procesos aislados" in texto
+                        assert b"Seis fallos CPL3 contenidos" in texto
                         assert b"NXK: PIT X64 OK" in texto and b"Ocho tareas:" in texto
                         assert texto.count(b"SALUD OK libres=")==2
-                        assert b"guardas=7" in texto and b"guardas=15" in texto
+                        assert b"guardas=8" in texto and b"guardas=16" in texto
                         libres=int(texto.split(b"SALUD OK libres=")[1].split()[0])
                         assert 0<libres<=(memoria-8)*256
                         assert f"(4 KiB): {libres} / {libres}".encode() in texto

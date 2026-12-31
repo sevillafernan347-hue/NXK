@@ -39,7 +39,8 @@ def main():
     p.add_argument("--uefi", action="store_true")
     args = p.parse_args()
     r = ejecutar(bios(RAIZ/"build/nxk-test.img"), "qemu64,-nx")
-    if (r.returncode!=33 or b"NXK: SONDAS X64 OK" not in r.stdout or
+    if (r.returncode!=33 or b"NXK: CPL3 X64 SIN NX RECHAZADO" not in r.stdout or
+        b"NXK: SONDAS X64 OK" not in r.stdout or
         b"NXK: RELOJ IRQ X64 OK" not in r.stdout or b"NXK: TAREAS X64 OK" not in r.stdout or
         b"NXK: X64 WP OK" not in r.stdout or b"NXK: BOOT PASS" not in r.stdout):
         raise RuntimeError(f"Sondas sin NX: {r.returncode} {r.stdout[-500:]!r}")
