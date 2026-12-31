@@ -1,7 +1,12 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.75** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.76** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+Dos aplicaciones NX64 ya pueden [intercambiar mensajes en modo usuario](ENTREGA-IPC-RAM-X64.md).
+El monitor autoriza el envío con `proceso enlazar ORIGEN DESTINO`.
+El planificador puede retirar una CPU secundaria si pierde el temporizador
+y confirma que ha abandonado la memoria privada del proceso.
 
 En x64 ya puedes [preparar una aplicación externa y ejecutarla en QEMU](ENTREGA-APPS-X64.md).
 El ejemplo [hola64.nxa64](lenguaje/ejemplos/hola64.nxa64) escribe un mensaje,
@@ -37,7 +42,9 @@ Las pilas de emergencia permiten emitir el diagnóstico al agotar la pila princi
 
 En [x64](ENTREGA-MEMORIA-X64.md), `mem` muestra la memoria disponible y
 `salud` revisa la paginación y las cuentas del gestor físico. El límite de
-asignación sigue en 1 GiB. La versión de 32 bits conserva su ruta de arranque.
+asignación física es de 3 GiB en x64 y 1 GiB en x86. Solo se usa RAM
+disponible según el firmware. `proceso listar` indica en qué banco de
+1 GiB reside la raíz de cada proceso x64.
 
 En la consola x86, `cpu` muestra las CPU que detectó el firmware y cuántas
 usa el planificador. La imagen normal utiliza una. Con `cpu pilas` puedes

@@ -5,7 +5,7 @@
  * Cerrojo único para mapas, pista y contadores. No reentrar desde retiradas.
  */
 #include "paginas.h"
-#define LIMITE 0x40000000u
+#define LIMITE NXK_LIMITE_RAM
 #define PRIMERA (0x800000u/4096)
 #define CANTIDAD (LIMITE/4096)
 #define BYTES (CANTIDAD/8)
@@ -39,7 +39,7 @@ int nxk_paginas_iniciar(const struct nxk_region_ram *mapa, unsigned cantidad) {
         uint64_t a=copia[i].base, n=copia[i].longitud;
         if (n>UINT64_MAX-a) return -2;
         uint64_t b=a+n;
-        if (n && copia[i].tipo!=1 && a<0x610000 && b>0x600000) return -3;
+        if (n && copia[i].tipo!=1 && a<NXK_MAPAS_FIN && b>0x600000) return -3;
     }
     /* Ordenar copia local permite reunir fragmentos contiguos de RAM util.
        Las reservas se aplicaran despues y siguen teniendo prioridad. */
@@ -51,13 +51,13 @@ int nxk_paginas_iniciar(const struct nxk_region_ram *mapa, unsigned cantidad) {
     /* La union de regiones utilizables debe cubrir todos los metadatos,
        incluso cuando el BIOS los parte en una direccion no alineada. */
     uint64_t cubierto=0x600000;
-    for (unsigned i=0;i<cantidad && cubierto<0x610000;++i) {
+    for (unsigned i=0;i<cantidad && cubierto<NXK_MAPAS_FIN;++i) {
         uint64_t a=copia[i].base, b=a+copia[i].longitud;
         if (copia[i].tipo!=1 || b<=cubierto) continue;
         if (a>cubierto) break;
         cubierto=b;
     }
-    if (cubierto<0x610000) return -4;
+    if (cubierto<NXK_MAPAS_FIN) return -4;
     /* Solo ahora podemos escribir en la zona destinada a los mapas de bits. */
     memset(disponibles,0,BYTES); memset(entregadas,0,BYTES);
     uint64_t inicio=0, fin=0; int hay=0;
@@ -129,7 +129,15 @@ void *nxk_pagina_reservar(void) {
 #endif
     return 0;
 }
+#if defined(__x86_64__)
 int nxk_paginas_reservar_lista(uint32_t *salida,uint32_t cantidad) {
+    return nxk_paginas_desde(salida,cantidad,0);
+}
+int nxk_paginas_desde(uint32_t *salida,uint32_t cantidad,uint32_t base) {
+    if ((base&4095u) || base>=LIMITE) return -1;
+#else
+int nxk_paginas_reservar_lista(uint32_t *salida,uint32_t cantidad) {
+#endif
 #if defined(__i386__) || defined(__x86_64__)
     NXK_GUARDIA(guardia,&gestor);
     if (!iniciado) return -3;
@@ -139,8 +147,12 @@ int nxk_paginas_reservar_lista(uint32_t *salida,uint32_t cantidad) {
     uintptr_t bytes=(uintptr_t)cantidad*sizeof(*salida);
     if (inicio>UINTPTR_MAX-bytes) return -1;
     uintptr_t fin=inicio+bytes;
-    if (inicio<0x610000u && fin>0x600000u) return -1;
+    if (inicio<NXK_MAPAS_FIN && fin>0x600000u) return -1;
     uint32_t indices[NXK_PAGINAS_LISTA_MAX],siguiente=pista;
+#if defined(__x86_64__)
+    if (base/4096u>siguiente) siguiente=base/4096u;
+    uint32_t inicial=siguiente;
+#endif
     /* Encontrar el conjunto completo antes de tocar bytes, mapas o salida. */
     for (uint32_t i=0;i<cantidad;++i) {
         uint32_t p=siguiente_libre(siguiente);
@@ -154,7 +166,10 @@ int nxk_paginas_reservar_lista(uint32_t *salida,uint32_t cantidad) {
         prestar(indices[i]);
         salida[i]=indices[i]*4096;
     }
-    pista=siguiente;
+#if defined(__x86_64__)
+    if (inicial==pista)
+#endif
+        pista=siguiente;
     libres-=cantidad;
     entregas_activas+=cantidad;
     return 0;
@@ -186,7 +201,7 @@ int nxk_paginas_reservar_region(uint32_t inicio, uint32_t longitud) {
     if (!iniciado) return -3;
     if (!longitud) return 0;
     uint64_t fin=(uint64_t)inicio+longitud;
-    if (fin>0x40000000ull) return -1;
+    if (fin>LIMITE) return -1;
     uint32_t primero=inicio/4096, despues=(uint32_t)((fin+4095)/4096);
     if (primero<PRIMERA) primero=PRIMERA;
     /* Validacion previa: si alguna pagina esta en manos de un llamador,

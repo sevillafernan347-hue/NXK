@@ -12,11 +12,17 @@
 #define PILA64 (BASE64+0x3000)
 #define TOPE64 (PILA64+4096)
 enum { RAIZ, PDPT, DIRECTORIO, TABLA, CODIGO, DATOS, PILA, MARCOS };
+enum { CAPACIDAD=8, PLAZO_MAX=100 };
+enum { IPC_OK, IPC_VACIO, IPC_LLENO, IPC_DENEGADO, IPC_PLAZO, IPC_CERRADO, IPC_ARGUMENTO };
+struct mensaje64 { uint64_t valor; uint32_t remitente; };
 struct proceso64 {
     struct nxk_info64 info;
     struct nxk_marco64 marco;
     uint32_t paginas[MARCOS];
     unsigned externo,impresos;
+    struct mensaje64 buzon[CAPACIDAD];
+    unsigned cabeza;
+    uint64_t vence;
 };
 static struct proceso64 grupo[NXK_P64_MAX],*actual[NXK_CPU_MAX];
 static uintptr_t retorno[NXK_CPU_MAX];
@@ -53,10 +59,12 @@ int nxk_procesos64_diagnostico(void) {
         struct proceso64 *p=&grupo[i];
         if (!p->info.estado) continue;
         if (p->info.id!=((generacion[i]<<8)|(i+1)) || p->info.estado==P64_EJECUTANDO ||
-            p->info.estado>P64_FALLO) return -2;
+            p->info.estado>P64_ESPERA || p->cabeza>=CAPACIDAD ||
+            p->info.pendientes>CAPACIDAD || p->info.estado_ipc>IPC_ARGUMENTO ||
+            (p->info.estado==P64_ESPERA && p->info.pendientes)) return -2;
         for (unsigned j=0;j<MARCOS;++j) {
             uint32_t a=p->paginas[j];
-            if ((a&4095) || a<0x800000u || a>=0x40000000u) return -3;
+            if ((a&4095) || a<0x800000u || a>=NXK_LIMITE_RAM) return -3;
             for (unsigned k=0;k<n;++k) if (a==usados[k]) return -3;
             usados[n++]=a;
         }
@@ -85,7 +93,13 @@ static int crear(unsigned pulsos,unsigned sonda,uint32_t *id) {
     struct proceso64 *p=&grupo[i];
     const unsigned char *inicio=sonda ? sondas_cpl3 : trabajo64;
     uintptr_t longitud=(uintptr_t)(sonda ? fin_sondas_cpl3 : fin_trabajo64)-(uintptr_t)inicio;
-    if (!longitud || longitud>4096 || nxk_paginas_reservar_lista(p->paginas,MARCOS)) return -3;
+    if (!longitud || longitud>4096) return -3;
+    /* Preferir marcos altos para las raíces y las hojas del usuario.
+     * La vía original sigue funcionando con equipos de poca RAM. */
+    int r=nxk_paginas_total()>0x40000000u/4096u ?
+        nxk_paginas_desde(p->paginas,MARCOS,0x40000000u) : -4;
+    if (r==-4) r=nxk_paginas_reservar_lista(p->paginas,MARCOS);
+    if (r) return -3;
 
     /* El asignador entrega marcos distintos y limpios. PML4[0] tiene U/S=0
      * incluso si una hoja inferior se marca por error como de usuario. */
@@ -104,7 +118,7 @@ static int crear(unsigned pulsos,unsigned sonda,uint32_t *id) {
         .rip=BASE64,.rsp=TOPE64,.cs=NXK_CS_USUARIO64,.ss=NXK_SS_USUARIO64,
         .flags=0x202,.rdi=UINT64_C(0x1234567800000000)|nuevo,.rsi=sonda ? sonda : pulsos
     };
-    p->info=(struct nxk_info64){.id=nuevo,.estado=P64_LISTO};
+    p->info=(struct nxk_info64){.id=nuevo,.estado=P64_LISTO,.banco=p->paginas[RAIZ]>>30};
     *id=nuevo;
     return 0;
 }
@@ -119,6 +133,8 @@ static int texto_valido(const uint8_t *s,unsigned n) {
         if (s[0]==0xcd && s[1]==NXK_SERVICIO64) paso=2;
         else if (s[0]==0x48 && (s[1]==0xb8 || s[1]==0xb9 || s[1]==0xbe || s[1]==0xbf)) paso=10;
         else if (s[0]==0x48 && s[1]==5) paso=6;
+        /* MOV RSI,RAX permite reenviar el resultado anterior sin punteros. */
+        else if (n>=3 && s[0]==0x48 && s[1]==0x89 && s[2]==0xc6) paso=3;
         else if (n>=5 && s[0]==0x48 && s[1]==0xff && s[2]==0xc9 &&
                  s[3]==0x75 && s[4]==0xfb) paso=5;
         else return 0;
@@ -169,6 +185,89 @@ int nxk_procesos64_limpiar(void) {
     return 0;
 }
 
+/* Las CPU solo depositan peticiones en su PCB. El BSP recorre el lote
+ * cuando todos los procesadores han abandonado sus raíces privadas. */
+static struct proceso64 *buscar_vivo(uint32_t id) {
+    unsigned i=(id&255u)-1;
+    if (i>=NXK_P64_MAX || grupo[i].info.id!=id) return 0;
+    unsigned estado=grupo[i].info.estado;
+    return estado==P64_LISTO || estado==P64_ESPERA || estado==P64_IPC ? &grupo[i] : 0;
+}
+int nxk_proceso64_enlazar(uint32_t origen,uint32_t destino) {
+    if (ocupado() || origen==destino) return -1;
+    struct proceso64 *p=buscar_vivo(origen);
+    if (!p || !p->externo) return -1;
+    if (destino) {
+        struct proceso64 *q=buscar_vivo(destino);
+        if (!q || !q->externo) return -1;
+    }
+    p->info.destino=destino;
+    return 0;
+}
+static void completar(struct proceso64 *p,unsigned estado,uint64_t valor) {
+    p->info.estado_ipc=estado;
+    p->marco.rax=estado ? UINT64_MAX : valor;
+    p->marco.rdx=estado;
+    p->info.estado=P64_LISTO;
+    p->vence=0;
+}
+static void enviar_mensaje(struct proceso64 *p) {
+    struct proceso64 *q=buscar_vivo(p->info.destino);
+    if (!p->info.destino) completar(p,IPC_DENEGADO,0);
+    else if (!q) completar(p,IPC_CERRADO,0);
+    else if (q->info.pendientes>=CAPACIDAD) completar(p,IPC_LLENO,0);
+    else {
+        unsigned i=(q->cabeza+q->info.pendientes)%CAPACIDAD;
+        q->buzon[i]=(struct mensaje64){p->marco.rsi,p->info.id};
+        ++q->info.pendientes;
+        completar(p,IPC_OK,0);
+    }
+}
+static void recibir_mensaje(struct proceso64 *p,uint64_t ahora) {
+    if (p->info.pendientes) {
+        struct mensaje64 m=p->buzon[p->cabeza];
+        p->buzon[p->cabeza]=(struct mensaje64){0};
+        p->cabeza=(p->cabeza+1)%CAPACIDAD;
+        --p->info.pendientes;
+        p->info.remitente=m.remitente;
+        completar(p,IPC_OK,m.valor);
+    } else if (p->info.estado==P64_IPC) {
+        p->info.remitente=0;
+        if (!p->marco.rdi) completar(p,IPC_VACIO,0);
+        else {
+            p->vence=ahora+p->marco.rdi;
+            p->info.estado=P64_ESPERA;
+        }
+    }
+}
+/* El plazo se compara módulo 2^64, siempre menor que medio ciclo.
+ * Un mensaje confirmado en el límite permanece en cola para otra lectura. */
+static int esperas(uint64_t ahora) {
+    int pendientes=0;
+    for (unsigned i=0;i<NXK_P64_MAX;++i) {
+        struct proceso64 *p=&grupo[i];
+        if (p->info.estado!=P64_ESPERA) continue;
+        if (ahora-p->vence<(UINT64_C(1)<<63)) completar(p,IPC_PLAZO,0);
+        else if (p->info.pendientes) recibir_mensaje(p,ahora);
+        else pendientes=1;
+    }
+    return pendientes;
+}
+static void resolver_ipc(struct proceso64 **lote,unsigned n) {
+    uint64_t ahora=nxk_reloj64_ticks();
+    for (unsigned i=0;i<n;++i) {
+        struct proceso64 *p=lote[i];
+        if (p->info.estado==P64_IPC && p->marco.rax==5) enviar_mensaje(p);
+    }
+    for (unsigned i=0;i<n;++i) {
+        struct proceso64 *p=lote[i];
+        if (p->info.estado!=P64_IPC) continue;
+        if (p->marco.rdi>PLAZO_MAX) completar(p,IPC_ARGUMENTO,0);
+        else recibir_mensaje(p,ahora);
+    }
+    esperas(ahora);
+}
+
 /* Entrada desde IST con IF=0. Cero vuelve al mismo marco tras una IRQ
  * ajena al reloj. En otro caso se devuelve la pila de la CPU local. */
 uintptr_t nxk_evento64(const struct nxk_marco64 *m,uint64_t cr2) {
@@ -196,6 +295,11 @@ uintptr_t nxk_evento64(const struct nxk_marco64 *m,uint64_t cr2) {
         else if (m->rax==1) r=nxk_reloj64_ticks();
         else if (m->rax==3) r=0;
         else if (m->rax==4) r=p->info.cpu;
+        else if (m->rax==5 || m->rax==6) {
+            p->info.estado=P64_IPC;
+            return retorno[cpu];
+        } else if (m->rax==7) r=p->info.remitente;
+        else if (m->rax==8) r=p->info.estado_ipc;
         else if (m->rax==2) {
             uint64_t pos=m->rdi-(BASE64+4096);
             if (pos<4096 && m->rsi<=4096-pos && m->rsi<=128-p->impresos) {
@@ -252,6 +356,7 @@ int nxk_procesos64_ejecutar(unsigned presupuesto) {
     if (!presupuesto || presupuesto>1024 || !disponible()) return -1;
     if (nxk_procesos64_diagnostico()) return -3;
     while (presupuesto) {
+        int esperando=esperas(nxk_reloj64_ticks());
         struct proceso64 *lote[NXK_CPU_MAX];
         unsigned n=0,limite=1+nxk_smp64_activo();
         /* Elegir toda la ronda antes de publicar, sin repetir un PCB. */
@@ -260,18 +365,30 @@ int nxk_procesos64_ejecutar(unsigned presupuesto) {
             cursor=(cursor+1)%NXK_P64_MAX;
             if (p->info.estado==P64_LISTO) lote[n++]=p;
         }
-        if (!n) return 0;
+        if (!n) {
+            if (!esperando) return 0;
+            __asm__ volatile("hlt":::"memory");
+            continue;
+        }
         presupuesto-=n;
-        unsigned enviados=1;
-        while (enviados<n && !nxk_smp64_publicar(enviados,lote[enviados])) ++enviados;
+        unsigned enviados=1,asignada[NXK_CPU_MAX],mascara=nxk_smp64_mascara();
+        for (unsigned cpu=1;cpu<NXK_CPU_MAX && enviados<n;++cpu) {
+            if (!(mascara&(1u<<cpu))) continue;
+            if (nxk_smp64_publicar(cpu,lote[enviados])) break;
+            asignada[enviados++]=cpu;
+        }
         int r=nxk_despachar64(lote[0],0);
-        for (unsigned j=1;j<enviados;++j)
-            if (nxk_smp64_esperar(j)) r=-2;
+        for (unsigned j=1;j<enviados;++j) {
+            int estado=nxk_smp64_esperar(asignada[j]);
+            /* Solo repetir trabajos que el AP nunca llegó a adquirir. */
+            if (estado<0 || (estado==1 && nxk_despachar64(lote[j],0))) r=-2;
+        }
+        resolver_ipc(lote,enviados);
         if (enviados!=n) return -2;
         if (r) return -2;
     }
     for (unsigned i=0;i<NXK_P64_MAX;++i)
-        if (grupo[i].info.estado==P64_LISTO) return 1;
+        if (grupo[i].info.estado==P64_LISTO || grupo[i].info.estado==P64_ESPERA) return 1;
     return 0;
 }
 static int validar(unsigned sonda) {

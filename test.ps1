@@ -33,6 +33,7 @@ $qemuName = if ($Architecture -eq 'x86') { 'qemu-system-i386.exe' } else { 'qemu
 $modeMarker = if ($Architecture -eq 'x86') { 'NXK: PROTECTED MODE 32 OK' } else { 'NXK: LONG MODE OK' }
 $qemu = "$root\tools\qemu\$qemuName"
 $sizes = if ($MemoryMatrix) { @(32, 64, 128, 1024) } else { @($MemoryMiB) }
+if ($MemoryMatrix -and $Architecture -eq 'x64') { $sizes += @(1152, 2560, 3072) }
 $modos = if ($Architecture -eq 'x64') { @('Long') } elseif ($X86Paging -eq 'Both') { @('Legacy','Pae') } else { @($X86Paging) }
 $results = @()
 foreach ($modo in $modos) {
@@ -45,6 +46,8 @@ foreach ($size in $sizes) {
 $out = "$buildDir\test-serial-$modo-$size-MiB.log"
 $err = "$buildDir\test-qemu-$modo-$size-MiB.log"
 $argsQemu = @('-machine','pc','-accel','tcg','-cpu',$cpu,'-m',($size.ToString()+'M'),'-drive',('file="'+$buildDir+'\nxk-test.img",format=raw,if=ide,snapshot=on'),'-boot','c','-display','none','-serial','stdio','-monitor','none','-no-reboot','-device','isa-debug-exit,iobase=0xf4,iosize=0x04')
+$recuperar = $Architecture -eq 'x64' -and $size -eq 1152
+if ($recuperar) { $argsQemu += @('-smp','4') }
 $info = New-Object System.Diagnostics.ProcessStartInfo
 $info.FileName = $qemu
 $info.Arguments = $argsQemu -join ' '
@@ -117,12 +120,13 @@ if ($Architecture -eq 'x86') {
     if ($ramKiB -lt ($size*1024-2048) -or $ramKiB -gt $size*1024) { throw "RAM BIOS inesperada: $ramKiB KiB para $size MiB" }
 }
 if ($Architecture -eq 'x64') {
+    if ($recuperar -and !$log.Contains('NXK: AP IPI REASIGNACION OK')) { throw "No se comprobo la recuperacion de CPU: $log" }
     if (!$log.Contains('NXK: CPL3 X64 IRQ AISLAMIENTO OK') -or
         !$log.Contains('NXK: RELOJ IRQ X64 OK') -or !$log.Contains('NXK: TAREAS X64 OK') -or
         !$log.Contains('NXK: SONDAS X64 OK') -or
         !$log.Contains('NXK: PAGINAS OK') -or !$log.Contains('NXK: X64 WP NX OK') -or
-        $log -notmatch 'NXK: PAGINAS LIBRES: (\d+)' -or [int]$Matches[1] -lt (([Math]::Min(1024,$size)-10)*256) -or
-        [int]$Matches[1] -gt (([Math]::Min(1024,$size)-8)*256)) { throw "Fallo de memoria x64: $log" }
+        $log -notmatch 'NXK: PAGINAS LIBRES: (\d+)' -or [int]$Matches[1] -lt (([Math]::Min(3072,$size)-10)*256) -or
+        [int]$Matches[1] -gt (([Math]::Min(3072,$size)-8)*256)) { throw "Fallo de memoria x64: $log" }
 }
 Write-Host "PRUEBA SUPERADA: NXK $Architecture, paginacion $modo, $size MiB de RAM virtual."
 $results += [PSCustomObject]@{ architecture=$Architecture; memoryMiB=$size; cpu=$cpu; paging=$modo; firmware='BIOS'; boot='PASS'; exitCode=$process.ExitCode }

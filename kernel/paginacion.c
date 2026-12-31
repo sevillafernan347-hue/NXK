@@ -476,6 +476,29 @@ static uint64_t hoja64(unsigned i) {
     /* NXE1 carga código y datos juntos en 128 KiB. */
     return a|3u|((a>=0x180000 && a<0x1a0000) ? 0 : nx64);
 }
+/* Los dos directorios adicionales ocupan páginas de la reserva 1..2 MiB.
+ * Evitar escribir sobre las tablas de la transición UEFI. */
+static uintptr_t directorio64(uintptr_t raiz,unsigned banco) {
+    return banco ? 0x1a3000u+(banco-1)*4096u : raiz+8192;
+}
+static int ampliar64(uintptr_t raiz) {
+    volatile uint64_t *pdpt=(void *)(raiz+4096);
+    for (unsigned b=1;b<3;++b) {
+        uintptr_t anterior=0x8000u+b*4096u;
+        uint64_t entrada=entrada64(raiz+4096,b);
+        if (entrada && (raiz!=0x6000 || entrada!=(anterior|3u))) return -1;
+        uint64_t *pd=(void *)directorio64(raiz,b);
+        for (unsigned j=0;j<512;++j) {
+            uint64_t base=((uint64_t)b<<30)|((uint64_t)j<<21);
+            uint64_t vieja=entrada ? entrada64(anterior,j) : 0;
+            if (vieja && (vieja&~UINT64_C(0x18))!=(base|0x83u)) return -1;
+            /* Mantener los atributos de caché del framebuffer GOP. */
+            pd[j]=nx64|base|0x83u|(vieja&0x18u);
+        }
+        pdpt[b]=(uintptr_t)pd|3u;
+    }
+    return 0;
+}
 static uintptr_t tabla64(uintptr_t raiz) { return raiz==0x1000 ? 0x4000 : 0xc000; }
 /* PDPT[4] da una sola página de MMIO sin caché y solo supervisor.
  * Se instala una vez, antes de arrancar el AP o publicar trabajos. */
@@ -490,7 +513,8 @@ int nxk_mapear_apic64(uint32_t base,unsigned numero) {
     numero_ap=numero;
     uint64_t *pilas=(void *)NXK_PT_PILAS;
     for (unsigned i=0;i<512;++i) pilas[i]=entrada_pila(i);
-    ((uint64_t *)(raiz64+8192))[nxk_base_ap>>21]=NXK_PT_PILAS|3u;
+    uint64_t *dir=(void *)directorio64(raiz64,nxk_base_ap>>30);
+    dir[(nxk_base_ap>>21)&511]=NXK_PT_PILAS|3u;
     memset(pd,0,4096); memset(pt,0,4096);
     pt[0]=base|0x1bu|nx64;
     pd[0]=NXK_PT_APIC|3u;
@@ -521,6 +545,7 @@ int nxk_paginacion_iniciar(void) {
         __asm__ volatile("wrmsr"::"a"(a|0x800u),"d"(d),"c"(0xc0000080u):"memory");
         nx64=NXK_PAGINA_NX;
     }
+    if (ampliar64(raiz)) return -1;
     uint32_t tope=raiz==0x6000 ? *(volatile uint32_t *)0x5008 : 0x90000;
     if (tope!=0x90000 && tope!=0x80000) return -1;
     nxk_tope_guarda64=tope-0xf000;
@@ -555,13 +580,20 @@ int nxk_paginacion_diagnostico(void) {
         ++cantidad;
     }
     if (cantidad!=guardas_heap) return -4;
-    for (unsigned i=1;i<512;++i) {
+    for (unsigned i=1;i<512;++i)
         if (entrada64(tabla,i)!=hoja64(i)) return -3;
-        if (i==nxk_base_ap>>21) {
-            if (entrada64(raiz64+8192,i)!=(NXK_PT_PILAS|3u)) return -6;
-            for (unsigned j=0;j<512;++j)
-                if (entrada64(NXK_PT_PILAS,j)!=entrada_pila(j)) return -6;
-        } else if ((entrada64(raiz64+8192,i)&~UINT64_C(0x18))!=(nx64|(i<<21)|0x83u)) return -3;
+    for (unsigned b=0;b<3;++b) {
+        uintptr_t dir=directorio64(raiz64,b);
+        if (entrada64(raiz64+4096,b)!=(dir|3u)) return -7;
+        for (unsigned i=!b;i<512;++i) {
+            uintptr_t a=((uintptr_t)b<<30)|((uintptr_t)i<<21);
+            uint64_t e=entrada64(dir,i);
+            if (a==nxk_base_ap) {
+                if (e!=(NXK_PT_PILAS|3u)) return -6;
+                for (unsigned j=0;j<512;++j)
+                    if (entrada64(NXK_PT_PILAS,j)!=entrada_pila(j)) return -6;
+            } else if ((e&~UINT64_C(0x18))!=(nx64|a|0x83u)) return -3;
+        }
     }
     return 0;
 }

@@ -1,12 +1,15 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.75. En x64 se pueden [cargar programas NX64](ENTREGA-APPS-X64.md)
-desde NXFS, llamar a cinco servicios y [ejecutar hasta ocho procesos en paralelo](ENTREGA-SMP-X64.md)
+Versión de desarrollo 0.0.76. En x64, [los buzones, la memoria alta y el
+rescate de CPU secundarias](ENTREGA-IPC-RAM-X64.md) se integran en el
+planificador. El gestor cubre las direcciones físicas inferiores a 3 GiB.
+En x64 se pueden [cargar programas NX64](ENTREGA-APPS-X64.md)
+desde NXFS, llamar a nueve servicios y [ejecutar hasta ocho procesos en paralelo](ENTREGA-SMP-X64.md)
 con los secundarios activados. El planificador admite hasta ocho
 procesos de usuario en total y conserva el modo de una sola CPU.
 
 En x64 el [planificador de usuario](ENTREGA-USUARIO-X64.md)
-alterna hasta cuatro procesos en CPL3 con una raíz de paginación
+alterna hasta ocho procesos en CPL3 con una raíz de paginación
 por proceso, una pila privada y un turno por pulso de IRQ0. Requiere NX y PIT.
 El grupo se ejecuta en primer plano hasta agotar el presupuesto o terminar.
 
@@ -167,6 +170,7 @@ El mapa ya alimenta un gestor de paginas fisicas x86: reserva/liberacion de 4 Ki
 limite inicial 1 GiB, exclusion de regiones reservadas y proteccion de los primeros
 8 MiB. Los metadatos usan 64 KiB en 0x600000, verificados contra el mapa BIOS.
 Desde 0.0.70 el arranque x64 también proporciona el mapa y habilita el gestor.
+En 0.0.76 sus mapas de bits ocupan 192 KiB.
 Pruebas de agotamiento y recuperacion de todas las paginas superadas en las cuatro
 configuraciones x86; tambien solapamientos, doble liberacion y direcciones invalidas.
 Cada pagina fisica ahora se limpia al reservarla; las pruebas comprueban que los

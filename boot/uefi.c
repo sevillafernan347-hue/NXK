@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "crc32_uefi.h"
+#include "../lib/limite_ram.h"
 #if defined(__x86_64__)
 #include "../lib/arranque_gop.h"
 #endif
@@ -62,7 +63,7 @@ struct reserva { uint32_t base,paginas,tipo; };
 static const struct reserva fijas[]={
 #if defined(__x86_64__)
     {0x5000,8,2},{0x10000,48,2},{0x80000,16,2},{0x100000,0x100,2},
-    {0x600000,16,2}
+    {0x600000,NXK_MAPAS_BYTES/4096,2}
 #else
 #ifdef NXK_LAB_SMP
     /* Solo la ventana MMIO y la entrada SIPI. Las pilas usan RAM del gestor. */
@@ -113,10 +114,10 @@ static int construir_mapa(size_t bytes,size_t paso,uint32_t version,const struct
     /* Bajo 8 MiB solo mostramos el heap y los mapas de bits reservados. */
     unsigned n=2;
     m->regiones[0]=(struct region){0x100000,0x100000,1};
-    m->regiones[1]=(struct region){0x600000,0x10000,1};
+    m->regiones[1]=(struct region){0x600000,NXK_MAPAS_BYTES,1};
     const struct nxk_gop *g=(const void *)NXK_ARRANQUE_GOP;
     uint64_t video=nxk_gop_bytes_visibles(g);
-    if (video && g->base<0x610000 && g->base+video>0x600000) return 0;
+    if (video && g->base<NXK_MAPAS_FIN && g->base+video>0x600000) return 0;
 #endif
     int hay_ram=0;
     for (size_t pos=0;pos<bytes;pos+=paso) {
@@ -127,11 +128,11 @@ static int construir_mapa(size_t bytes,size_t paso,uint32_t version,const struct
             a->rangos[a->cantidad].inicio=(uint32_t)d->base;
             a->rangos[a->cantidad++].fin=(uint32_t)(d->base+d->paginas*4096u);
         }
-        if (d->tipo!=7 || d->atributos>>63 || d->base>=0x40000000u || !d->paginas) continue;
+        if (d->tipo!=7 || d->atributos>>63 || d->base>=NXK_LIMITE_RAM || !d->paginas) continue;
         if ((d->base&4095u) || d->paginas>(UINT64_MAX-d->base)/4096u) return 0;
         uint64_t fin=d->base+d->paginas*4096u;
         uint64_t inicio=d->base<0x800000u ? 0x800000u : d->base;
-        if (fin>0x40000000u) fin=0x40000000u;
+        if (fin>NXK_LIMITE_RAM) fin=NXK_LIMITE_RAM;
         if (fin<=inicio) continue;
 #if defined(__x86_64__)
         if (video && g->base<fin && g->base+video>inicio) return 0;

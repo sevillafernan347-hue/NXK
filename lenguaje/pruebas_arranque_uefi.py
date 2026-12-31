@@ -67,6 +67,8 @@ def probar(efi, kernel, memoria, danado=False, reintento=False, autoprueba=False
             cpus = 2 if autoprueba else (4 if memoria == 1024 else 1)
             args += ["-smp",str(cpus)]
             marca_cpu = f"NXK: ACPI CPU detectadas {cpus} APIC " + " ".join(map(str,range(cpus)))
+        if autoprueba and not ia32:
+            args += ["-smp","4"]
         if autoprueba and ia32:
             # El test ATA del kernel espera su imagen BIOS en el IDE primario
             # y ningún esclavo. El firmware arranca desde el maestro secundario.
@@ -90,7 +92,8 @@ def probar(efi, kernel, memoria, danado=False, reintento=False, autoprueba=False
                 print(marca_cpu)
             marca = b"NXK: PAGINAS OK" if ia32 else b"NXK: LONG MODE OK"
             if (salida != 33 or b"NXK: BOOT PASS" not in registro or marca not in registro
-                    or (not ia32 and (b"NXK: CPL3 X64 IRQ AISLAMIENTO OK" not in registro
+                    or (not ia32 and (b"NXK: AP IPI REASIGNACION OK" not in registro
+                                      or b"NXK: CPL3 X64 IRQ AISLAMIENTO OK" not in registro
                                       or b"NXK: RELOJ IRQ X64 OK" not in registro
                                       or b"NXK: TAREAS X64 OK" not in registro
                                       or b"NXK: SONDAS X64 OK" not in registro

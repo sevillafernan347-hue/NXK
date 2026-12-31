@@ -201,8 +201,14 @@ static int leer_id(const char *s,uint32_t *id) {
     uint32_t n; if (!leer_valor(s,&n) || !n) return 0;
     *id=n; return 1;
 }
-#if defined(__i386__)
 /* Dos enteros completos: ID no nulo y valor o mascara que admite cero. */
+static int leer_par(const char *s,uint32_t *id,uint32_t *valor) {
+    char texto[11]; unsigned i=0;
+    while (*s && *s!=' ') { if (i==10) return 0; texto[i++]=*s++; }
+    texto[i]=0;
+    return *s==' ' && leer_id(texto,id) && leer_valor(s+1,valor);
+}
+#if defined(__i386__)
 static int leer_archivos(const char *s,uint32_t *id,char nombres[4][24],uint32_t *cantidad) {
     char numero[11]; unsigned i=0;
     while (*s && *s!=' ') { if (i==10) return 0; numero[i++]=*s++; }
@@ -219,12 +225,6 @@ static int leer_archivos(const char *s,uint32_t *id,char nombres[4][24],uint32_t
         ++s;
     }
     *cantidad=n; return 1;
-}
-static int leer_par(const char *s,uint32_t *id,uint32_t *valor) {
-    char texto[11]; unsigned i=0;
-    while (*s && *s!=' ') { if (i==10) return 0; texto[i++]=*s++; }
-    texto[i]=0;
-    return *s==' ' && leer_id(texto,id) && leer_valor(s+1,valor);
 }
 /* ID y hasta cuatro destinos decimales separados por comas. La lista vacia
  * es valida; ninguna entrada se publica hasta comprobar el comando entero. */
@@ -777,6 +777,14 @@ void kernel_main(void) {
     print("NXK: SALUD OK\n");
     print("NXK: ESPACIOS PRIVADOS OK\nNXK: RAICES TLB OK\n");
 #endif
+#if defined(__x86_64__)
+    int recuperacion=nxk_smp64_probar();
+    if (recuperacion>0) {
+        print("NXK: RECUPERACION AP FAIL "); number(recuperacion); put('\n');
+        out8(0xf4,0x11); nxk_es_detener();
+    }
+    if (!recuperacion) print("NXK: AP IPI REASIGNACION OK\n");
+#endif
     print("NXK: BOOT PASS\n");
     out8(0xf4, 0x10);
     /* La imagen de pruebas ya agoto el heap y solo espera la salida QEMU.
@@ -831,6 +839,7 @@ void kernel_main(void) {
                 "proceso cargar-extendido nombre.nxe\nvolumen montar anterior | volumen verificar | discos reiniciar\nproceso canales | tareas turno | mutex cola | cpu | cpu pilas\nvolumen iniciar nombre | volumen paso | volumen progreso | volumen cancelar\nproceso ejecutar N (1..1024)\n"
 #else
                 "help | version | mem | salud | tiempo | halt | archivos | ejecutar hola.nxe\n"
+                "proceso enlazar ORIGEN DESTINO (0 revoca)\n"
                 "cpu | cpu iniciar | volumen montar | volumen listar | proceso cargar nombre.nxe\n"
                 "usuario | usuario fallos | proceso demo | proceso preempcion\n"
                 "proceso crear N (1..128 pulsos) | proceso listar | proceso ejecutar [1..1024]\n"
@@ -1338,7 +1347,14 @@ void kernel_main(void) {
                     if (r) { print("AP no disponible, codigo "); number((unsigned)-r); put('\n'); }
                 }
                 print("CPU x64 activas "); number(1+nxk_smp64_activo()); put('\n');
-                for (unsigned j=1;j<=nxk_smp64_activo();++j) {
+                unsigned retirados=nxk_smp64_retiros();
+                if (retirados) {
+                    print("Retiradas (mascara) "); hexadecimal(retirados);
+                    print(" rescates IPI "); number(nxk_smp64_rescates());
+                    print(" reasignados "); number(nxk_smp64_reasignados()); put('\n');
+                }
+                for (unsigned j=1;j<NXK_CPU_MAX;++j) {
+                    if (!(nxk_smp64_mascara()&(1u<<j))) continue;
                     print("CPU "); number(j); print(" APIC "); number(nxk_smp64_id(j));
                     print(" turnos AP "); hexadecimal64(nxk_smp64_turnos(j)); put('\n');
                 }
@@ -1350,13 +1366,19 @@ void kernel_main(void) {
                     struct nxk_info64 p;
                     if (nxk_proceso64_info(i,&p)) continue;
                     print("PID "); number(p.id);
-                    print(p.estado==P64_LISTO ? " listo" : p.estado==P64_FIN ? " terminado" : " fallido");
+                    print(p.estado==P64_LISTO ? " listo" : p.estado==P64_ESPERA ? " esperando" :
+                          p.estado==P64_FIN ? " terminado" : " fallido");
                     print(" desalojos "); number(p.desalojos);
                     if (p.estado==P64_FIN) { print(" resultado "); hexadecimal64(p.resultado); }
                     if (p.estado==P64_LISTO && !p.desalojos && !p.servicios) print(" CPU -");
                     else { print(" CPU "); number(p.cpu); }
+                    print(" banco "); number(p.banco);
                     print(" llamadas "); number(p.servicios);
                     if (p.texto[0]) { print(" salida "); print(p.texto); }
+                    if (p.destino || p.pendientes || p.remitente || p.estado_ipc || p.estado==P64_ESPERA) {
+                        print(" IPC "); number(p.estado_ipc); print(" destino "); number(p.destino);
+                        print(" cola "); number(p.pendientes); print(" origen "); number(p.remitente);
+                    }
                     if (p.estado==P64_FALLO) { print(" vector "); number(p.vector); }
                     put('\n'); ++total;
                 }
@@ -1364,6 +1386,11 @@ void kernel_main(void) {
             }
             else if (nxk_equal(line,"proceso limpiar")) {
                 print(nxk_procesos64_limpiar() ? "Error de liberacion.\n" : "Procesos x64 liberados.\n");
+            }
+            else if (prefijo(line,"proceso enlazar ")) {
+                uint32_t a,b;
+                print(!leer_par(line+16,&a,&b) || nxk_proceso64_enlazar(a,b) ?
+                      "Enlace IPC rechazado.\n" : b ? "Enlace IPC activo.\n" : "Enlace IPC revocado.\n");
             }
             else if (prefijo(line,"proceso liberar ") || prefijo(line,"proceso cancelar ")) {
                 uint32_t id;
@@ -1565,6 +1592,7 @@ void kernel_main(void) {
                 print("Heap fijo usado: "); number(nxk_heap_used()); print(" / 524288 bytes\n");
                 print("Heap disponible: "); number(nxk_heap_available()); print(" bytes\n");
 #if defined(__x86_64__)
+                print("Ventana fisica x64: 3072 MiB.\n");
                 print(arranque_uefi ? "RAM descrita en mapa NXK UEFI: " : "RAM utilizable descrita por BIOS: ");
 #else
                 print("RAM utilizable descrita por BIOS: ");

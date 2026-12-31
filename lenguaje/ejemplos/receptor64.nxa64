@@ -1,0 +1,3 @@
+# Esperar hasta 50 pulsos y devolver el mensaje.
+recibir 50
+salir

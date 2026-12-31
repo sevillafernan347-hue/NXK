@@ -1,7 +1,8 @@
-/* Paginas fisicas de 4 KiB. Núcleo x86 y x64 hasta 1 GiB. Cerrojo interno no recursivo. */
+/* Paginas fisicas de 4 KiB. x86 hasta 1 GiB y x64 hasta 3 GiB. Cerrojo interno no recursivo. */
 #ifndef NXK_PAGINAS_H
 #define NXK_PAGINAS_H
 #include "nxk.h"
+#include "limite_ram.h"
 struct __attribute__((packed)) nxk_region_ram {
     uint64_t base, longitud;
     uint32_t tipo;
@@ -23,6 +24,11 @@ int nxk_paginas_liberar_bloque(void *inicio,uint32_t cantidad);
  * seleccionadas y los metadatos. En error conserva salida y asignador.
  * -1 contrato, -3 sin iniciar, -4 RAM insuficiente, -64 en otra arquitectura. */
 int nxk_paginas_reservar_lista(uint32_t *salida,uint32_t cantidad);
+#if defined(__x86_64__)
+/* Las mismas garantías, con límite inferior alineado. Sin alterar la pista
+ * de las páginas bajas cuando queda espacio antes del límite. */
+int nxk_paginas_desde(uint32_t *salida,uint32_t cantidad,uint32_t base);
+#endif
 /* Lista de 1..154 direcciones fisicas, sin exigir contiguidad. Copia y valida
  * toda la lista antes de borrar paginas; el rechazo no tiene efectos.
  * La lista kernel confiable puede residir dentro de una pagina que libera.

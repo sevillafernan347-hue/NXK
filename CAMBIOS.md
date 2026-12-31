@@ -3,6 +3,15 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.76 · Comunicación y recuperación de procesos x64
+
+- Cuatro servicios para envío autorizado, recepción con plazo y consulta
+  de remitente y estado. Dos ejemplos NX64 para probarlos.
+- Ventana física de 3 GiB en BIOS y UEFI x64. Las raíces, el código,
+  los datos y la pila de usuario pueden residir por encima de 1 GiB.
+- Reasignación de turnos sin recoger y rescate por IPI de un secundario
+  que pierde su reloj. [Contrato, pruebas y límites](ENTREGA-IPC-RAM-X64.md).
+
 ## v0.0.75 · Reparto x64 entre ocho CPU
 
 - Hasta ocho procesos y siete trabajadores secundarios con contador de turnos

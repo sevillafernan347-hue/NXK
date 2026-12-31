@@ -94,7 +94,13 @@ El mapa de regiones usa el mismo formato en 0x5000..0x5290. BIOS emplea
 PML4, PDPT, directorio y tabla baja en 0x1000..0x5000. UEFI sitúa el
 bloque GOP en 0x5500, PML4 en 0x6000, PDPT en 0x7000, directorios en
 0x8000..0xc000 y la tabla baja en 0xc000..0xd000. Los metadatos físicos
-ocupan 0x600000..0x610000. [Permisos y límites](ENTREGA-MEMORIA-X64.md).
+ocupan 0x600000..0x630000 desde 0.0.76 (dos mapas de 96 KiB).
+Los directorios en 0x1a3000..0x1a5000 sustituyen las entradas 1 y 2
+del PDPT tras la transición. Cubren la identidad supervisora entre
+0x40000000 y 0xc0000000, con NX si está disponible. El asignador
+solo presta páginas útiles completas desde 8 MiB. El mapa de x86
+de la tabla inicial conserva sus límites.
+[Permisos iniciales](ENTREGA-MEMORIA-X64.md) y [ampliación](ENTREGA-IPC-RAM-X64.md).
 
 Desde 0.0.71 se retira la página 0x80000..0x81000 en la base de la
 pila del BSP x64. Desde 0.0.74, si UEFI reserva ese intervalo, NXK solicita

@@ -1,0 +1,5 @@
+# Enlazar al receptor antes de ejecutar.
+valor 40
+sumar 2
+enviar
+salir

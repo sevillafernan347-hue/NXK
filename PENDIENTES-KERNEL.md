@@ -9,18 +9,21 @@ Quedan la validación con firmware físico, la ampliación de formatos y direcci
 GOP y la prueba con Secure Boot firmado.
 [Casos de prueba y límites](ENTREGA-UEFI-X64-GOP.md).
 
-**Modo largo.** [Memoria física x64](ENTREGA-MEMORIA-X64.md) activa hasta
-1 GiB. La [IDT x64 y las pilas IST](ENTREGA-EXCEPCIONES-X64.md) cubren
+**Modo largo.** [Memoria física x64](ENTREGA-IPC-RAM-X64.md) activa hasta
+3 GiB. La [IDT x64 y las pilas IST](ENTREGA-EXCEPCIONES-X64.md) cubren
 excepciones en la CPU de arranque. Falta probar el doble fallo, NMI y
 errores de máquina en escenarios controlados. Ya funcionan [IRQ0 y las
 tareas cooperativas](ENTREGA-RELOJ-X64.md). Falta una fuente de tiempo
 independiente del PIT y detectar la pérdida de pulsos tras el arranque.
 Los [procesos x64 en CPL3](ENTREGA-USUARIO-X64.md) ya tienen desalojo en el BSP.
 El [perfil NX64](ENTREGA-APPS-X64.md) ofrece segmentos separados, servicios
-y [hasta siete AP con trabajo por rondas](ENTREGA-SMP-X64.md). Falta ampliar las operaciones de datos,
-añadir IPC y esperas, guardar contexto extendido, calibrar el reloj local
-y recuperar un AP que pierda el reloj. Antes de modificar raíces activas en paralelo se necesita
-invalidación remota de traducciones. Quedan pendientes los marcos altos.
+y [hasta siete AP con trabajo por rondas](ENTREGA-SMP-X64.md). Los buzones
+escalares ya permiten recibir con plazo. Falta añadir espera de envío
+y transferencia de recursos, guardar contexto extendido y calibrar el
+reloj local. El rescate por IPI requiere un AP que aún atienda interrupciones.
+Faltan recuperación ante bloqueo total e invalidación remota antes de
+modificar raíces activas. Para superar 4 GiB hay que ampliar las direcciones
+físicas del asignador y separar la ventana de RAM de la del APIC.
 
 **Memoria y CPU.** NXK 0.0.63 coordina los mapas privados y prueba la
 invalidación remota con dos CPU en una imagen BIOS de laboratorio. Para

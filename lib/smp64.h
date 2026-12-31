@@ -25,9 +25,17 @@ void nxk_excepciones_ap64(unsigned cpu);
 int nxk_irq_ap64(const struct nxk_marco64 *m);
 int nxk_smp64_iniciar(void);
 unsigned nxk_smp64_activo(void);
+unsigned nxk_smp64_mascara(void);
+unsigned nxk_smp64_retiros(void);
+unsigned nxk_smp64_rescates(void);
+unsigned nxk_smp64_reasignados(void);
+#ifdef NXK_TEST
+int nxk_smp64_probar(void);
+#endif
 uint32_t nxk_smp64_id(unsigned cpu);
 uint64_t nxk_smp64_turnos(unsigned cpu);
 int nxk_smp64_publicar(unsigned cpu,void *proceso);
+/* 1 cancelado antes de tomar el PCB, 0 confirmado, negativo error. */
 int nxk_smp64_esperar(unsigned cpu);
 int nxk_despachar64(void *proceso,unsigned cpu);
 #endif

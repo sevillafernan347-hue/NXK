@@ -238,7 +238,36 @@ __attribute__((minsize)) int nxk_probar_paginas(void) {
     struct nxk_diagnostico_paginas antes,despues;
     if (nxk_paginacion_iniciar()!=-2 || nxk_paginacion_diagnostico() ||
         nxk_paginas_diagnostico(&antes) || antes.libres<8) return 56;
-    uint32_t lista[3];
+    /* Probar escritura física y borrado al liberar, no solo el recuento.
+     * Una región parcial o ausente no autoriza tocar ese banco. */
+    uint32_t lista[3]={0};
+    if (nxk_paginas_desde(lista,1,NXK_LIMITE_RAM)!=-1 ||
+        nxk_paginas_desde(lista,1,0x40000001)!=-1 ||
+        nxk_paginas_desde((void *)(NXK_MAPAS_FIN-4),1,0)!=-1 || lista[0] ||
+        nxk_paginas_reservar_region(NXK_LIMITE_RAM-1,2)!=-1) return 65;
+    for (unsigned b=1;b<=2;++b) {
+        uint32_t base=b<<30;
+        int r=nxk_paginas_desde(lista,3,base);
+        if (r==-4 && antes.total<=base/4096u) continue;
+        if (r || lista[0]<base || lista[1]<=lista[0] || lista[2]<=lista[1]) return 66;
+        for (unsigned j=0;j<3;++j) {
+            volatile uint32_t *p=(void *)(uintptr_t)lista[j];
+            for (unsigned i=0;i<1024;++i) {
+                if (p[i]) return 67;
+                p[i]=lista[j]^i;
+            }
+        }
+        for (unsigned j=0;j<3;++j) {
+            volatile uint32_t *p=(void *)(uintptr_t)lista[j];
+            for (unsigned i=0;i<1024;++i) if (p[i]!=(lista[j]^i)) return 68;
+        }
+        if (nxk_paginas_reservar_region(lista[0],1)!=-2 ||
+            nxk_paginas_liberar_lista(lista,3) || nxk_paginas_liberar_lista(lista,3)!=-2) return 69;
+        for (unsigned j=0;j<3;++j) {
+            volatile uint32_t *p=(void *)(uintptr_t)lista[j];
+            for (unsigned i=0;i<1024;++i) if (p[i]) return 70;
+        }
+    }
     if (nxk_paginas_reservar_lista(lista,3)) return 57;
     uintptr_t alta=UINT64_C(0x100000000)+lista[0];
     if (nxk_pagina_liberar((void *)alta)!=-1 ||

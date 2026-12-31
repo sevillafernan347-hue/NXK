@@ -40,8 +40,22 @@ def ensamblar(fuente):
             datos.extend(b)
             mover(0xb8,2)
             codigo.extend(b"\xcd\x31")
-        elif op in ("pid","reloj","ceder","cpu") and not arg:
-            mover(0xb8,{"pid":0,"reloj":1,"ceder":3,"cpu":4}[op])
+        elif op=="enviar":
+            if arg:
+                mover(0xbe,int(arg,0))
+            else:
+                codigo.extend(b"\x48\x89\xc6")
+            mover(0xb8,5)
+            codigo.extend(b"\xcd\x31")
+        elif op=="recibir":
+            plazo=int(arg or "0",0)
+            if not 0<=plazo<=100:
+                raise ValueError("El plazo debe estar entre 0 y 100 pulsos")
+            mover(0xbf,plazo)
+            mover(0xb8,6)
+            codigo.extend(b"\xcd\x31")
+        elif op in ("pid","reloj","ceder","cpu","remitente","estadoipc") and not arg:
+            mover(0xb8,{"pid":0,"reloj":1,"ceder":3,"cpu":4,"remitente":7,"estadoipc":8}[op])
             codigo.extend(b"\xcd\x31")
         elif op=="valor":
             mover(0xb8,int(arg,0))

@@ -58,7 +58,7 @@ int nxk_acpi_detectar(struct nxk_madt *r) {
 #if defined(__x86_64__)
         if (a->cantidad>32) return -1;
         for (unsigned i=0;i<a->cantidad;++i)
-            if (a->rangos[i].inicio<4096 || a->rangos[i].fin>0x40000000u) return -1;
+            if (a->rangos[i].inicio<4096 || a->rangos[i].fin>NXK_LIMITE_RAM) return -1;
 #endif
         if (a->cantidad>32 || !cubre(a,a->rsdp,20)) return -1;
         for (unsigned i=0;i<a->cantidad;++i)
@@ -76,10 +76,10 @@ int nxk_acpi_detectar(struct nxk_madt *r) {
         /* SeaBIOS sitúa las tablas en una reserva contigua a la RAM.
          * Excluir otras reservas genéricas, especialmente las de MMIO. */
 #if defined(__x86_64__)
-        if (b<4096 || b+n>0x40000000u) continue;
+        if (b<4096 || b+n>NXK_LIMITE_RAM) continue;
 #endif
         if (mapa[i].tipo==2) {
-            if (!i || mapa[i-1].tipo!=1 || b+n>0x40000000u || n>0x100000u ||
+            if (!i || mapa[i-1].tipo!=1 || b+n>NXK_LIMITE_RAM || n>0x100000u ||
                 mapa[i-1].base>=b || mapa[i-1].longitud!=b-mapa[i-1].base) continue;
         } else if (mapa[i].tipo!=3 && mapa[i].tipo!=4) continue;
         a.rangos[a.cantidad].inicio=(uint32_t)b;

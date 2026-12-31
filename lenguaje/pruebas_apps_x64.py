@@ -15,7 +15,137 @@ raiz=Path(__file__).resolve().parents[1]
 qemu=raiz/"tools/qemu"
 
 
-def probar(cpus=1,uefi=False):
+def volumen_ipc():
+    def ejemplo(nombre):
+        return ensamblar((raiz/f"lenguaje/ejemplos/{nombre}64.nxa64").read_text(encoding="utf8"))
+    for linea in ("recibir -1","recibir 101","enviar -1","enviar 18446744073709551616"):
+        try:
+            ensamblar(linea+"\nsalir")
+        except ValueError:
+            continue
+        raise AssertionError(linea)
+    # El ensamblador limita el plazo. Construir también una entrada NX64
+    # válida con un plazo fuera de contrato para verificar el rechazo en CPL3.
+    plazo=bytes.fromhex("48 bf 65 00 00 00 00 00 00 00 48 b8 06 00 00 00 00 00 00 00 cd 31")
+    maximo=paquete(plazo+ensamblar("enviar 0xffffffffffffffff\nsalir")[16:])
+    return {"a.nxe":ejemplo("emisor"), "b.nxe":ejemplo("receptor"),
+            "serie.nxe":ensamblar("".join(f"enviar {i}\n" for i in range(1,10))+"estadoipc\nsalir"),
+            "leer.nxe":ensamblar("ceder\n"*14+"recibir\nsalir"),
+            "vence.nxe":ensamblar("recibir 3\nestadoipc\nsalir"),
+            "vacio.nxe":ensamblar("recibir\nestadoipc\nsalir"),
+            "max.nxe":maximo,
+            "quien.nxe":ensamblar("recibir 50\nremitente\nsalir")}
+
+
+def comprobar_ipc(orden,mib):
+    def cargar(nombre):
+        datos=orden(f"proceso cargar {nombre}.nxe","PID x64")
+        return int(re.search(r"PID x64 (\d+)",datos)[1])
+
+    def enlazar(a,b,marca="activo"):
+        orden(f"proceso enlazar {a} {b}","Enlace IPC "+marca)
+
+    def ejecutar():
+        orden("proceso ejecutar","Sin procesos pendientes")
+        return orden("proceso listar")
+
+    def comprobar(lista,pid,valor,marca=""):
+        fila=next(linea for linea in lista.splitlines() if linea.startswith(f"PID {pid} "))
+        assert f"resultado 0x{valor:016X}" in fila and marca in fila,fila
+        assert f"banco {int(mib>1024)} " in fila,fila
+
+    def hasta_servicio(pid):
+        # Una IRQ puede consumir un turno antes de la primera llamada.
+        for _ in range(8):
+            orden("proceso ejecutar 1","Quedan procesos pendientes")
+            lista=orden("proceso listar")
+            fila=next(l for l in lista.splitlines() if l.startswith(f"PID {pid} "))
+            if "llamadas 1 " in fila:
+                return fila
+        raise AssertionError(lista)
+
+    def limpiar():
+        orden("proceso limpiar","liberados")
+        assert orden("salud")==salud
+
+    orden("volumen montar","solo lectura")
+    # El volumen mantiene una ventana en el heap después de su primer uso.
+    cargar("a")
+    orden("proceso limpiar")
+    salud=orden("salud","SALUD OK")
+    libres=int(re.search(r"libres=(\d+)",salud)[1])
+    assert libres>(mib-128)*256,salud
+
+    b,a=cargar("b"),cargar("a")
+    enlazar(a,a,"rechazado")
+    enlazar(a,b)
+    lista=ejecutar()
+    comprobar(lista,a,0)
+    comprobar(lista,b,42,f"origen {a}")
+    limpiar()
+
+    a=cargar("max")
+    assert "IPC 6" in hasta_servicio(a)
+    limpiar()
+
+    # La revocación impide nuevos envíos, no borra mensajes confirmados.
+    a,b=cargar("a"),cargar("leer")
+    enlazar(a,b)
+    assert "IPC 0" in hasta_servicio(a)
+    enlazar(a,0,"revocado")
+    orden(f"proceso cancelar {a}","liberado")
+    comprobar(ejecutar(),b,42,f"cola 0 origen {a}")
+    limpiar()
+
+    a,c,b=cargar("a"),cargar("a"),cargar("leer")
+    enlazar(a,b)
+    enlazar(c,b)
+    lista=ejecutar()
+    comprobar(lista,a,0)
+    comprobar(lista,c,0)
+    comprobar(lista,b,42,"cola 1")
+    limpiar()
+
+    b,a=cargar("b"),cargar("max")
+    enlazar(a,b)
+    lista=ejecutar()
+    comprobar(lista,b,2**64-1,f"IPC 0 destino 0 cola 0 origen {a}")
+    limpiar()
+
+    b,a=cargar("quien"),cargar("a")
+    enlazar(a,b)
+    comprobar(ejecutar(),b,a)
+    limpiar()
+
+    a,b=cargar("serie"),cargar("leer")
+    enlazar(a,b)
+    lista=ejecutar()
+    comprobar(lista,a,2,"IPC 2")
+    comprobar(lista,b,1,f"cola 7 origen {a}")
+    limpiar()
+
+    a,b,c=cargar("a"),cargar("vacio"),cargar("vence")
+    enlazar(a,b)
+    enlazar(a,0,"revocado")
+    lista=ejecutar()
+    comprobar(lista,a,2**64-1,"IPC 3")
+    comprobar(lista,b,1,"IPC 1")
+    comprobar(lista,c,4,"IPC 4")
+    limpiar()
+
+    a,b=cargar("a"),cargar("vacio")
+    enlazar(a,b)
+    orden(f"proceso cancelar {b}","liberado")
+    nuevo=cargar("vacio")
+    assert b!=nuevo and b%256==nuevo%256
+    enlazar(a,b,"rechazado")
+    lista=ejecutar()
+    comprobar(lista,a,2**64-1,"IPC 5")
+    comprobar(lista,nuevo,1)
+    limpiar()
+
+
+def probar(cpus=1,uefi=False,ipc=False,mib=64):
     hola=ensamblar((raiz/"lenguaje/ejemplos/hola64.nxa64").read_text(encoding="utf8"))
     # Solicitar dos bytes desde el último de la página de datos.
     invalida=paquete(bytes.fromhex("48 bf ff 1f 00 00 80 00 00 00 48 be 02 00 00 00 00 00 00 00 "
@@ -24,13 +154,14 @@ def probar(cpus=1,uefi=False):
               "lento.nxe":ensamblar("contar 50000000\ncpu\nsalir"),
               "rango.nxe":invalida,"corto.nxe":hola[:-1],"firma.nxe":b"!"+hola[1:],
               "op.nxe":paquete(b"\xff\xcd\x30"),"suma.nxe":hola}
-    imagen=crear(archivos,version=2 if uefi else 1)
-    imagen[imagen.rfind(hola)+18]^=1
+    imagen=crear(volumen_ipc() if ipc else archivos,version=2 if uefi else 1)
+    if not ipc:
+        imagen[imagen.rfind(hola)+18]^=1
     with tempfile.TemporaryDirectory(dir=raiz/"build") as tmp:
         base=Path(tmp)
         (base/"apps.img").write_bytes(imagen)
         args=[qemu/"qemu-system-x86_64.exe","-accel","tcg","-cpu","qemu64","-smp",str(cpus),
-              "-m","64M","-display","none","-serial","stdio","-monitor","none","-no-reboot"]
+              "-m",f"{mib}M","-display","none","-serial","stdio","-monitor","none","-no-reboot"]
         if uefi:
             shutil.copytree(raiz/"build/uefi/EFI",base/"esp/EFI")
             shutil.copyfile(qemu/"share/edk2-i386-vars.fd",base/"vars.fd")
@@ -63,6 +194,11 @@ def probar(cpus=1,uefi=False):
                 orden()
                 orden("cpu iniciar",f"CPU x64 activas {min(cpus,8)}")
                 orden("cpu iniciar",f"CPU x64 activas {min(cpus,8)}")
+                if ipc:
+                    comprobar_ipc(orden,mib)
+                    assert (base/"apps.img").read_bytes()==imagen
+                    print("UEFI" if uefi else "BIOS",cpus,"CPU",mib,"MiB: IPC NX64 OK",flush=True)
+                    return
                 orden("proceso cargar hola.nxe","rechazada")
                 orden("volumen montar","solo lectura")
                 for nombre in ("corto","firma","op","suma","ausente"):
@@ -132,6 +268,8 @@ if __name__=="__main__":
     probar(2)
     probar(8)
     probar(9)
+    probar(1,ipc=True,mib=1152)
     if opciones.uefi:
         probar(4,True)
         probar(8,True)
+        probar(4,True,ipc=True,mib=1536)

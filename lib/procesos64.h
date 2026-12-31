@@ -2,13 +2,16 @@
 #ifndef NXK_PROCESOS64_H
 #define NXK_PROCESOS64_H
 #include <stdint.h>
-enum { NXK_P64_MAX=8, P64_LIBRE=0, P64_LISTO, P64_EJECUTANDO, P64_FIN, P64_FALLO };
+enum { NXK_P64_MAX=8, P64_LIBRE=0, P64_LISTO, P64_EJECUTANDO, P64_FIN, P64_FALLO, P64_ESPERA, P64_IPC };
 struct nxk_info64 {
     uint32_t id,estado,desalojos,vector;
     uint64_t resultado,error,direccion;
-    uint32_t cpu,servicios;
+    uint32_t cpu,servicios,banco;
+    uint32_t destino,pendientes,remitente,estado_ipc;
     char texto[129];
 };
+/* El monitor concede un destino por PID completo. Cero revoca el enlace. */
+int nxk_proceso64_enlazar(uint32_t origen,uint32_t destino);
 int nxk_proceso64_cargar(const char *nombre,uint32_t *id);
 int nxk_proceso64_crear(uint32_t pulsos,uint32_t *id);
 int nxk_proceso64_info(unsigned indice,struct nxk_info64 *info);
