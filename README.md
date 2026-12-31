@@ -1,12 +1,12 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.74** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.75** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
 
 En x64 ya puedes [preparar una aplicación externa y ejecutarla en QEMU](ENTREGA-APPS-X64.md).
 El ejemplo [hola64.nxa64](lenguaje/ejemplos/hola64.nxa64) escribe un mensaje,
-cede la CPU y devuelve 42. `cpu iniciar` permite usar un segundo procesador
-virtual con xAPIC. `cpu` informa cuántos turnos completó.
+cede la CPU y devuelve 42. `cpu iniciar` permite usar [hasta ocho CPU
+virtuales con xAPIC](ENTREGA-SMP-X64.md). `cpu` informa los turnos por AP.
 
 En x64, `proceso demo` ejecuta dos [procesos aislados](ENTREGA-USUARIO-X64.md)
 en modo usuario. Para observar el reparto automático de CPU con NX y reloj,
@@ -24,7 +24,7 @@ proceso limpiar
 
 La primera lista muestra un desalojo por proceso. La segunda muestra los
 resultados. `proceso limpiar` libera el grupo, incluidos los pendientes.
-El reparto es automático durante `proceso ejecutar`. El grupo admite cuatro procesos.
+El reparto es automático durante `proceso ejecutar`. El grupo admite ocho procesos.
 
 En x64 puedes comprobar el [reloj y el planificador](ENTREGA-RELOJ-X64.md)
 con `tiempo`, `tareas ocho` y `tareas resumen`. Las tareas del núcleo

@@ -66,16 +66,16 @@ def probar(mib, nx, pit=True):
                     def crear(pulsos=3):
                         salida=comando(f"proceso crear {pulsos}".encode())
                         return int(re.search(rb"PID x64 (\d+)",salida)[1])
-                    ids=[crear() for _ in range(4)]
-                    assert len(set(ids))==4
+                    ids=[crear() for _ in range(8)]
+                    assert len(set(ids))==8
                     assert b"No se pudo crear" in comando(b"proceso crear 1")
                     assert b"Conservados" in comando(b"proceso demo")
-                    assert f"SALUD OK libres={libres-28} prestadas=28 ".encode() in comando(b"salud")
+                    assert f"SALUD OK libres={libres-56} prestadas=56 ".encode() in comando(b"salud")
                     for n in (0,1025):
                         assert b"No se pudo planificar" in comando(f"proceso ejecutar {n}".encode())
-                    assert b"Quedan procesos pendientes" in comando(b"proceso ejecutar 4")
+                    assert b"Quedan procesos pendientes" in comando(b"proceso ejecutar 8")
                     lista=comando(b"proceso listar")
-                    assert lista.count(b" listo desalojos 1 CPU 0 ")==4, lista
+                    assert lista.count(b" listo desalojos 1 CPU 0 ")==8, lista
                     assert b"Sin procesos pendientes" in comando(b"proceso ejecutar")
                     lista=comando(b"proceso listar")
                     for pid in ids:

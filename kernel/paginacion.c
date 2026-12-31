@@ -429,10 +429,20 @@ int nxk_paginacion_probar(void) {
 extern unsigned char __sololectura_fin[];
 #include "smp64.h"
 static uint32_t fisica_apic;
-static unsigned sellada_ap;
+static uint64_t nx64;
+uintptr_t nxk_base_ap;
+static unsigned numero_ap,sellada_ap;
+static uint64_t entrada_pila(unsigned i) {
+    unsigned n=i/27, j=i%27;
+    uintptr_t a=nxk_base_ap+i*4096;
+    if (n<numero_ap) {
+        if (j>=1 && j<=22 && (j-1)%3==0) return 0;
+        if (!j && (__atomic_load_n(&sellada_ap,__ATOMIC_ACQUIRE)&(1u<<n))) return a|1u|nx64;
+    }
+    return a|3u|nx64;
+}
 static uintptr_t raiz64;
 uintptr_t nxk_tope_guarda64;
-static uint64_t nx64;
 static uintptr_t control64(void) {
     uintptr_t cr3;
     __asm__ volatile("mov %%cr3,%0":"=r"(cr3));
@@ -454,8 +464,6 @@ static int guarda64(uintptr_t a) {
         unsigned n=(a-0x100000u)>>12;
         return (marcas_heap[n/64]>>(n%64))&1u;
     }
-    if (fisica_apic && a>=NXK_IST_AP && a<=NXK_GUARDA_AP &&
-        !((a-NXK_IST_AP)%NXK_IST_BYTES)) return 1;
     uintptr_t desplazamiento=a-(uintptr_t)nxk_ist64;
     return a+4096==nxk_tope_guarda64 || (desplazamiento<sizeof(nxk_ist64) &&
                                  !(desplazamiento%NXK_IST_BYTES));
@@ -463,7 +471,6 @@ static int guarda64(uintptr_t a) {
 static uint64_t hoja64(unsigned i) {
     uintptr_t a=i*4096u;
     if (!a || guarda64(a)) return 0;
-    if (a==NXK_TABLAS_AP && __atomic_load_n(&sellada_ap,__ATOMIC_ACQUIRE)) return a|1u|nx64;
     if (a==(uintptr_t)&nxk_tablas64) return a|1u|nx64;
     if (a>=0x10000 && a<(uintptr_t)__sololectura_fin) return a|1u;
     /* NXE1 carga código y datos juntos en 128 KiB. */
@@ -472,25 +479,31 @@ static uint64_t hoja64(unsigned i) {
 static uintptr_t tabla64(uintptr_t raiz) { return raiz==0x1000 ? 0x4000 : 0xc000; }
 /* PDPT[4] da una sola página de MMIO sin caché y solo supervisor.
  * Se instala una vez, antes de arrancar el AP o publicar trabajos. */
-int nxk_mapear_apic64(uint32_t base) {
+int nxk_mapear_apic64(uint32_t base,unsigned numero) {
     if (!nx64 || fisica_apic || base!=0xfee00000u || nxk_paginacion_diagnostico()) return -1;
     uint64_t *pdpt=(void *)(raiz64+4096),*pd=(void *)NXK_PD_APIC,*pt=(void *)NXK_PT_APIC;
-    if (pdpt[4]) return -1;
+    if (pdpt[4] || !numero || numero>=NXK_CPU_MAX) return -1;
+    /* Dividir una sola hoja de 2 MiB. Las páginas restantes conservan
+     * su identidad y siguen disponibles para el asignador. */
+    nxk_base_ap=(uintptr_t)nxk_paginas_reservar_bloque(27*numero,512);
+    if (!nxk_base_ap) return -1;
+    numero_ap=numero;
+    uint64_t *pilas=(void *)NXK_PT_PILAS;
+    for (unsigned i=0;i<512;++i) pilas[i]=entrada_pila(i);
+    ((uint64_t *)(raiz64+8192))[nxk_base_ap>>21]=NXK_PT_PILAS|3u;
     memset(pd,0,4096); memset(pt,0,4096);
     pt[0]=base|0x1bu|nx64;
     pd[0]=NXK_PT_APIC|3u;
     pdpt[4]=NXK_PD_APIC|3u;
     fisica_apic=base;
-    uint64_t *bajas=(void *)tabla64(raiz64);
-    for (unsigned a=NXK_IST_AP;a<=NXK_GUARDA_AP;a+=NXK_IST_BYTES) bajas[a>>12]=0;
     __asm__ volatile("mov %0,%%cr3"::"r"(raiz64):"memory");
     return nxk_paginacion_diagnostico();
 }
-void nxk_sellar_ap64(void) {
-    uint64_t *pt=(void *)tabla64(raiz64);
-    pt[NXK_TABLAS_AP>>12]=NXK_TABLAS_AP|1u|nx64;
-    __asm__ volatile("invlpg (%0)"::"r"((uintptr_t)NXK_TABLAS_AP):"memory");
-    __atomic_store_n(&sellada_ap,1,__ATOMIC_RELEASE);
+void nxk_sellar_ap64(unsigned cpu) {
+    uint64_t *pt=(void *)NXK_PT_PILAS;
+    pt[(cpu-1)*27]=NXK_TABLAS_AP(cpu)|1u|nx64;
+    __asm__ volatile("invlpg (%0)"::"r"((uintptr_t)NXK_TABLAS_AP(cpu)):"memory");
+    __atomic_fetch_or(&sellada_ap,1u<<(cpu-1),__ATOMIC_RELEASE);
 }
 int nxk_paginacion_iniciar(void) {
     if (raiz64) return -2;
@@ -543,14 +556,18 @@ int nxk_paginacion_diagnostico(void) {
     }
     if (cantidad!=guardas_heap) return -4;
     for (unsigned i=1;i<512;++i) {
-        if (entrada64(tabla,i)!=hoja64(i) ||
-            (entrada64(raiz64+8192,i)&~UINT64_C(0x18))!=(nx64|(i<<21)|0x83u)) return -3;
+        if (entrada64(tabla,i)!=hoja64(i)) return -3;
+        if (i==nxk_base_ap>>21) {
+            if (entrada64(raiz64+8192,i)!=(NXK_PT_PILAS|3u)) return -6;
+            for (unsigned j=0;j<512;++j)
+                if (entrada64(NXK_PT_PILAS,j)!=entrada_pila(j)) return -6;
+        } else if ((entrada64(raiz64+8192,i)&~UINT64_C(0x18))!=(nx64|(i<<21)|0x83u)) return -3;
     }
     return 0;
 }
 int nxk_paginacion_nx(void) { return nx64!=0; }
 uint32_t nxk_paginacion_guardas(void) {
-    return raiz64 ? NXK_IST_CANTIDAD+1+guardas_heap+(fisica_apic ? NXK_IST_CANTIDAD+1 : 0) : 0;
+    return raiz64 ? NXK_IST_CANTIDAD+1+guardas_heap+numero_ap*(NXK_IST_CANTIDAD+1) : 0;
 }
 int nxk_paginacion_guarda(void *p) {
     uintptr_t a=(uintptr_t)p;

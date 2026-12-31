@@ -113,11 +113,13 @@ Ocho ranuras consumen 128 KiB que se reutilizan. La cuenta de guardas
 pasa de ocho al arrancar a dieciséis con las ocho ranuras inicializadas.
 La séptima IST atiende la salida y los servicios por los vectores 48 y 49.
 
-Al iniciar el [AP x64](ENTREGA-APPS-X64.md) se usan dentro de la reserva fija
-0x1a0000..0x1a2000 para directorio y tabla de la página xAPIC en 0x100000000,
-0x1a2000..0x1a3000 para IDT, GDT y TSS, 0x1a3000..0x1b8000 para las siete
-IST y 0x1b8000..0x1bd000 para la pila principal del AP con guarda inferior.
-Son ocho guardas adicionales. NXE1 conserva sus 128 KiB en 0x180000..0x1a0000.
+Al iniciar los [AP x64](ENTREGA-SMP-X64.md), NXK usa 0x1a0000..0x1a2000
+para directorio y tabla de la página xAPIC en 0x100000000. La tabla en
+0x1a2000..0x1a3000 divide una hoja de 2 MiB de la identidad en páginas de
+4 KiB. Cada AP reserva 27 de ellas. La primera contiene IDT, GDT y TSS,
+las 21 siguientes alojan siete IST y las últimas cinco la pila principal.
+Ocho guardas por AP quedan ausentes. El resto de la hoja sigue disponible
+para el asignador. NXE1 conserva sus 128 KiB en 0x180000..0x1a0000.
 
 Cada [proceso x64](ENTREGA-USUARIO-X64.md) reserva siete marcos de 4 KiB.
 Cuatro contienen PML4, PDPT, directorio y tabla. PML4[0] conserva el mapa

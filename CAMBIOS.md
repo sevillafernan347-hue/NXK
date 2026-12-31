@@ -3,6 +3,13 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.75 · Reparto x64 entre ocho CPU
+
+- Hasta ocho procesos y siete trabajadores secundarios con contador de turnos
+  individual. El presupuesto de ejecución se reparte entre todas las CPU.
+- Pilas privadas con guardas y una página de tablas protegida por AP.
+  [Arranque, pruebas y límites](ENTREGA-SMP-X64.md).
+
 ## v0.0.74 · Aplicaciones externas y dos CPU en x64
 
 - El nuevo perfil NX64 de NXE se carga desde un volumen NXFS1 o NXFS2 de

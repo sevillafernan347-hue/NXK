@@ -61,14 +61,17 @@ def probar(cpus=1,uefi=False):
                 raise RuntimeError((s,serie.read_bytes()[-600:]))
             try:
                 orden()
-                orden("cpu iniciar",f"CPU x64 activas {min(cpus,2)}")
-                orden("cpu iniciar",f"CPU x64 activas {min(cpus,2)}")
+                orden("cpu iniciar",f"CPU x64 activas {min(cpus,8)}")
+                orden("cpu iniciar",f"CPU x64 activas {min(cpus,8)}")
                 orden("proceso cargar hola.nxe","rechazada")
                 orden("volumen montar","solo lectura")
                 for nombre in ("corto","firma","op","suma","ausente"):
                     orden("proceso cargar "+nombre+".nxe","rechazada")
                 orden("proceso listar","Sin procesos")
                 salud=orden("salud","SALUD OK")
+                secundarios=min(cpus,8)-1
+                assert f"prestadas={27*secundarios} " in salud,salud
+                assert f"guardas={8*(1+secundarios)}" in salud,salud
                 for app in ("hola","id","rango","lento"):
                     pid=int(re.search(r"PID x64 (\d+)",orden("proceso cargar "+app+".nxe","PID x64"))[1])
                     if app=="id":
@@ -76,8 +79,8 @@ def probar(cpus=1,uefi=False):
                 orden("volumen desmontar")
                 orden("proceso ejecutar 4","Quedan procesos")
                 inicial=orden("proceso listar")
-                assert inicial.count(" CPU 1 ")==(2 if cpus>1 else 0),inicial
-                assert inicial.count(" CPU 0 ")==(2 if cpus>1 else 4),inicial
+                for cpu in range(min(4,cpus)):
+                    assert inicial.count(f" CPU {cpu} ")==1+(3-cpu)//cpus,inicial
                 orden("proceso ejecutar","Sin procesos pendientes")
                 resultado=orden("proceso listar","salida Hola desde NXK de 64 bits")
                 assert "resultado 0x000000000000002A" in resultado,resultado
@@ -85,24 +88,35 @@ def probar(cpus=1,uefi=False):
                 assert "resultado 0xFFFFFFFFFFFFFFFF" in resultado,resultado
                 assert "llamadas 2 salida Hola" in resultado and "llamadas 3" in resultado,resultado
                 assert resultado.count("terminado")==4,resultado
-                assert re.search(fr"PID {pid} terminado desalojos [1-9][0-9]* resultado 0x0{{15}}[01]",resultado),resultado
+                assert re.search(fr"PID {pid} terminado desalojos [1-9][0-9]* resultado 0x0{{15}}[0-7]",resultado),resultado
                 orden("proceso limpiar")
                 assert salud==orden("salud")
                 if cpus>1:
-                    for _ in range(4):
+                    for _ in range(8):
                         orden("proceso crear 5","PID x64")
-                    orden("proceso ejecutar 4","Quedan procesos")
+                    orden("proceso crear 5","No se pudo crear")
+                    orden("proceso ejecutar 8","Quedan procesos")
                     lista=orden("proceso listar")
-                    assert lista.count("listo desalojos 1 CPU 0")==2,lista
-                    assert lista.count("listo desalojos 1 CPU 1")==2,lista
+                    for cpu in range(min(8,cpus)):
+                        assert lista.count(f"listo desalojos 1 CPU {cpu} ")==1+(7-cpu)//cpus,lista
+                    orden("proceso ejecutar 3","Quedan procesos")
+                    parcial=orden("proceso listar")
+                    assert parcial.count("listo desalojos 2 ")==3,parcial
+                    assert parcial.count("listo desalojos 1 ")==5,parcial
                     orden("proceso ejecutar","Sin procesos")
-                    assert orden("proceso listar").count("terminado")==4
+                    final=orden("proceso listar")
+                    ids=re.findall(r"PID (\d+) listo",lista)
+                    assert len(set(ids))==8 and final.count("terminado")==8,final
+                    for ident in ids:
+                        sello=0x1234567800000000|int(ident)
+                        assert re.search(rf"PID {ident} terminado desalojos \d+ resultado 0x{sello:016X}",final),final
                     orden("proceso limpiar")
                     orden("usuario fallos","Seis fallos CPL3 contenidos")
                     orden("proceso demo","dos procesos aislados")
                     assert salud==orden("salud")
                     ap=orden("cpu","turnos AP")
-                    assert int(ap.split("turnos AP ")[1].split()[0],16)>=12,ap
+                    cuentas=re.findall(r"turnos AP (0x[0-9A-F]+)",ap)
+                    assert len(cuentas)==min(cpus,8)-1 and all(int(c,16)>=5 for c in cuentas),ap
                 print("UEFI" if uefi else "BIOS",cpus,"CPU, NX64 OK",resultado,flush=True)
             finally:
                 if vm.poll() is None:
@@ -116,5 +130,8 @@ if __name__=="__main__":
     opciones=p.parse_args()
     probar()
     probar(2)
+    probar(8)
+    probar(9)
     if opciones.uefi:
         probar(4,True)
+        probar(8,True)

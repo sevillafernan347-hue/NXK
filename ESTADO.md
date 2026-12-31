@@ -1,8 +1,8 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.74. En x64 se pueden [cargar programas NX64](ENTREGA-APPS-X64.md)
-desde NXFS, llamar a cinco servicios y ejecutar dos procesos en paralelo
-con el segundo procesador activado. El planificador admite hasta cuatro
+Versión de desarrollo 0.0.75. En x64 se pueden [cargar programas NX64](ENTREGA-APPS-X64.md)
+desde NXFS, llamar a cinco servicios y [ejecutar hasta ocho procesos en paralelo](ENTREGA-SMP-X64.md)
+con los secundarios activados. El planificador admite hasta ocho
 procesos de usuario en total y conserva el modo de una sola CPU.
 
 En x64 el [planificador de usuario](ENTREGA-USUARIO-X64.md)

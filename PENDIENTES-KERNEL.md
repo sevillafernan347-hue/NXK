@@ -17,9 +17,9 @@ tareas cooperativas](ENTREGA-RELOJ-X64.md). Falta una fuente de tiempo
 independiente del PIT y detectar la pérdida de pulsos tras el arranque.
 Los [procesos x64 en CPL3](ENTREGA-USUARIO-X64.md) ya tienen desalojo en el BSP.
 El [perfil NX64](ENTREGA-APPS-X64.md) ofrece segmentos separados, servicios
-y un AP con trabajo por parejas. Falta ampliar las operaciones de datos,
+y [hasta siete AP con trabajo por rondas](ENTREGA-SMP-X64.md). Falta ampliar las operaciones de datos,
 añadir IPC y esperas, guardar contexto extendido, calibrar el reloj local
-y admitir más CPU. Antes de modificar raíces activas en paralelo se necesita
+y recuperar un AP que pierda el reloj. Antes de modificar raíces activas en paralelo se necesita
 invalidación remota de traducciones. Quedan pendientes los marcos altos.
 
 **Memoria y CPU.** NXK 0.0.63 coordina los mapas privados y prueba la

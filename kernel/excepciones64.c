@@ -51,17 +51,17 @@ static uint64_t descriptor_tss_para(uintptr_t a) {
 static uint64_t descriptor_tss(void) {
     return descriptor_tss_para((uintptr_t)&nxk_tablas64.tss);
 }
-void nxk_excepciones_ap64(void) {
-    struct nxk_tablas64 *t=(void *)NXK_TABLAS_AP;
+void nxk_excepciones_ap64(unsigned cpu) {
+    struct nxk_tablas64 *t=(void *)NXK_TABLAS_AP(cpu);
     *t=nxk_tablas64;
     t->gdt[4]=descriptor_tss_para((uintptr_t)&t->tss);
     t->gdt[5]=(uintptr_t)&t->tss>>32;
     for (unsigned i=0;i<NXK_IST_CANTIDAD;++i)
-        t->tss.ist[i]=NXK_IST_AP+(i+1)*NXK_IST_BYTES;
+        t->tss.ist[i]=NXK_IST_AP(cpu)+(i+1)*NXK_IST_BYTES;
     const struct descriptor64 gd={sizeof(t->gdt)-1,(uintptr_t)t->gdt};
     const struct descriptor64 id={sizeof(t->idt)-1,(uintptr_t)t->idt};
     __asm__ volatile("lgdt %0; ltr %w2; lidt %1"::"m"(gd),"m"(id),"r"(32):"memory");
-    nxk_sellar_ap64();
+    nxk_sellar_ap64(cpu);
 }
 void nxk_excepciones_iniciar(void) {
     /* UEFI entra con CS=8, BIOS con CS=24. Conservar ambos descriptores

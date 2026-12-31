@@ -2,7 +2,7 @@
 #ifndef NXK_PROCESOS64_H
 #define NXK_PROCESOS64_H
 #include <stdint.h>
-enum { NXK_P64_MAX=4, P64_LIBRE=0, P64_LISTO, P64_EJECUTANDO, P64_FIN, P64_FALLO };
+enum { NXK_P64_MAX=8, P64_LIBRE=0, P64_LISTO, P64_EJECUTANDO, P64_FIN, P64_FALLO };
 struct nxk_info64 {
     uint32_t id,estado,desalojos,vector;
     uint64_t resultado,error,direccion;

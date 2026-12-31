@@ -18,8 +18,8 @@ struct proceso64 {
     uint32_t paginas[MARCOS];
     unsigned externo,impresos;
 };
-static struct proceso64 grupo[NXK_P64_MAX],*actual[2];
-static uintptr_t retorno[2];
+static struct proceso64 grupo[NXK_P64_MAX],*actual[NXK_CPU_MAX];
+static uintptr_t retorno[NXK_CPU_MAX];
 static uint32_t generacion[NXK_P64_MAX];
 static unsigned cursor;
 extern const unsigned char trabajo64[],fin_trabajo64[],sondas_cpl3[],fin_sondas_cpl3[];
@@ -31,8 +31,12 @@ static uintptr_t cr3(void) {
     __asm__ volatile("mov %%cr3,%0":"=r"(r));
     return r;
 }
+static int ocupado(void) {
+    for (unsigned i=0;i<NXK_CPU_MAX;++i) if (actual[i]) return 1;
+    return 0;
+}
 static int disponible(void) {
-    return !actual[0] && !actual[1] && !nxk_tarea_actual() && nxk_paginacion_nx() &&
+    return !ocupado() && !nxk_tarea_actual() && nxk_paginacion_nx() &&
            !nxk_reloj64_estado() && !nxk_excepciones64_estado() && !nxk_paginacion_diagnostico();
 }
 static uint64_t *pagina(struct proceso64 *p,unsigned n) {
@@ -42,7 +46,7 @@ static uint64_t *pagina(struct proceso64 *p,unsigned n) {
  * puede actualizar Accedido y Sucio en las entradas presentes. No seguir
  * punteros leídos de las tablas para inspeccionar los niveles inferiores. */
 int nxk_procesos64_diagnostico(void) {
-    if (actual[0] || actual[1]) return -1;
+    if (ocupado()) return -1;
     uint32_t usados[NXK_P64_MAX*MARCOS];
     unsigned n=0;
     for (unsigned i=0;i<NXK_P64_MAX;++i) {
@@ -152,7 +156,7 @@ int nxk_proceso64_info(unsigned i,struct nxk_info64 *salida) {
 }
 int nxk_proceso64_liberar(uint32_t id) {
     unsigned i=(id&255u)-1;
-    if (actual[0] || actual[1] || i>=NXK_P64_MAX || grupo[i].info.id!=id || grupo[i].paginas[RAIZ]==cr3())
+    if (ocupado() || i>=NXK_P64_MAX || grupo[i].info.id!=id || grupo[i].paginas[RAIZ]==cr3())
         return -1;
     if (nxk_paginas_liberar_lista(grupo[i].paginas,MARCOS)) return -2;
     memset(&grupo[i],0,sizeof(grupo[i]));
@@ -224,7 +228,7 @@ uintptr_t nxk_evento64(const struct nxk_marco64 *m,uint64_t cr2) {
 }
 int nxk_despachar64(void *proceso,unsigned cpu) {
     struct proceso64 *p=proceso;
-    if (!p || cpu>1 || p->info.estado!=P64_LISTO) return -1;
+    if (!p || cpu>=NXK_CPU_MAX || p->info.estado!=P64_LISTO) return -1;
     if (p->marco.rip<BASE64 || p->marco.rip>=BASE64+4096 ||
         p->marco.rsp<PILA64 || p->marco.rsp>TOPE64) {
         p->info.estado=P64_FALLO;
@@ -244,29 +248,26 @@ int nxk_despachar64(void *proceso,unsigned cpu) {
     if (!cpu) __asm__ volatile("sti":::"memory");
     return p->info.estado==P64_EJECUTANDO ? -2 : 0;
 }
-static struct proceso64 *siguiente(struct proceso64 *excluir) {
-    for (unsigned n=0;n<NXK_P64_MAX;++n) {
-        struct proceso64 *p=&grupo[cursor];
-        cursor=(cursor+1)%NXK_P64_MAX;
-        if (p!=excluir && p->info.estado==P64_LISTO) return p;
-    }
-    return 0;
-}
 int nxk_procesos64_ejecutar(unsigned presupuesto) {
     if (!presupuesto || presupuesto>1024 || !disponible()) return -1;
     if (nxk_procesos64_diagnostico()) return -3;
     while (presupuesto) {
-        struct proceso64 *primero=siguiente(0);
-        if (!primero) return 0;
-        --presupuesto;
-        struct proceso64 *segundo=presupuesto && nxk_smp64_activo() ? siguiente(primero) : 0;
-        if (segundo) {
-            if (nxk_smp64_publicar(segundo)) return -2;
-            --presupuesto;
+        struct proceso64 *lote[NXK_CPU_MAX];
+        unsigned n=0,limite=1+nxk_smp64_activo();
+        /* Elegir toda la ronda antes de publicar, sin repetir un PCB. */
+        for (unsigned i=0;i<NXK_P64_MAX && n<limite && n<presupuesto;++i) {
+            struct proceso64 *p=&grupo[cursor];
+            cursor=(cursor+1)%NXK_P64_MAX;
+            if (p->info.estado==P64_LISTO) lote[n++]=p;
         }
-        int r=nxk_despachar64(primero,0);
-        /* No leer ningún PCB cedido hasta la confirmación del AP. */
-        if (segundo && nxk_smp64_esperar()) return -2;
+        if (!n) return 0;
+        presupuesto-=n;
+        unsigned enviados=1;
+        while (enviados<n && !nxk_smp64_publicar(enviados,lote[enviados])) ++enviados;
+        int r=nxk_despachar64(lote[0],0);
+        for (unsigned j=1;j<enviados;++j)
+            if (nxk_smp64_esperar(j)) r=-2;
+        if (enviados!=n) return -2;
         if (r) return -2;
     }
     for (unsigned i=0;i<NXK_P64_MAX;++i)

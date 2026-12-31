@@ -1337,10 +1337,11 @@ void kernel_main(void) {
                     int r=nxk_smp64_iniciar();
                     if (r) { print("AP no disponible, codigo "); number((unsigned)-r); put('\n'); }
                 }
-                if (nxk_smp64_activo()) {
-                    print("CPU x64 activas 2 APIC "); number(nxk_smp64_id());
-                    print(" turnos AP "); hexadecimal64(nxk_smp64_turnos()); put('\n');
-                } else print("CPU x64 activas 1\n");
+                print("CPU x64 activas "); number(1+nxk_smp64_activo()); put('\n');
+                for (unsigned j=1;j<=nxk_smp64_activo();++j) {
+                    print("CPU "); number(j); print(" APIC "); number(nxk_smp64_id(j));
+                    print(" turnos AP "); hexadecimal64(nxk_smp64_turnos(j)); put('\n');
+                }
             }
             else if (nxk_equal(line,"proceso listar") || nxk_equal(line,"proceso resumen") ||
                      nxk_equal(line,"usuario estado")) {

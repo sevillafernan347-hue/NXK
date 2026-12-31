@@ -6,7 +6,7 @@ param(
     [string]$Persistencia = '',
     [ValidateRange(16, 4096)][int]$MemoryMiB = 64,
     [ValidateSet('x86','x64')][string]$Architecture = 'x86',
-    [ValidateRange(1,2)][int]$Procesadores = 1,
+    [ValidateRange(1,8)][int]$Procesadores = 1,
     [switch]$SoloSerie
 )
 $ErrorActionPreference = 'Stop'
@@ -17,7 +17,7 @@ $cpu = if ($Architecture -eq 'x86') { 'qemu32' } else { 'qemu64' }
 $qemu = Join-Path $PSScriptRoot "tools/qemu/$qemuName"
 if (!(Test-Path "$buildDir/nxk.img")) { & .\build.ps1 -Architecture $Architecture }
 if (!$SoloSerie) { Write-Host 'Haz clic en la ventana NXK para escribir: help, version, mem, halt. Ctrl+Alt+G libera el teclado y el raton.' }
-if ($Procesadores -gt 1 -and $Architecture -eq 'x64') { Write-Host 'Usa cpu iniciar en NXK para activar el segundo procesador.' }
+if ($Procesadores -gt 1 -and $Architecture -eq 'x64') { Write-Host 'Usa cpu iniciar en NXK para activar los procesadores secundarios.' }
 $extra=@()
 if ($Volumen -and $Persistencia) { throw "Elegir Volumen NXFS o Persistencia NXPD1, no ambos." }
 if ($Volumen) {
