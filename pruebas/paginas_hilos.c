@@ -1,4 +1,4 @@
-/* Prueba nativa x86 de las operaciones reales de kernel/paginas.c.
+/* Prueba nativa x86 y x64 de las operaciones reales de kernel/paginas.c.
  * Las únicas direcciones tocadas se reservan dentro de este ejecutable. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -7,13 +7,15 @@
 
 enum { HILOS=6, VUELTAS=1200, MARCOS=64 };
 static HANDLE inicio;
-static uint32_t base,dueno[MARCOS];
+static uintptr_t base;
+static uint32_t dueno[MARCOS];
 
 static DWORD WINAPI carrera(void *arg) {
     uint32_t id=(uint32_t)(uintptr_t)arg;
     if (WaitForSingleObject(inicio,10000)!=WAIT_OBJECT_0) return 1;
     for (unsigned j=0;j<VUELTAS;++j) {
-        uint32_t p[3],modo=(id+j)%3,n=modo+1;
+        uintptr_t p[3];
+        uint32_t modo=(id+j)%3,n=modo+1;
         if (!modo) p[0]=(uintptr_t)nxk_pagina_reservar();
         else if (modo==1) {
             p[0]=(uintptr_t)nxk_paginas_reservar_bloque(n,2);
@@ -29,7 +31,7 @@ static DWORD WINAPI carrera(void *arg) {
             mem[0]=id; mem[1023]=j+1;
         }
         if (!(j%97)) {
-            uint32_t duplicado[]={p[0],p[0]};
+            uintptr_t duplicado[]={p[0],p[0]};
             if (nxk_paginas_liberar_lista(duplicado,2)!=-1) return 7;
             SwitchToThread();
         }
@@ -53,10 +55,30 @@ static DWORD WINAPI carrera(void *arg) {
 
 int main(void) {
     const DWORD flags=MEM_RESERVE|MEM_COMMIT;
-    for (base=0x800000;base<0x40000000u;base+=MARCOS*4096u)
-        if (VirtualAlloc((void *)(uintptr_t)base,MARCOS*4096u,flags,PAGE_READWRITE)) break;
-    if (base>=0x40000000u) return 2;
-    struct nxk_region_ram mapa[]={{0x600000,65536,1},{base,MARCOS*4096u,1}};
+#if defined(__x86_64__)
+    const uintptr_t primera=NXK_INICIO_ALTA+0x800000;
+#else
+    const uintptr_t primera=0x800000;
+#endif
+    for (base=primera;base<=NXK_LIMITE_RAM-MARCOS*4096u;base+=MARCOS*4096u)
+        if (VirtualAlloc((void *)base,MARCOS*4096u,flags,PAGE_READWRITE)) break;
+    if (base>NXK_LIMITE_RAM-MARCOS*4096u) return 2;
+    struct nxk_region_ram mapa[]={{0x600000,NXK_MAPAS_BYTES,1},{base,MARCOS*4096u,1},
+#if defined(__x86_64__)
+        /* Una reserva gana aunque solape un solo byte de una página alta.
+         * El hueco PCI y las páginas fuera de la ventana no se prestan. */
+        {NXK_FIN_BAJA,4096,1},{NXK_LIMITE_RAM,4096,1},{base+8191,1,2}
+#endif
+    };
+#if defined(__x86_64__)
+    uintptr_t lista[2]={0};
+    if (nxk_paginas_iniciar(mapa,5) || nxk_paginas_libres()!=MARCOS-1 ||
+        nxk_paginas_desde(lista,2,NXK_INICIO_ALTA) || lista[0]!=base || lista[1]!=base+8192 ||
+        nxk_paginas_reservar_region(base,1)!=-2 ||
+        nxk_pagina_liberar((void *)(uintptr_t)(uint32_t)base)!=-2 ||
+        nxk_paginas_iniciar(mapa,2)!=-1 || nxk_paginas_liberar_lista(lista,2)) return 10;
+    printf("PAGINAS ALTAS OK: reserva parcial, hueco PCI y alias bajo.\n");
+#endif
     if (nxk_paginas_iniciar(mapa,2) || nxk_paginas_libres()!=MARCOS) return 3;
     inicio=CreateEventA(NULL,TRUE,FALSE,NULL);
     if (!inicio) return 4;

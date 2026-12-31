@@ -52,7 +52,7 @@ def comprobar_ipc(orden,mib):
     def comprobar(lista,pid,valor,marca=""):
         fila=next(linea for linea in lista.splitlines() if linea.startswith(f"PID {pid} "))
         assert f"resultado 0x{valor:016X}" in fila and marca in fila,fila
-        assert f"banco {int(mib>1024)} " in fila,fila
+        assert f"banco {4 if mib>3072 else int(mib>1024)} " in fila,fila
 
     def hasta_servicio(pid):
         # Una IRQ puede consumir un turno antes de la primera llamada.
@@ -269,7 +269,9 @@ if __name__=="__main__":
     probar(8)
     probar(9)
     probar(1,ipc=True,mib=1152)
+    probar(4,ipc=True,mib=5120)
     if opciones.uefi:
         probar(4,True)
         probar(8,True)
         probar(4,True,ipc=True,mib=1536)
+        probar(4,True,ipc=True,mib=5120)

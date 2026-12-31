@@ -92,7 +92,8 @@ def probar(efi, kernel, memoria, danado=False, reintento=False, autoprueba=False
                 print(marca_cpu)
             marca = b"NXK: PAGINAS OK" if ia32 else b"NXK: LONG MODE OK"
             if (salida != 33 or b"NXK: BOOT PASS" not in registro or marca not in registro
-                    or (not ia32 and (b"NXK: AP IPI REASIGNACION OK" not in registro
+                    or (not ia32 and (b"NXK: AP CUARENTENA CR3 OK" not in registro
+                                       or b"NXK: AP IPI REASIGNACION OK" not in registro
                                       or b"NXK: CPL3 X64 IRQ AISLAMIENTO OK" not in registro
                                       or b"NXK: RELOJ IRQ X64 OK" not in registro
                                       or b"NXK: TAREAS X64 OK" not in registro
@@ -104,6 +105,10 @@ def probar(efi, kernel, memoria, danado=False, reintento=False, autoprueba=False
                                   or b"NXK: RECORTE PILA OK" not in registro
                                   or b"NXK: PILA DINAMICA OK" not in registro))):
                 raise RuntimeError(f"Autoprueba UEFI, código {salida}. Serie: {registro[-2400:]!r}")
+            if memoria>4096:
+                libres=int(registro.split(b"NXK: PAGINAS LIBRES: ")[1].split()[0])
+                if libres<(memoria-128)*256 or libres>memoria*256:
+                    raise RuntimeError(f"Recuento UEFI x64 fuera de rango: {libres}")
             print(f"UEFI {plataforma} {memoria} MiB: autopruebas del kernel superadas", flush=True)
             return None
         if sin_gop:
@@ -264,7 +269,8 @@ if __name__=="__main__":
                   f"intervalo {min(muestras):.3f}..{max(muestras):.3f} s", flush=True)
         raise SystemExit(0)
     if args.autoprueba:
-        probar(args.carpeta/"EFI/BOOT"/nombre, args.carpeta/"kernel.bin", 64, autoprueba=True, **argumentos)
+        for memoria in ((64,) if ia32 else (64,5120)):
+            probar(args.carpeta/"EFI/BOOT"/nombre, args.carpeta/"kernel.bin", memoria, autoprueba=True, **argumentos)
         raise SystemExit(0)
     for memoria,danado in ((64,False),(1024,False),(64,True)):
         probar(args.carpeta/"EFI/BOOT"/nombre,args.carpeta/"kernel.bin",memoria,danado, **argumentos)

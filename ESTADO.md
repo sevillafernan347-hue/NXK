@@ -1,8 +1,12 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.76. En x64, [los buzones, la memoria alta y el
+Versión de desarrollo 0.0.77. En x64, el gestor admite marcos entre
+4 y 8 GiB y [mantiene en cuarentena las páginas de un proceso](ENTREGA-RAM-CUARENTENA-X64.md)
+si la CPU que lo ejecuta no confirma su salida tras el rescate.
+
+En x64, [los buzones, la memoria alta y el
 rescate de CPU secundarias](ENTREGA-IPC-RAM-X64.md) se integran en el
-planificador. El gestor cubre las direcciones físicas inferiores a 3 GiB.
+planificador.
 En x64 se pueden [cargar programas NX64](ENTREGA-APPS-X64.md)
 desde NXFS, llamar a nueve servicios y [ejecutar hasta ocho procesos en paralelo](ENTREGA-SMP-X64.md)
 con los secundarios activados. El planificador admite hasta ocho
@@ -170,7 +174,7 @@ El mapa ya alimenta un gestor de paginas fisicas x86: reserva/liberacion de 4 Ki
 limite inicial 1 GiB, exclusion de regiones reservadas y proteccion de los primeros
 8 MiB. Los metadatos usan 64 KiB en 0x600000, verificados contra el mapa BIOS.
 Desde 0.0.70 el arranque x64 también proporciona el mapa y habilita el gestor.
-En 0.0.76 sus mapas de bits ocupan 192 KiB.
+Desde 0.0.77 sus dos mapas de bits ocupan 512 KiB en total.
 Pruebas de agotamiento y recuperacion de todas las paginas superadas en las cuatro
 configuraciones x86; tambien solapamientos, doble liberacion y direcciones invalidas.
 Cada pagina fisica ahora se limpia al reservarla; las pruebas comprueban que los

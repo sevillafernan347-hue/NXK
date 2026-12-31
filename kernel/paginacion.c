@@ -476,17 +476,22 @@ static uint64_t hoja64(unsigned i) {
     /* NXE1 carga código y datos juntos en 128 KiB. */
     return a|3u|((a>=0x180000 && a<0x1a0000) ? 0 : nx64);
 }
-/* Los dos directorios adicionales ocupan páginas de la reserva 1..2 MiB.
+/* Los directorios adicionales ocupan páginas de la reserva 1..2 MiB.
  * Evitar escribir sobre las tablas de la transición UEFI. */
+_Static_assert(NXK_PD_BANCOS+(NXK_BANCO_APIC-2)*4096u<=NXK_DESPACHOS_AP,
+               "Los directorios solapan las copias de despacho");
 static uintptr_t directorio64(uintptr_t raiz,unsigned banco) {
-    return banco ? 0x1a3000u+(banco-1)*4096u : raiz+8192;
+    if (!banco) return raiz+8192;
+    /* El directorio de GOP (banco 3) sigue en su dirección de arranque. */
+    return NXK_PD_BANCOS+(banco<3 ? banco-1 : banco-2)*4096u;
 }
 static int ampliar64(uintptr_t raiz) {
     volatile uint64_t *pdpt=(void *)(raiz+4096);
-    for (unsigned b=1;b<3;++b) {
+    for (unsigned b=1;b<NXK_BANCO_APIC;++b) {
+        if (b==3) continue; /* Conservar el vídeo de la transición UEFI. */
         uintptr_t anterior=0x8000u+b*4096u;
         uint64_t entrada=entrada64(raiz+4096,b);
-        if (entrada && (raiz!=0x6000 || entrada!=(anterior|3u))) return -1;
+        if (entrada && (b>=4 || raiz!=0x6000 || entrada!=(anterior|3u))) return -1;
         uint64_t *pd=(void *)directorio64(raiz,b);
         for (unsigned j=0;j<512;++j) {
             uint64_t base=((uint64_t)b<<30)|((uint64_t)j<<21);
@@ -500,12 +505,12 @@ static int ampliar64(uintptr_t raiz) {
     return 0;
 }
 static uintptr_t tabla64(uintptr_t raiz) { return raiz==0x1000 ? 0x4000 : 0xc000; }
-/* PDPT[4] da una sola página de MMIO sin caché y solo supervisor.
+/* PDPT[NXK_BANCO_APIC] da una sola página de MMIO sin caché y solo supervisor.
  * Se instala una vez, antes de arrancar el AP o publicar trabajos. */
 int nxk_mapear_apic64(uint32_t base,unsigned numero) {
     if (!nx64 || fisica_apic || base!=0xfee00000u || nxk_paginacion_diagnostico()) return -1;
     uint64_t *pdpt=(void *)(raiz64+4096),*pd=(void *)NXK_PD_APIC,*pt=(void *)NXK_PT_APIC;
-    if (pdpt[4] || !numero || numero>=NXK_CPU_MAX) return -1;
+    if (pdpt[NXK_BANCO_APIC] || !numero || numero>=NXK_CPU_MAX) return -1;
     /* Dividir una sola hoja de 2 MiB. Las páginas restantes conservan
      * su identidad y siguen disponibles para el asignador. */
     nxk_base_ap=(uintptr_t)nxk_paginas_reservar_bloque(27*numero,512);
@@ -518,7 +523,7 @@ int nxk_mapear_apic64(uint32_t base,unsigned numero) {
     memset(pd,0,4096); memset(pt,0,4096);
     pt[0]=base|0x1bu|nx64;
     pd[0]=NXK_PT_APIC|3u;
-    pdpt[4]=NXK_PD_APIC|3u;
+    pdpt[NXK_BANCO_APIC]=NXK_PD_APIC|3u;
     fisica_apic=base;
     __asm__ volatile("mov %0,%%cr3"::"r"(raiz64):"memory");
     return nxk_paginacion_diagnostico();
@@ -566,8 +571,9 @@ int nxk_paginacion_diagnostico(void) {
     uintptr_t tabla=tabla64(raiz64);
     if (!jerarquia64(raiz64) || entrada64(raiz64+8192,0)!=(tabla|3u)) return -2;
     if (((const volatile uint64_t *)tabla)[0]) return -3;
+    if (!fisica_apic && entrada64(raiz64+4096,NXK_BANCO_APIC)) return -5;
     if (fisica_apic) {
-        if (entrada64(raiz64+4096,4)!=(NXK_PD_APIC|3u) ||
+        if (entrada64(raiz64+4096,NXK_BANCO_APIC)!=(NXK_PD_APIC|3u) ||
             entrada64(NXK_PD_APIC,0)!=(NXK_PT_APIC|3u) ||
             entrada64(NXK_PT_APIC,0)!=(fisica_apic|0x1bu|nx64)) return -5;
         for (unsigned i=1;i<512;++i)
@@ -582,7 +588,8 @@ int nxk_paginacion_diagnostico(void) {
     if (cantidad!=guardas_heap) return -4;
     for (unsigned i=1;i<512;++i)
         if (entrada64(tabla,i)!=hoja64(i)) return -3;
-    for (unsigned b=0;b<3;++b) {
+    for (unsigned b=0;b<NXK_BANCO_APIC;++b) {
+        if (b==3) continue;
         uintptr_t dir=directorio64(raiz64,b);
         if (entrada64(raiz64+4096,b)!=(dir|3u)) return -7;
         for (unsigned i=!b;i<512;++i) {

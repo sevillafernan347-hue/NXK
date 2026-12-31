@@ -6,6 +6,8 @@
 #define NXK_PD_APIC 0x1a0000u
 #define NXK_PT_APIC 0x1a1000u
 #define NXK_PT_PILAS 0x1a2000u
+#define NXK_PD_BANCOS 0x1a3000u
+#define NXK_DESPACHOS_AP 0x1a9000u
 #define NXK_CPU_MAX 8u
 #define PASO_AP (27u*4096)
 extern uintptr_t nxk_base_ap;
@@ -14,7 +16,9 @@ extern uintptr_t nxk_base_ap;
 #define NXK_GUARDA_AP(c) (NXK_IST_AP(c)+NXK_IST_CANTIDAD*NXK_IST_BYTES)
 #define NXK_CIMA_AP(c) (NXK_GUARDA_AP(c)+0x5000u)
 _Static_assert(NXK_IST_CANTIDAD*NXK_IST_BYTES+0x6000u==PASO_AP,"Tamaño de bloque AP");
-#define NXK_VIRTUAL_APIC UINT64_C(0x100000000)
+#include "limite_ram.h"
+#define NXK_VIRTUAL_APIC NXK_LIMITE_RAM
+#define NXK_BANCO_APIC (NXK_VIRTUAL_APIC>>30)
 static inline unsigned nxk_marco_ap(const struct nxk_marco64 *m) {
     uintptr_t d=(uintptr_t)m-nxk_base_ap;
     return nxk_base_ap && d<(NXK_CPU_MAX-1)*PASO_AP ? 1+d/PASO_AP : 0;
@@ -31,11 +35,15 @@ unsigned nxk_smp64_rescates(void);
 unsigned nxk_smp64_reasignados(void);
 #ifdef NXK_TEST
 int nxk_smp64_probar(void);
+void nxk_smp64_bloqueo_prueba(unsigned cpu);
 #endif
 uint32_t nxk_smp64_id(unsigned cpu);
 uint64_t nxk_smp64_turnos(unsigned cpu);
 int nxk_smp64_publicar(unsigned cpu,void *proceso);
-/* 1 cancelado antes de tomar el PCB, 0 confirmado, negativo error. */
+/* El BSP es el único consumidor. Una devolución tardía no autoriza
+ * publicar el resultado ni dar trabajo nuevo al AP retirado. */
+int nxk_smp64_devuelto(unsigned cpu);
+enum { NXK_AP_OK=0, NXK_AP_REPETIR=1, NXK_AP_AISLAR=2 };
 int nxk_smp64_esperar(unsigned cpu);
 int nxk_despachar64(void *proceso,unsigned cpu);
 #endif

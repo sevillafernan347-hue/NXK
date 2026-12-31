@@ -783,7 +783,7 @@ void kernel_main(void) {
         print("NXK: RECUPERACION AP FAIL "); number(recuperacion); put('\n');
         out8(0xf4,0x11); nxk_es_detener();
     }
-    if (!recuperacion) print("NXK: AP IPI REASIGNACION OK\n");
+    if (!recuperacion) print("NXK: AP IPI REASIGNACION OK\nNXK: AP CUARENTENA CR3 OK\n");
 #endif
     print("NXK: BOOT PASS\n");
     out8(0xf4, 0x10);
@@ -1347,9 +1347,11 @@ void kernel_main(void) {
                     if (r) { print("AP no disponible, codigo "); number((unsigned)-r); put('\n'); }
                 }
                 print("CPU x64 activas "); number(1+nxk_smp64_activo()); put('\n');
+                if (nxk_procesos64_recoger()) print("Fallo al recuperar marcos del AP.\n");
                 unsigned retirados=nxk_smp64_retiros();
                 if (retirados) {
                     print("Retiradas (mascara) "); hexadecimal(retirados);
+                    print(" cuarentena "); hexadecimal(nxk_procesos64_retenidos());
                     print(" rescates IPI "); number(nxk_smp64_rescates());
                     print(" reasignados "); number(nxk_smp64_reasignados()); put('\n');
                 }
@@ -1367,7 +1369,7 @@ void kernel_main(void) {
                     if (nxk_proceso64_info(i,&p)) continue;
                     print("PID "); number(p.id);
                     print(p.estado==P64_LISTO ? " listo" : p.estado==P64_ESPERA ? " esperando" :
-                          p.estado==P64_FIN ? " terminado" : " fallido");
+                          p.estado==P64_AISLADO ? " aislado" : p.estado==P64_FIN ? " terminado" : " fallido");
                     print(" desalojos "); number(p.desalojos);
                     if (p.estado==P64_FIN) { print(" resultado "); hexadecimal64(p.resultado); }
                     if (p.estado==P64_LISTO && !p.desalojos && !p.servicios) print(" CPU -");
@@ -1385,7 +1387,9 @@ void kernel_main(void) {
                 if (!total) print("Sin procesos x64.\n");
             }
             else if (nxk_equal(line,"proceso limpiar")) {
-                print(nxk_procesos64_limpiar() ? "Error de liberacion.\n" : "Procesos x64 liberados.\n");
+                print(nxk_procesos64_limpiar() || nxk_procesos64_recoger() ? "Error de liberacion.\n" :
+                      nxk_procesos64_retenidos() ? "Grupo limpio. Hay marcos en cuarentena.\n" :
+                      "Procesos x64 liberados.\n");
             }
             else if (prefijo(line,"proceso enlazar ")) {
                 uint32_t a,b;
@@ -1592,7 +1596,7 @@ void kernel_main(void) {
                 print("Heap fijo usado: "); number(nxk_heap_used()); print(" / 524288 bytes\n");
                 print("Heap disponible: "); number(nxk_heap_available()); print(" bytes\n");
 #if defined(__x86_64__)
-                print("Ventana fisica x64: 3072 MiB.\n");
+                print("Ventana fisica x64: 8192 MiB, excepto PCI de 3 a 4 GiB.\n");
                 print(arranque_uefi ? "RAM descrita en mapa NXK UEFI: " : "RAM utilizable descrita por BIOS: ");
 #else
                 print("RAM utilizable descrita por BIOS: ");

@@ -9,8 +9,8 @@ Quedan la validación con firmware físico, la ampliación de formatos y direcci
 GOP y la prueba con Secure Boot firmado.
 [Casos de prueba y límites](ENTREGA-UEFI-X64-GOP.md).
 
-**Modo largo.** [Memoria física x64](ENTREGA-IPC-RAM-X64.md) activa hasta
-3 GiB. La [IDT x64 y las pilas IST](ENTREGA-EXCEPCIONES-X64.md) cubren
+**Modo largo.** [Memoria física x64](ENTREGA-RAM-CUARENTENA-X64.md) hasta
+8 GiB con el intervalo PCI excluido. La [IDT x64 y las pilas IST](ENTREGA-EXCEPCIONES-X64.md) cubren
 excepciones en la CPU de arranque. Falta probar el doble fallo, NMI y
 errores de máquina en escenarios controlados. Ya funcionan [IRQ0 y las
 tareas cooperativas](ENTREGA-RELOJ-X64.md). Falta una fuente de tiempo
@@ -21,9 +21,10 @@ y [hasta siete AP con trabajo por rondas](ENTREGA-SMP-X64.md). Los buzones
 escalares ya permiten recibir con plazo. Falta añadir espera de envío
 y transferencia de recursos, guardar contexto extendido y calibrar el
 reloj local. El rescate por IPI requiere un AP que aún atienda interrupciones.
-Faltan recuperación ante bloqueo total e invalidación remota antes de
-modificar raíces activas. Para superar 4 GiB hay que ampliar las direcciones
-físicas del asignador y separar la ventana de RAM de la del APIC.
+Si el AP no responde, ya se puede aislar su proceso y continuar en las CPU
+sanas. Quedan el reinicio seguro de un AP, el fallo del BSP, la invalidación
+remota antes de modificar raíces activas y la ampliación de la ventana
+física más allá de 8 GiB. ACPI todavía requiere tablas en la memoria baja.
 
 **Memoria y CPU.** NXK 0.0.63 coordina los mapas privados y prueba la
 invalidación remota con dos CPU en una imagen BIOS de laboratorio. Para

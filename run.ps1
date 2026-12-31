@@ -4,12 +4,13 @@
 param(
     [string]$Volumen = '',
     [string]$Persistencia = '',
-    [ValidateRange(16, 4096)][int]$MemoryMiB = 64,
+    [ValidateRange(16, 7168)][int]$MemoryMiB = 64,
     [ValidateSet('x86','x64')][string]$Architecture = 'x86',
     [ValidateRange(1,8)][int]$Procesadores = 1,
     [switch]$SoloSerie
 )
 $ErrorActionPreference = 'Stop'
+if ($Architecture -eq 'x86' -and $MemoryMiB -gt 4096) { throw 'El máximo x86 en QEMU es de 4096 MiB.' }
 Set-Location $PSScriptRoot
 $buildDir = if ($Architecture -eq 'x86') { 'build/x86' } else { 'build' }
 $qemuName = if ($Architecture -eq 'x86') { 'qemu-system-i386.exe' } else { 'qemu-system-x86_64.exe' }

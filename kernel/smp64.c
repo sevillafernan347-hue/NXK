@@ -6,14 +6,14 @@
 #ifdef NXK_TEST
 #include "procesos64.h"
 #include "paginas.h"
-static unsigned prueba;
+static unsigned prueba,bloqueado;
 #endif
 
 extern const unsigned char nxk_ap64[];
 uintptr_t nxk_raiz_ap64;
 uintptr_t nxk_cima_ap64;
 static unsigned lanzando,intentado,activos;
-enum { INACTIVO, DISPONIBLE, TRABAJO, TOMADO, ERROR_AP, RETIRADO };
+enum { INACTIVO, DISPONIBLE, TRABAJO, TOMADO, ERROR_AP, RETIRADO, AISLADO, DEVUELTO };
 enum { VECTOR_RESCATE=46, LIMITE_PIT=100 };
 static unsigned retiros,reasignaciones,rescates;
 struct trabajador {
@@ -32,6 +32,9 @@ unsigned nxk_smp64_activo(void) {
     unsigned n=0;
     for (unsigned m=nxk_smp64_mascara()>>1;m;m>>=1) n+=m&1u;
     return n;
+}
+int nxk_smp64_devuelto(unsigned cpu) {
+    return cpu && cpu<=activos && (retiros&(1u<<cpu)) && fase(cpu)==DEVUELTO;
 }
 unsigned nxk_smp64_retiros(void) { return retiros; }
 unsigned nxk_smp64_rescates(void) { return rescates; }
@@ -161,7 +164,15 @@ _Noreturn void nxk_secundario64(void) {
         if (nxk_despachar64(ap[cpu].encargo,cpu)) break;
         __asm__ volatile("cli":::"memory");
         __atomic_add_fetch(&ap[cpu].turnos,1,__ATOMIC_RELAXED);
-        cambiar(cpu,DISPONIBLE);
+        /* Solo después de restaurar CR3 y abandonar la copia de despacho.
+         * Una llegada tardía se confirma sin volver a aceptar encargos. */
+        unsigned tomado=TOMADO;
+        if (!__atomic_compare_exchange_n(&ap[cpu].estado,&tomado,DISPONIBLE,0,
+                                         __ATOMIC_RELEASE,__ATOMIC_RELAXED)) {
+            if (tomado!=AISLADO) break;
+            cambiar(cpu,DEVUELTO);
+            for (;;) __asm__ volatile("cli; hlt");
+        }
     }
 detener:
     if (fase(cpu)!=RETIRADO) cambiar(cpu,ERROR_AP);
@@ -196,21 +207,36 @@ int nxk_smp64_esperar(unsigned cpu) {
                                              0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) {
                 retiros|=1u<<cpu;
                 ++reasignaciones;
-                return 1;
+                return NXK_AP_REPETIR;
             }
             if (pendiente!=TOMADO) continue;
             __atomic_store_n(&ap[cpu].solicitud,1,__ATOMIC_RELEASE);
             aviso=1;
             (void)enviar(cpu,VECTOR_RESCATE);
         }
-        /* Ni una IPI enviada ni un plazo vencido prueban que CR3 esté
-         * libre. Si falta la confirmación se mantiene la parada segura. */
-        if (demora>=2*LIMITE_PIT && fase(cpu)==TOMADO) __asm__ volatile("ud2");
+        /* Si coincidimos con la salida del AP, gana una sola transición.
+         * Sin acuse, se reservan la copia de despacho y todos sus marcos. */
+        if (demora>=2*LIMITE_PIT) {
+            unsigned tomado=TOMADO;
+            if (__atomic_compare_exchange_n(&ap[cpu].estado,&tomado,AISLADO,0,
+                                             __ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) {
+                retiros|=1u<<cpu;
+                return NXK_AP_AISLAR;
+            }
+            continue;
+        }
         __asm__ volatile("hlt");
     }
 }
 
 #ifdef NXK_TEST
+/* Inyección solo en la imagen de prueba, desde IST con IF=0 y la raíz
+ * de usuario activa. La IPI queda pendiente hasta la salida de la prueba. */
+void nxk_smp64_bloqueo_prueba(unsigned cpu) {
+    if (cpu!=3 || __atomic_load_n(&bloqueado,__ATOMIC_ACQUIRE)!=1) return;
+    __atomic_store_n(&bloqueado,2,__ATOMIC_RELEASE);
+    while (__atomic_load_n(&bloqueado,__ATOMIC_ACQUIRE)==2) __asm__ volatile("pause");
+}
 int nxk_smp64_probar(void) {
     if (!nxk_paginacion_nx() || nxk_smp64_iniciar() || activos!=3) return -1;
     uint32_t libres=nxk_paginas_libres(),ids[4];
@@ -231,7 +257,39 @@ int nxk_smp64_probar(void) {
         if (nxk_proceso64_info(i,&p) || p.estado!=P64_FIN ||
             p.resultado!=(UINT64_C(0x1234567800000000)|ids[i])) return 5;
     }
+    if (nxk_procesos64_limpiar() || nxk_paginas_libres()!=libres ||
+        nxk_paginacion_diagnostico() || nxk_procesos64_demo(0)) return 6;
+
+    /* El AP 3 ya completó encargos. Ahora deja de contestar incluso a la
+     * IPI. El BSP debe terminar su vecino y conservar los siete marcos. */
+    if (nxk_proceso64_crear(3,&ids[0]) || nxk_proceso64_crear(3,&ids[1])) return 7;
+    __atomic_store_n(&bloqueado,1,__ATOMIC_RELEASE);
+    if (nxk_procesos64_ejecutar(32) ||
+        __atomic_load_n(&bloqueado,__ATOMIC_ACQUIRE)!=2 ||
+        nxk_smp64_mascara()!=1 || nxk_procesos64_retenidos()!=8 ||
+        reasignaciones!=1 || rescates!=1 || nxk_smp64_devuelto(3)) return 8;
+    struct nxk_info64 p;
+    if (nxk_proceso64_info(0,&p) || p.estado!=P64_FIN ||
+        p.resultado!=(UINT64_C(0x1234567800000000)|ids[0]) ||
+        nxk_proceso64_info(1,&p) || p.estado!=P64_AISLADO || p.cpu!=3 ||
+        nxk_procesos64_diagnostico() || nxk_procesos64_limpiar() ||
+        nxk_paginas_libres()!=libres-7 || nxk_procesos64_demo(0) ||
+        nxk_paginas_libres()!=libres-7) return 9;
+
+    /* Reutilizar el hueco con otro PID antes del retorno tardío. */
+    if (nxk_proceso64_crear(2,&ids[2]) || nxk_proceso64_crear(2,&ids[3]) ||
+        ids[3]==ids[1] || (ids[3]&255)!=(ids[1]&255) ||
+        nxk_paginas_libres()!=libres-21) return 10;
+    __atomic_store_n(&bloqueado,0,__ATOMIC_RELEASE);
+    uint64_t antes=nxk_reloj64_ticks();
+    while (!nxk_smp64_devuelto(3) && nxk_reloj64_ticks()-antes<LIMITE_PIT)
+        __asm__ volatile("hlt");
+    if (!nxk_smp64_devuelto(3) || nxk_procesos64_recoger() ||
+        nxk_procesos64_retenidos() || nxk_paginas_libres()!=libres-14 ||
+        nxk_procesos64_recoger() || nxk_procesos64_ejecutar(32) ||
+        nxk_proceso64_info(1,&p) || p.estado!=P64_FIN || p.id!=ids[3] ||
+        p.resultado!=(UINT64_C(0x1234567800000000)|ids[3])) return 11;
     return nxk_procesos64_limpiar() || nxk_paginas_libres()!=libres ||
-           nxk_paginacion_diagnostico() || nxk_procesos64_demo(0) ? 6 : 0;
+           nxk_paginacion_diagnostico() || nxk_procesos64_diagnostico() ? 12 : 0;
 }
 #endif

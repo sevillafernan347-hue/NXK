@@ -13,7 +13,7 @@ static uint32_t libres, total;
 #if defined(__i386__) || defined(__x86_64__)
 #include "cerrojo.h"
 static struct nxk_cerrojo gestor;
-static uint32_t pista=PRIMERA, entregas_activas;
+static uint32_t pista=PRIMERA, entregas_activas, techo;
 static int iniciado;
 #if __STDC_HOSTED__
 /* El proceso de pruebas no controla qué direcciones ocupa Windows. */
@@ -85,9 +85,18 @@ int nxk_paginas_iniciar(const struct nxk_region_ram *mapa, unsigned cantidad) {
         if (primero<PRIMERA) primero=PRIMERA;
         for (uint32_t p=primero;p<despues;++p) marcar(disponibles,p,0);
     }
-    total=0;
-    for (uint32_t p=PRIMERA;p<CANTIDAD;++p) total+=bit(disponibles,p);
+#if defined(__x86_64__)
+    /* Nunca prestar la ventana de vídeo y PCI, aunque el firmware
+     * describa RAM utilizable en parte de ese intervalo. */
+    memset(disponibles+NXK_FIN_BAJA/4096/8,0,(NXK_INICIO_ALTA-NXK_FIN_BAJA)/4096/8);
+#endif
+    total=0; techo=PRIMERA;
+    for (uint32_t p=PRIMERA;p<CANTIDAD;++p) {
+        if (bit(disponibles,p)) { ++total; techo=p+1; }
+    }
     libres=total; pista=PRIMERA;
+    /* Evitar recorrer todo el hueco bajo cuando solo quedan marcos altos. */
+    while (pista<techo && !bit(disponibles,pista)) ++pista;
     entregas_activas=0; iniciado=1;
     return 0;
 #else
@@ -105,13 +114,13 @@ int nxk_paginas_bios(void) {
 }
 #if defined(__i386__) || defined(__x86_64__)
 static uint32_t siguiente_libre(uint32_t p) {
-    while (p<CANTIDAD && !bit(disponibles,p)) ++p;
-    return p;
+    while (p<techo && !bit(disponibles,p)) ++p;
+    return p<techo ? p : CANTIDAD;
 }
 static void prestar(uint32_t p) {
     marcar(disponibles,p,0);
     marcar(entregadas,p,1);
-    memset((void *)(uintptr_t)(p*4096),0,4096);
+    memset((void *)((uintptr_t)p*4096),0,4096);
 }
 #endif
 void *nxk_pagina_reservar(void) {
@@ -124,19 +133,19 @@ void *nxk_pagina_reservar(void) {
         --libres;
         ++entregas_activas;
         pista=p+1;
-        return (void *)(uintptr_t)(p*4096);
+        return (void *)((uintptr_t)p*4096);
     }
 #endif
     return 0;
 }
 #if defined(__x86_64__)
-int nxk_paginas_reservar_lista(uint32_t *salida,uint32_t cantidad) {
+int nxk_paginas_reservar_lista(uintptr_t *salida,uint32_t cantidad) {
     return nxk_paginas_desde(salida,cantidad,0);
 }
-int nxk_paginas_desde(uint32_t *salida,uint32_t cantidad,uint32_t base) {
+int nxk_paginas_desde(uintptr_t *salida,uint32_t cantidad,uintptr_t base) {
     if ((base&4095u) || base>=LIMITE) return -1;
 #else
-int nxk_paginas_reservar_lista(uint32_t *salida,uint32_t cantidad) {
+int nxk_paginas_reservar_lista(uintptr_t *salida,uint32_t cantidad) {
 #endif
 #if defined(__i386__) || defined(__x86_64__)
     NXK_GUARDIA(guardia,&gestor);
@@ -164,7 +173,7 @@ int nxk_paginas_reservar_lista(uint32_t *salida,uint32_t cantidad) {
     }
     for (uint32_t i=0;i<cantidad;++i) {
         prestar(indices[i]);
-        salida[i]=indices[i]*4096;
+        salida[i]=(uintptr_t)indices[i]*4096;
     }
 #if defined(__x86_64__)
     if (inicial==pista)
@@ -194,14 +203,14 @@ int nxk_pagina_liberar(void *direccion) {
     (void)direccion; return -64;
 #endif
 }
-int nxk_paginas_reservar_region(uint32_t inicio, uint32_t longitud) {
+int nxk_paginas_reservar_region(uintptr_t inicio, uintptr_t longitud) {
 #if defined(__i386__) || defined(__x86_64__)
     NXK_GUARDIA(guardia,&gestor);
     /* Nunca acceder a metadatos fijos antes de validar su RAM mediante BIOS. */
     if (!iniciado) return -3;
     if (!longitud) return 0;
+    if (inicio>=LIMITE || longitud>LIMITE-inicio) return -1;
     uint64_t fin=(uint64_t)inicio+longitud;
-    if (fin>LIMITE) return -1;
     uint32_t primero=inicio/4096, despues=(uint32_t)((fin+4095)/4096);
     if (primero<PRIMERA) primero=PRIMERA;
     /* Validacion previa: si alguna pagina esta en manos de un llamador,
@@ -226,8 +235,8 @@ void *nxk_paginas_reservar_bloque(uint32_t cantidad,uint32_t alineacion) {
     NXK_GUARDIA(guardia,&gestor);
     if (!iniciado || !cantidad || cantidad>libres || !alineacion ||
         alineacion>CANTIDAD || (alineacion&(alineacion-1))) return 0;
-    uint32_t p=(PRIMERA+alineacion-1)&~(alineacion-1);
-    while (p<=CANTIDAD-cantidad) {
+    uint32_t p=(pista+alineacion-1)&~(alineacion-1);
+    while (p<=techo-cantidad) {
         uint32_t n=0;
         while (n<cantidad && bit(disponibles,p+n)) ++n;
         if (n==cantidad) {
@@ -235,7 +244,7 @@ void *nxk_paginas_reservar_bloque(uint32_t cantidad,uint32_t alineacion) {
                 marcar(disponibles,p+i,0); marcar(entregadas,p+i,1);
             }
             libres-=cantidad; entregas_activas+=cantidad;
-            void *base=(void *)(uintptr_t)(p*4096);
+            void *base=(void *)((uintptr_t)p*4096);
             memset(base,0,(size_t)cantidad*4096);
             return base;
         }
@@ -272,10 +281,10 @@ uint32_t nxk_paginas_libres(void) {
 #endif
     return libres;
 }
-int nxk_paginas_liberar_lista(const uint32_t *paginas,uint32_t cantidad) {
+int nxk_paginas_liberar_lista(const uintptr_t *paginas,uint32_t cantidad) {
     return nxk_paginas_liberar_mapeadas(paginas,cantidad,0,0);
 }
-int nxk_paginas_liberar_mapeadas(const uint32_t *paginas,uint32_t cantidad,
+int nxk_paginas_liberar_mapeadas(const uintptr_t *paginas,uint32_t cantidad,
                                  void (*retirar)(void *),void *contexto) {
 #if defined(__i386__) || defined(__x86_64__)
     NXK_GUARDIA(guardia,&gestor);
@@ -283,10 +292,10 @@ int nxk_paginas_liberar_mapeadas(const uint32_t *paginas,uint32_t cantidad,
     if (!paginas || !cantidad || cantidad>NXK_PAGINAS_LISTA_MAX) return -1;
     /* La entrada puede estar en una de las paginas que vamos a borrar.
      * Conservar todas las direcciones antes de validar o liberar ninguna. */
-    uint32_t lista[NXK_PAGINAS_LISTA_MAX];
+    uintptr_t lista[NXK_PAGINAS_LISTA_MAX];
     memcpy(lista,paginas,cantidad*sizeof(*paginas));
     for (uint32_t i=0;i<cantidad;++i) {
-        uint32_t a=lista[i];
+        uintptr_t a=lista[i];
         if ((a&4095u) || a<0x800000u || a>=LIMITE) return -1;
         for (uint32_t j=0;j<i;++j) if (lista[j]==a) return -1;
     }

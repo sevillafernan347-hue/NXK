@@ -11,7 +11,7 @@ static int diagnostico_error(int esperado) {
     return 0;
 }
 int nxk_probar_paginas_preinicio(void) {
-    uint32_t pagina=0x800000;
+    uintptr_t pagina=0x800000;
     return diagnostico_error(-3) || nxk_paginas_diagnostico(0)!=-1 ||
         nxk_paginas_liberar_lista(&pagina,1)!=-3 ||
         nxk_paginas_reservar_lista(&pagina,1)!=-3 || pagina!=0x800000;
@@ -240,26 +240,31 @@ __attribute__((minsize)) int nxk_probar_paginas(void) {
         nxk_paginas_diagnostico(&antes) || antes.libres<8) return 56;
     /* Probar escritura física y borrado al liberar, no solo el recuento.
      * Una región parcial o ausente no autoriza tocar ese banco. */
-    uint32_t lista[3]={0};
+    uintptr_t lista[3]={0};
     if (nxk_paginas_desde(lista,1,NXK_LIMITE_RAM)!=-1 ||
         nxk_paginas_desde(lista,1,0x40000001)!=-1 ||
         nxk_paginas_desde((void *)(NXK_MAPAS_FIN-4),1,0)!=-1 || lista[0] ||
         nxk_paginas_reservar_region(NXK_LIMITE_RAM-1,2)!=-1) return 65;
-    for (unsigned b=1;b<=2;++b) {
-        uint32_t base=b<<30;
+    if (nxk_paginas_reservar_region(UINTPTR_MAX-4095,8192)!=-1 ||
+        nxk_paginas_reservar_region(0x800000,UINTPTR_MAX)!=-1) return 71;
+    for (unsigned b=1;b<(NXK_LIMITE_RAM>>30);++b) {
+        if (b==3) continue;
+        uintptr_t base=(uintptr_t)b<<30;
         int r=nxk_paginas_desde(lista,3,base);
-        if (r==-4 && antes.total<=base/4096u) continue;
+        /* La ventana PCI no aporta páginas al total. */
+        uintptr_t previa=base-(b>=4 ? 0x40000000u : 0);
+        if (r==-4 && antes.total<=previa/4096u) continue;
         if (r || lista[0]<base || lista[1]<=lista[0] || lista[2]<=lista[1]) return 66;
         for (unsigned j=0;j<3;++j) {
             volatile uint32_t *p=(void *)(uintptr_t)lista[j];
             for (unsigned i=0;i<1024;++i) {
                 if (p[i]) return 67;
-                p[i]=lista[j]^i;
+                p[i]=(uint32_t)(lista[j]>>12)^i;
             }
         }
         for (unsigned j=0;j<3;++j) {
             volatile uint32_t *p=(void *)(uintptr_t)lista[j];
-            for (unsigned i=0;i<1024;++i) if (p[i]!=(lista[j]^i)) return 68;
+            for (unsigned i=0;i<1024;++i) if (p[i]!=((uint32_t)(lista[j]>>12)^i)) return 68;
         }
         if (nxk_paginas_reservar_region(lista[0],1)!=-2 ||
             nxk_paginas_liberar_lista(lista,3) || nxk_paginas_liberar_lista(lista,3)!=-2) return 69;
@@ -269,10 +274,14 @@ __attribute__((minsize)) int nxk_probar_paginas(void) {
         }
     }
     if (nxk_paginas_reservar_lista(lista,3)) return 57;
-    uintptr_t alta=UINT64_C(0x100000000)+lista[0];
-    if (nxk_pagina_liberar((void *)alta)!=-1 ||
-        nxk_paginas_liberar_bloque((void *)alta,1)!=-1) return 58;
-    uint32_t dobles[]={lista[1],lista[1]};
+    /* Una dirección que difiere en el bit 32 no libera el marco bajo.
+     * Las páginas válidas pero no entregadas devuelven -2. */
+    uintptr_t alta=NXK_INICIO_ALTA+lista[0];
+    if (alta<NXK_LIMITE_RAM && (nxk_pagina_liberar((void *)alta)!=-2 ||
+        nxk_paginas_liberar_bloque((void *)alta,1)!=-2)) return 58;
+    if (nxk_pagina_liberar((void *)NXK_LIMITE_RAM)!=-1 ||
+        nxk_paginas_liberar_lista(&lista[0],0)!=-1) return 72;
+    uintptr_t dobles[]={lista[1],lista[1]};
     if (nxk_paginas_liberar_lista(dobles,2)!=-1 ||
         nxk_paginas_libres()!=antes.libres-3 || nxk_paginas_liberar_lista(lista,3)) return 59;
     unsigned char *p=nxk_paginas_reservar_bloque(3,4);

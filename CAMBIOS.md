@@ -3,6 +3,14 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.77 · Memoria física alta y CPU sin respuesta
+
+- Direcciones de 64 bits para los marcos x64. La ventana llega a 8 GiB,
+  excluye el intervalo PCI y separa la página virtual del xAPIC.
+- El planificador conserva los marcos del proceso interrumpido si el AP
+  no confirma su salida. Los recupera tras el acuse, sin aplicar el
+  resultado tardío. [Pruebas y límites](ENTREGA-RAM-CUARENTENA-X64.md).
+
 ## v0.0.76 · Comunicación y recuperación de procesos x64
 
 - Cuatro servicios para envío autorizado, recepción con plazo y consulta
