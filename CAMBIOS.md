@@ -3,6 +3,16 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.72 · Temporizador y tareas del núcleo en x64
+
+- IRQ0 con retorno por IRETQ y pila de interrupciones protegida. El comando
+  `tiempo` muestra el contador de 64 bits. Sin pulsos al arrancar, la
+  consola sigue disponible por sondeo.
+- Hasta ocho tareas cooperativas con guardas reutilizables, mensajes FIFO,
+  plazos, semáforos y mutex. El planificador es común con x86.
+- `tareas resumen` informa del tamaño reservado según la arquitectura.
+- [Alcance, comandos y pruebas](ENTREGA-RELOJ-X64.md).
+
 ## v0.0.71 · Excepciones y pilas de emergencia en x64
 
 - IDT de 32 vectores, TSS y GDT del procesador de arranque en una página

@@ -97,8 +97,15 @@ bloque GOP en 0x5500, PML4 en 0x6000, PDPT en 0x7000, directorios en
 ocupan 0x600000..0x610000. [Permisos y límites](ENTREGA-MEMORIA-X64.md).
 
 Desde 0.0.71 se retira la página 0x80000..0x81000 en la base de la
-pila del BSP x64. La BSS contiene cinco pilas IST alineadas a 4 KiB.
+pila del BSP x64. En 0.0.72 la BSS contiene seis pilas IST alineadas a 4 KiB.
 Cada una reserva 12 KiB, con 4 KiB de guarda inferior y 8 KiB útiles.
 Otra página de 4 KiB contiene IDT, GDT y TSS en solo lectura tras cargar
 TR. El enlazador comprueba que la BSS no exceda la reserva del núcleo.
 [Excepciones en modo largo](ENTREGA-EXCEPCIONES-X64.md).
+
+La sexta IST se dedica a las interrupciones del PIC. El gestor protege
+también las [pilas de tareas x64](ENTREGA-RELOJ-X64.md) en el heap.
+Cada ranura reserva al primer uso 16 KiB, de los que 8 KiB son útiles,
+4 KiB corresponden a la guarda inferior y 4 KiB cubren la alineación.
+Ocho ranuras consumen 128 KiB que se reutilizan. La cuenta de guardas
+pasa de siete al arrancar a quince con las ocho ranuras inicializadas.

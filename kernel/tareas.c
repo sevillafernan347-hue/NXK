@@ -1,8 +1,8 @@
-/* Demostraciones y pruebas del planificador. El cambio de contexto es NXA;
+/* Demostraciones y pruebas del planificador. Cambio NXA x86 o ASM x64;
  * la organizacion, argumentos y verificaciones siguen como puente C. */
 #include "tareas.h"
 #include "paginacion.h"
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
 extern uint32_t nxk_reloj_ticks(void);
 struct trabajo { uint32_t id, indice, pasos, fallos; };
 static void trabajar(void *argumento) {
@@ -509,9 +509,9 @@ __attribute__((minsize)) int nxk_tareas_probar_limites(void) {
     }
     if (nxk_tarea_crear(sumar,&salida,&salida)!=-2 || salida!=0xdeadbeefu) return 3;
     uint32_t guardas=nxk_paginacion_guardas(); size_t usado=nxk_heap_used();
-    uint32_t f; __asm__ volatile("pushfl; popl %0; cli":"=r"(f)::"memory");
+    uintptr_t f; __asm__ volatile("pushf; pop %0; cli":"=r"(f)::"memory");
     int sin_irq=nxk_tareas_ejecutar(20), sin_irq_turnos=nxk_tareas_despachar(1);
-    __asm__ volatile("pushl %0; popfl"::"r"(f):"memory","cc");
+    __asm__ volatile("push %0; popf"::"r"(f):"memory","cc");
     if (sin_irq!=-4 || sin_irq_turnos!=-4 || nxk_tareas_despachar(1)!=1 || posicion!=1 ||
         nxk_tareas_despachar(7)!=1 || posicion!=8 || nxk_tareas_ejecutar(100) ||
         errores || posicion!=24) return 4;

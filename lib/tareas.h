@@ -1,10 +1,13 @@
-/* Planificador cooperativo propio, una CPU x86 y llamadas desde ring0.
+/* Planificador cooperativo propio, una CPU x86 o x64 y llamadas desde ring0.
  * Las tareas deben ceder; no llamar desde IRQ ni deshabilitar interrupciones.
  * Los argumentos y su memoria pertenecen al llamador y deben seguir vivos. */
 #ifndef NXK_TAREAS_H
 #define NXK_TAREAS_H
 #include "nxk.h"
 #define NXK_TAREAS_MAX 8u
+/* Una página de guarda y otra para alinear el bloque del heap. */
+#define NXK_TAREA_PILA_BYTES (sizeof(uintptr_t)==8 ? 8192u : 4096u)
+#define NXK_TAREA_RESERVA_BYTES (NXK_TAREA_PILA_BYTES+8192u)
 #define NXK_BUZON_MAX 4u
 struct nxk_mensaje { uint32_t origen, valor; };
 enum nxk_tarea_estado { NXK_TAREA_LIBRE, NXK_TAREA_LISTA, NXK_TAREA_EJECUTANDO,
@@ -25,7 +28,8 @@ struct nxk_planificador_resumen {
 /* Instantanea sin asignar heap: null -1, metadatos invalidos -2.
  * Errores conservan la salida. No llamar desde IRQ. */
 int nxk_planificador_consultar(struct nxk_planificador_resumen *salida);
-/* Cero indica exito. IDs cero, liberados o de una generacion vieja son invalidos. */
+/* Cero indica éxito. IDs cero, liberados o de una generación vieja son inválidos.
+ * Crear devuelve -4 si falta la guarda o si x64 no dispone de IRQ de reloj. */
 int nxk_tarea_crear(void (*funcion)(void *),void *argumento,uint32_t *id);
 int nxk_tarea_consultar(uint32_t id,struct nxk_tarea_info *info);
 /* Enumerar un slot: -2 si esta libre; no expone punteros internos. */
@@ -55,7 +59,7 @@ int nxk_tarea_liberar(uint32_t id); /* Solo terminales; -3 si quedan esperadores
 /* 0: no quedan pendientes; 1: presupuesto agotado, se puede reanudar.
  * Negativos: contrato/IF/pila invalidos. El limite no interrumpe callbacks. */
 int nxk_tareas_ejecutar(uint32_t presupuesto_ticks);
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
 /* Ejecuta hasta 1..1024 activaciones sin esperar a que despierte una tarea.
  * 0 sin pendientes, 1 quedan pendientes, negativos como en ejecutar.
  * No interrumpe una tarea cooperativa que aún no ha cedido el control. */

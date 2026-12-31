@@ -2,7 +2,7 @@
 #include "tareas.h"
 #include "mutex.h"
 #include "paginacion.h"
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
 struct compartido_mutex { uint32_t mutex, ids[NXK_TAREAS_MAX], orden[NXK_TAREAS_MAX], suma, dentro, fallos; };
 static void compartir_mutex(void *argumento) {
     struct compartido_mutex *p=argumento;

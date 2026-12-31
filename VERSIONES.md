@@ -8,6 +8,7 @@
 
 | Versión | Cambio | Detalles |
 | --- | --- | --- |
+| [v0.0.72](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.72) | Temporizador y tareas cooperativas en x64 | [Pruebas](ENTREGA-RELOJ-X64.md) |
 | [v0.0.71](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.71) | Excepciones, pilas de emergencia y tablas protegidas en x64 | [Pruebas](ENTREGA-EXCEPCIONES-X64.md) |
 | [v0.0.70](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.70) | Memoria física y protección de páginas en x64 | [Pruebas](ENTREGA-MEMORIA-X64.md) |
 | [v0.0.69](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.69) | Pilas dinámicas con guarda por CPU secundaria y consulta de disponibilidad | [Pruebas](ENTREGA-PILAS-AP.md) |
@@ -94,7 +95,7 @@ en cada commit. Las etiquetas de desarrollo no implican aprobación en main.
 - [Cambios por versión](CAMBIOS.md) resume lo que incluye cada entrega.
 - Las etiquetas permiten descargar el código fuente de esa versión.
   Para compilarlo, consulta [las herramientas](HERRAMIENTAS.md).
-- [Comparar v0.0.70 con v0.0.71](https://github.com/sevillafernan347-hue/NXK/compare/v0.0.70...v0.0.71).
+- [Comparar v0.0.71 con v0.0.72](https://github.com/sevillafernan347-hue/NXK/compare/v0.0.71...v0.0.72).
 - Tras publicar, ejecutar `python lenguaje/verificar_etiquetas.py` en una
   copia Git con las etiquetas descargadas. Comprueba el índice y el remoto
   origin sin crear, mover ni borrar etiquetas.

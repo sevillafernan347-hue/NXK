@@ -1,17 +1,21 @@
-/* Puente C: planificador cooperativo reutilizable. Cambio de pila NEXTRY ASM.
+/* Puente C: planificador cooperativo reutilizable. NEXTRY ASM x86 y puente ASM x64.
  * No es seguro para callbacks no confiables: todos ejecutan en ring0. */
 #include "tareas.h"
 #include "paginacion.h"
 #include "semaforos.h"
 #include "mutex.h"
-#if defined(__i386__)
-extern void nxk_cambiar_tarea(uint32_t **anterior,uint32_t *siguiente);
+#if defined(__x86_64__)
+#include "excepciones64.h"
+#endif
+#if defined(__i386__) || defined(__x86_64__)
+enum { BYTES_PILA=NXK_TAREA_PILA_BYTES, REGISTROS=sizeof(uintptr_t)==8 ? 6 : 4 };
+extern void nxk_cambiar_tarea(uintptr_t **anterior,uintptr_t *siguiente);
 extern uint32_t nxk_reloj_ticks(void);
 struct tarea {
     uint32_t generacion, id, estado, activaciones, despertar;
     uint32_t resultado, espera_fin, espera_envio, espera_semaforo, espera_mutex;
     struct nxk_tarea_metricas metricas;
-    uint32_t *pila;
+    uintptr_t *pila;
     struct nxk_mensaje buzon[NXK_BUZON_MAX];
     unsigned lectura, cantidad;
     unsigned char *reserva, *memoria;
@@ -19,14 +23,16 @@ struct tarea {
     void *argumento;
 };
 static struct tarea tareas[NXK_TAREAS_MAX];
-static uint32_t *principal;
+static uintptr_t *principal;
 static unsigned actual=NXK_TAREAS_MAX, cursor;
 static int organizando;
 #define SELLO_PILA 0x4e584b50u
 /* Saturar evita que un contador muy usado parezca volver a cero. */
 static void incrementar(uint32_t *n) { if (*n!=UINT32_MAX) ++*n; }
 static int interrupciones(void) {
-    uint32_t f; __asm__ volatile("pushfl; popl %0":"=r"(f)); return (f&0x200)!=0;
+    uintptr_t f;
+    __asm__ volatile("pushf; pop %0":"=r"(f)::"memory");
+    return (f&0x200)!=0;
 }
 /* Intervalos limitados a menos de media vuelta de uint32_t. */
 static int vencido(uint32_t ahora,uint32_t plazo) { return ahora-plazo<0x80000000u; }
@@ -112,8 +118,10 @@ static void terminar(struct tarea *t,uint32_t estado,uint32_t codigo) {
 }
 static int pila_valida(struct tarea *t) {
     uintptr_t p=(uintptr_t)t->pila, base=(uintptr_t)t->memoria;
-    return t->memoria && *(uint32_t *)t->memoria==SELLO_PILA && !(p&3) &&
-        p>=base+64 && p<=base+4096-20 && nxk_paginacion_es_guarda(t->memoria-4096);
+    return t->memoria && *(uint32_t *)t->memoria==SELLO_PILA &&
+        !(p&(sizeof(uintptr_t)-1)) && p>=base+64 &&
+        p<=base+BYTES_PILA-(REGISTROS+1)*sizeof(uintptr_t) &&
+        nxk_paginacion_es_guarda(t->memoria-4096);
 }
 /* La funcion retorna a este envoltorio: nunca cae fuera de su pila. */
 static _Noreturn void entrada(void) {
@@ -124,21 +132,27 @@ static _Noreturn void entrada(void) {
 }
 int nxk_tarea_crear(void (*funcion)(void *),void *argumento,uint32_t *id) {
     if (!funcion || !id) return -1;
+#if defined(__x86_64__)
+    /* No reservar pilas para trabajos sin ruta de despertar. */
+    if (!nxk_reloj64_activo()) return -4;
+#endif
     unsigned i;
     /* Agotar generaciones retira el slot: nunca reaparece un ID antiguo. */
     for (i=0;i<NXK_TAREAS_MAX;++i)
         if (tareas[i].estado==NXK_TAREA_LIBRE && tareas[i].generacion<0xffffffu) break;
     if (i==NXK_TAREAS_MAX) return -2;
     struct tarea *t=&tareas[i];
-    if (!t->reserva) { t->reserva=nxk_alloc(3*4096); if (!t->reserva) return -3; }
+    if (!t->reserva) { t->reserva=nxk_alloc(NXK_TAREA_RESERVA_BYTES); if (!t->reserva) return -3; }
     uintptr_t guarda=((uintptr_t)t->reserva+4095)&~(uintptr_t)4095;
     if (nxk_paginacion_guarda((void *)guarda)) return -4;
     t->memoria=(unsigned char *)(guarda+4096);
     /* Limpieza al reutilizar, sin tocar la pagina ausente de guarda. */
-    memset(t->memoria,0,4096);
-    uint32_t *p=(uint32_t *)(t->memoria+4096-4);
-    *--p=(uint32_t)(uintptr_t)entrada;
-    for (unsigned r=0;r<4;++r) *--p=0;
+    memset(t->memoria,0,BYTES_PILA);
+    /* RET deja la cima como si se hubiera llamado a entrada desde una
+     * pila alineada a 16 bytes. El envoltorio nunca retorna. */
+    uintptr_t *p=(uintptr_t *)(t->memoria+BYTES_PILA)-1;
+    *--p=(uintptr_t)entrada;
+    for (unsigned r=0;r<REGISTROS;++r) *--p=0;
     *(uint32_t *)t->memoria=SELLO_PILA; t->pila=p;
     ++t->generacion; t->id=(t->generacion<<8)|(i+1);
     t->funcion=funcion; t->argumento=argumento; t->activaciones=0; t->despertar=0;
@@ -458,13 +472,13 @@ int nxk_planificador_probar_saturacion(void) {
 /* El organizador debe rechazar una pila guardada invalida antes de entrar. */
 int nxk_planificador_probar_rechazo(uint32_t id) {
     struct tarea *t=buscar(id); if (!t || t->estado!=NXK_TAREA_LISTA) return 1;
-    t->pila=(uint32_t *)(t->memoria+32);
+    t->pila=(uintptr_t *)(t->memoria+32);
     return nxk_tareas_ejecutar(10)!=-5 || t->estado!=NXK_TAREA_CANCELADA;
 }
 /* Comprueba limites del sello y comparacion modular sin provocar #PF. */
 int nxk_planificador_probar_pila(uint32_t id) {
     struct tarea *t=buscar(id); if (!t || !pila_valida(t)) return 1;
-    uint32_t *p=t->pila; t->pila=(uint32_t *)(t->memoria+32);
+    uintptr_t *p=t->pila; t->pila=(uintptr_t *)(t->memoria+32);
     int aceptada=pila_valida(t); t->pila=p; if (aceptada) return 2;
     *(uint32_t *)t->memoria=0; aceptada=pila_valida(t);
     *(uint32_t *)t->memoria=SELLO_PILA;
@@ -472,7 +486,7 @@ int nxk_planificador_probar_pila(uint32_t id) {
 }
 #endif
 #else
-/* x64 conserva arranque; esta API requiere el cambio de contexto x86. */
+/* Otras arquitecturas requieren un cambio de contexto propio. */
 int nxk_mutex_crear(uint32_t *id) { (void)id;return -64; }
 int nxk_mutex_consultar(uint32_t id,struct nxk_mutex_info *s) { (void)id;(void)s;return -64; }
 int nxk_mutex_adquirir(uint32_t id,uint32_t n) { (void)id;(void)n;return -64; }

@@ -590,6 +590,17 @@ void kernel_main(void) {
     nxk_es_inicio();
     print("NXK: ESPANOL OK\n");
     nxk_reloj_iniciar();
+#if defined(__x86_64__)
+    print(nxk_reloj64_activo() ? "NXK: PIT X64 OK\n" : "NXK: PIT no disponible, consola por sondeo\n");
+#ifdef NXK_TEST
+    int fallo_reloj=nxk_reloj64_probar();
+    if (fallo_reloj) {
+        print("NXK: RELOJ X64 FAIL "); number(fallo_reloj); put('\n');
+        out8(0xf4,0x11); nxk_es_detener();
+    }
+    print("NXK: RELOJ IRQ X64 OK\n");
+#endif
+#endif
 #if defined(NXK_TEST) && defined(__i386__)
     /* HLT solo regresa si llega una interrupcion: verifica retornos y EOI. */
     while (nxk_reloj_ticks()<5) __asm__ volatile("hlt");
@@ -622,6 +633,17 @@ void kernel_main(void) {
     int dependencias=nxk_dependencias_probar();
     if (dependencias) { print("NXK: DEPENDENCIAS PROCESO FAIL "); number((unsigned)dependencias); put('\n'); out8(0xf4,0x11); nxk_es_detener(); }
     print("NXK: DEPENDENCIAS PROCESO OK\n");
+#endif
+#ifdef NXK_TEST
+#if defined(__x86_64__)
+    /* El heap solo ha entregado parte de la primera página. */
+    if (nxk_paginacion_guarda((void *)0x100000)!=-1 ||
+        nxk_paginacion_guarda((void *)0x100001)!=-1 ||
+        nxk_paginacion_guarda((void *)0x180000)!=-1 ||
+        nxk_paginacion_guardas()!=7) {
+        print("NXK: GUARDAS X64 FAIL\n"); out8(0xf4,0x11); nxk_es_detener();
+    }
+#endif
     if (nxk_tareas_demo()) { print("NXK: TAREAS FAIL\n"); out8(0xf4,0x11); nxk_es_detener(); }
     print("NXK: TAREAS COOPERATIVAS OK\n");
     extern int nxk_tareas_probar_limites(void);
@@ -632,8 +654,16 @@ void kernel_main(void) {
     int resultado_semaforos=nxk_semaforos_probar();
     if (resultado_semaforos) { print("NXK: SEMAFOROS FAIL "); number((unsigned)resultado_semaforos); put('\n'); out8(0xf4,0x11); nxk_es_detener(); }
     print("NXK: SEMAFOROS OK\n");
+#if defined(__x86_64__)
+    if (nxk_paginacion_diagnostico() || nxk_paginacion_guardas()!=7+NXK_TAREAS_MAX ||
+        nxk_excepciones64_estado() || nxk_reloj64_estado()) {
+        print("NXK: TAREAS X64 FAIL\n"); out8(0xf4,0x11); nxk_es_detener();
+    }
+    print("NXK: TAREAS X64 OK\n");
+#else
     if (nxk_paginacion_probar()) { print("NXK: PAGINACION ESTABLE FAIL\n"); out8(0xf4,0x11); nxk_es_detener(); }
     print("NXK: PAGINACION ESTABLE OK\n");
+#endif
     print("NXK: PILAS Y REUTILIZACION OK\nNXK: PLANIFICADOR OCHO TAREAS OK\nNXK: BUZONES FIFO OK\nNXK: ESPERA MENSAJES OK\nNXK: RESULTADOS TAREAS OK\nNXK: ENVIO CON PLAZO OK\nNXK: CICLOS CRUZADOS OK\nNXK: METRICAS TAREAS OK\n");
 #endif
 #ifdef NXK_TEST
@@ -762,8 +792,11 @@ void kernel_main(void) {
         if (!ch) {
 #if defined(__i386__)
             nxk_ata_lectura_drenar();
-#endif
             __asm__ volatile("pause");
+#else
+            if (nxk_reloj64_activo()) __asm__ volatile("hlt":::"memory");
+            else __asm__ volatile("pause");
+#endif
             continue;
         }
         /* CRLF constituye una sola orden. Una línea desbordada nunca
@@ -781,6 +814,8 @@ void kernel_main(void) {
             if (nxk_equal(line, "help")) print("help | version | mem | salud | tiempo | semaforos | mutex | tareas | usuario | usuario fallos | archivos | discos | discos estado | espacios | pci | pci red | pci almacenamiento | halt\nejecutar hola.nxe | ejecutar hola.exe\nproceso resumen | proceso dependencias | proceso dormir | proceso preempcion | proceso demo | proceso cargar nombre.nxe | proceso cargar-amplio nombre.nxe | proceso listar | proceso paso ID\nproceso ejecutar | proceso liberar ID\nproceso enviar ID VALOR | proceso cancelar ID\nproceso permisos ID MASCARA\nproceso memoria ID LIMITE\nproceso proteger ID BASE CANTIDAD ESCRITURA\nproceso destinos ID [ID1,ID2]\nproceso archivos ID [nombre1,nombre2]\nusuario espacios | usuario listar | usuario cargar archivo.nxe | usuario turno ID | usuario liberar ID\nusuario estado | usuario historial | usuario nulo | usuario bucle | usuario texto | usuario nextry\nejecutar usuario nombre.nxe\nvolumen montar | volumen estado | volumen desmontar | volumen listar | volumen leer nombre\n"
 #if defined(__i386__)
                 "proceso cargar-extendido nombre.nxe\nvolumen montar anterior | volumen verificar | discos reiniciar\nproceso canales | tareas turno | mutex cola | cpu | cpu pilas\nvolumen iniciar nombre | volumen paso | volumen progreso | volumen cancelar\nproceso ejecutar N (1..1024)\n"
+#else
+                "tareas turno | mutex cola\n"
 #endif
                 "escribir nombre texto | agregar nombre texto\nleer nombre | archivo info nombre | borrar nombre | renombrar nombre nuevo\ncopiar origen destino (a RAM, sin reemplazar)\npersistencia guardar | persistencia cargar (reemplaza RAM)"
 #if defined(__i386__)
@@ -1305,13 +1340,13 @@ void kernel_main(void) {
                 } else print("CPU: topologia ACPI no disponible.\n");
                 print("CPU activas del planificador: 1 (arranque).\n");
             }
+#endif
             else if (nxk_equal(line,"mutex cola")) {
                 int r=nxk_mutex_cola_demo();
                 print(!r ? "Mutex FIFO: relevo, cancelacion y error terminal verificados.\n" :
                       r==-1 ? "Hay tareas registradas. Conservadas sin cambios.\n" :
                               "Fallo al comprobar la cola del mutex.\n");
             }
-#endif
             else if (nxk_equal(line,"mutex recuperar")) {
                 print(nxk_mutex_recuperacion_demo() ? "No se pudo recuperar el mutex.\n" : "Abandono detectado; datos reparados y mutex consistente.\n");
             }
@@ -1339,7 +1374,7 @@ void kernel_main(void) {
                 if (nxk_planificador_consultar(&r)) print("Resumen del planificador no disponible.\n");
                 else {
                     print("Planificador: registradas "); number(r.registradas); print("; pendientes "); number(r.pendientes); print("; finalizadas "); number(r.finalizadas); put('\n');
-                    print("Pilas reservadas "); number(r.pilas_reservadas); print("; bytes "); number(r.pilas_reservadas*3*4096); print("; mensajes en buzones "); number(r.mensajes); put('\n');
+                    print("Pilas reservadas "); number(r.pilas_reservadas); print("; bytes "); number(r.pilas_reservadas*NXK_TAREA_RESERVA_BYTES); print("; mensajes en buzones "); number(r.mensajes); put('\n');
                     print("Listas/ejecutando/dormidas "); number(r.estados[NXK_TAREA_LISTA]); put('/'); number(r.estados[NXK_TAREA_EJECUTANDO]); put('/'); number(r.estados[NXK_TAREA_DORMIDA]); put('\n');
                     print("Esperas mensaje/fin/envio "); number(r.estados[NXK_TAREA_ESPERANDO]); put('/'); number(r.estados[NXK_TAREA_ESPERANDO_FIN]); put('/'); number(r.estados[NXK_TAREA_ESPERANDO_ENVIO]); put('\n');
                     print("Esperas semaforo "); number(r.estados[NXK_TAREA_ESPERANDO_SEMAFORO]); put('\n');
@@ -1375,13 +1410,11 @@ void kernel_main(void) {
                 }
                 if (!cantidad) print("Sin tareas registradas.\n");
             }
-#if defined(__i386__)
             else if (nxk_equal(line,"tareas turno")) {
                 int r=nxk_tareas_despachar(1);
                 print(!r ? "Sin tareas pendientes.\n" : r==1 ? "Quedan tareas pendientes.\n" :
                       "No se pudo ejecutar el planificador.\n");
             }
-#endif
             else if (nxk_equal(line,"tareas ejecutar") || nxk_equal(line,"tareas paso")) {
                 int r=nxk_tareas_ejecutar(nxk_equal(line,"tareas paso") ? 1 : 100);
                 print(r==0 ? "Tareas pendientes completadas.\n" : r==1 ? "Presupuesto cumplido; tareas pendientes conservadas.\n" : "No se pudo ejecutar el planificador.\n");
@@ -1405,13 +1438,21 @@ void kernel_main(void) {
                 print(nxk_tareas_demo() ? "Tareas no disponibles o fallo.\n" : "Dos tareas: pilas propias, esperas PIT y finalizacion verificadas.\n");
             }
             else if (nxk_equal(line, "tiempo")) {
+#if defined(__x86_64__)
+                if (nxk_reloj64_estado()) print("PIT no disponible.\n");
+                else {
+                    print("Ticks PIT x64 (~100 Hz): "); number(nxk_reloj64_ticks()); put('\n');
+                }
+#else
                 print("Ticks PIT (~100 Hz; contador de 32 bits): "); number(nxk_reloj_ticks()); put('\n');
+#endif
             }
             else if (nxk_equal(line, "salud")) {
                 struct nxk_diagnostico_paginas d;
                 int r=nxk_paginacion_diagnostico();
                 if (r) { print("SALUD ERROR mapas "); number((unsigned)-r); }
 #if defined(__x86_64__)
+                else if (nxk_reloj64_estado()) print("SALUD ERROR reloj");
                 else if ((r=nxk_excepciones64_estado())) {
                     print("SALUD ERROR excepciones "); number((unsigned)-r);
                 }

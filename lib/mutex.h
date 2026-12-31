@@ -19,7 +19,7 @@ int nxk_mutex_liberar(uint32_t id);
 /* -3 si tiene propietario o referencias de espera aun sin consumir. */
 int nxk_mutex_destruir(uint32_t id);
 int nxk_mutex_demo(void);
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
 int nxk_mutex_cola_demo(void);
 #endif
 int nxk_mutex_recuperacion_demo(void);

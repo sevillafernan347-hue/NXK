@@ -40,6 +40,7 @@ def main():
     args = p.parse_args()
     r = ejecutar(bios(RAIZ/"build/nxk-test.img"), "qemu64,-nx")
     if (r.returncode!=33 or b"NXK: SONDAS X64 OK" not in r.stdout or
+        b"NXK: RELOJ IRQ X64 OK" not in r.stdout or b"NXK: TAREAS X64 OK" not in r.stdout or
         b"NXK: X64 WP OK" not in r.stdout or b"NXK: BOOT PASS" not in r.stdout):
         raise RuntimeError(f"Sondas sin NX: {r.returncode} {r.stdout[-500:]!r}")
     print("BIOS x64: sondas sin NX y retorno al arranque OK", flush=True)

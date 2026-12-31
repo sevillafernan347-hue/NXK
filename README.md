@@ -1,7 +1,12 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.71** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.72** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
+
+En x64 puedes comprobar el [reloj y el planificador](ENTREGA-RELOJ-X64.md)
+con `tiempo`, `tareas ocho` y `tareas resumen`. Las tareas del núcleo
+ceden voluntariamente la CPU. Si falta el temporizador, la consola mantiene
+el sondeo y no se reservan pilas nuevas para tareas.
 
 En x64, `salud` también verifica las [tablas de excepciones](ENTREGA-EXCEPCIONES-X64.md).
 Un fallo inesperado detiene la CPU e informa del vector, error y registros.

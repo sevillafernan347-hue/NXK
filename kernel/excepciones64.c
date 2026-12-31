@@ -1,5 +1,5 @@
-/* Excepciones del procesador de arranque en modo largo. Las IRQ externas
- * siguen desactivadas. Cada CPU futura necesitará su propia TSS y sus IST. */
+/* Excepciones y PIC del procesador de arranque en modo largo.
+ * Cada CPU futura necesitará su propia TSS y sus IST. */
 #include "excepciones64.h"
 #include "paginacion.h"
 #include <stddef.h>
@@ -23,16 +23,17 @@ unsigned char nxk_ist64[NXK_IST_CANTIDAD][NXK_IST_BYTES] __attribute__((aligned(
 /* La CPU escribe el bit ocupado al ejecutar LTR. Después de cargar TR
  * las tablas quedan en su propia página protegida contra escritura. */
 struct __attribute__((aligned(4096))) nxk_tablas64 {
-    struct puerta64 idt[32];
+    struct puerta64 idt[48];
     uint64_t gdt[6];
     struct tss64 tss;
 };
 _Static_assert(sizeof(struct nxk_tablas64)==4096,"Una página para las tablas del BSP");
 struct nxk_tablas64 nxk_tablas64;
-extern const uintptr_t nxk_vectores64[32];
+extern const uintptr_t nxk_vectores64[48];
 static uint16_t selector;
 static int detenido;
 static unsigned pila(unsigned v) {
+    if (v>=32) return 6;
     if (v==14) return 2;
     if (v==8) return 3;
     if (v==2) return 4;
@@ -55,7 +56,7 @@ void nxk_excepciones_iniciar(void) {
     nxk_tablas64.gdt[5]=(uintptr_t)&nxk_tablas64.tss>>32;
     nxk_tablas64.tss.io=sizeof(nxk_tablas64.tss);
     for (unsigned i=0;i<NXK_IST_CANTIDAD;++i) nxk_tablas64.tss.ist[i]=cima(i);
-    for (unsigned i=0;i<32;++i) {
+    for (unsigned i=0;i<48;++i) {
         uintptr_t a=nxk_vectores64[i];
         nxk_tablas64.idt[i]=(struct puerta64){a,selector,pila(i),0x8e,a>>16,a>>32,0};
     }
@@ -78,7 +79,7 @@ int nxk_excepciones64_estado(void) {
         nxk_tablas64.gdt[4]!=(descriptor_tss()|(UINT64_C(2)<<40)) ||
         nxk_tablas64.gdt[5]!=((uintptr_t)&nxk_tablas64.tss>>32) || nxk_tablas64.tss.io!=sizeof(nxk_tablas64.tss)) return -2;
     for (unsigned i=0;i<NXK_IST_CANTIDAD;++i) if (nxk_tablas64.tss.ist[i]!=cima(i)) return -3;
-    for (unsigned i=0;i<32;++i) {
+    for (unsigned i=0;i<48;++i) {
         const struct puerta64 *p=&nxk_tablas64.idt[i];
         uintptr_t a=p->bajo|((uintptr_t)p->medio<<16)|((uintptr_t)p->alto<<32);
         if (p->cs!=selector || p->ist!=pila(i) || p->atributo!=0x8e ||

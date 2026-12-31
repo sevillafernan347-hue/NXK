@@ -12,9 +12,11 @@ GOP y la prueba con Secure Boot firmado.
 **Modo largo.** [Memoria física x64](ENTREGA-MEMORIA-X64.md) activa hasta
 1 GiB. La [IDT x64 y las pilas IST](ENTREGA-EXCEPCIONES-X64.md) cubren
 excepciones en la CPU de arranque. Falta probar el doble fallo, NMI y
-errores de máquina en escenarios controlados. Preparar IRQ, temporizador y
-retorno seguro antes de habilitar interrupciones externas. Separar código
-y datos de NXE, crear espacios privados y ampliar el gestor a marcos altos.
+errores de máquina en escenarios controlados. Ya funcionan [IRQ0 y las
+tareas cooperativas](ENTREGA-RELOJ-X64.md). Falta una fuente de tiempo
+independiente del PIT y detectar la pérdida de pulsos tras el arranque.
+Separar código y datos de NXE, crear espacios privados, preparar CPL3 y
+ampliar el gestor a marcos altos antes de afrontar procesos x64 con desalojo.
 
 **Memoria y CPU.** NXK 0.0.63 coordina los mapas privados y prueba la
 invalidación remota con dos CPU en una imagen BIOS de laboratorio. Para

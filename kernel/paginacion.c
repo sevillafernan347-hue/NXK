@@ -441,7 +441,15 @@ static int jerarquia64(uintptr_t raiz) {
     return (raiz==0x1000 || raiz==0x6000) &&
         entrada64(raiz,0)==raiz+0x1003 && entrada64(raiz+4096,0)==raiz+0x2003;
 }
+/* Guardas permanentes en el heap lineal, reutilizadas por cada ranura de
+ * tarea. Solo el BSP escribe estas marcas, nunca el manejador de IRQ. */
+static uint64_t marcas_heap[2];
+static unsigned guardas_heap;
 static int guarda64(uintptr_t a) {
+    if (a>=0x100000 && a<0x180000 && !(a&4095u)) {
+        unsigned n=(a-0x100000u)>>12;
+        return (marcas_heap[n/64]>>(n%64))&1u;
+    }
     uintptr_t desplazamiento=a-(uintptr_t)nxk_ist64;
     return a==NXK_GUARDA_BSP || (desplazamiento<sizeof(nxk_ist64) &&
                                  !(desplazamiento%NXK_IST_BYTES));
@@ -488,6 +496,13 @@ int nxk_paginacion_diagnostico(void) {
     uintptr_t tabla=tabla64(raiz64);
     if (!jerarquia64(raiz64) || entrada64(raiz64+8192,0)!=(tabla|3u)) return -2;
     if (((const volatile uint64_t *)tabla)[0]) return -3;
+    unsigned cantidad=0;
+    for (uintptr_t a=0x100000u;a<0x180000u;a+=4096u) {
+        if (!guarda64(a)) continue;
+        if (a+4096u>0x100000u+nxk_heap_used()) return -4;
+        ++cantidad;
+    }
+    if (cantidad!=guardas_heap) return -4;
     for (unsigned i=1;i<512;++i) {
         if (entrada64(tabla,i)!=hoja64(i) ||
             (entrada64(raiz64+8192,i)&~UINT64_C(0x18))!=(nx64|(i<<21)|0x83u)) return -3;
@@ -495,8 +510,24 @@ int nxk_paginacion_diagnostico(void) {
     return 0;
 }
 int nxk_paginacion_nx(void) { return nx64!=0; }
-uint32_t nxk_paginacion_guardas(void) { return raiz64 ? NXK_IST_CANTIDAD+1 : 0; }
-int nxk_paginacion_guarda(void *p) { (void)p; return -64; }
+uint32_t nxk_paginacion_guardas(void) {
+    return raiz64 ? NXK_IST_CANTIDAD+1+guardas_heap : 0;
+}
+int nxk_paginacion_guarda(void *p) {
+    uintptr_t a=(uintptr_t)p;
+    if (a<0x100000u || a>=0x180000u || (a&4095u) ||
+        a+4096u>0x100000u+nxk_heap_used() || !raiz64 || control64()!=raiz64) return -1;
+    uintptr_t tabla=tabla64(raiz64);
+    if (!jerarquia64(raiz64) || entrada64(raiz64+8192,0)!=(tabla|3u) ||
+        entrada64(tabla,a>>12)!=hoja64(a>>12)) return -1;
+    if (guarda64(a)) return 0;
+    unsigned n=(a-0x100000u)>>12;
+    marcas_heap[n/64]|=UINT64_C(1)<<(n%64);
+    ++guardas_heap;
+    ((volatile uint64_t *)tabla)[a>>12]=0;
+    __asm__ volatile("invlpg (%0)"::"r"(a):"memory");
+    return 0;
+}
 int nxk_paginacion_es_guarda(void *p) {
     uintptr_t a=(uintptr_t)p;
     return raiz64 && guarda64(a) && !entrada64(tabla64(raiz64),a>>12);

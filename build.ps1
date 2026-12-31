@@ -109,8 +109,12 @@ if ($Architecture -eq 'x86') {
 }
 Invoke-Zig cc -target $target -c $entrySource -o "$buildDir/entry.o"
 $flags = @('-target',$target,'-ffreestanding','-fno-stack-protector','-fno-pic','-mno-sse','-mno-sse2','-mno-mmx','-fno-vectorize','-fno-slp-vectorize','-Os','-Wall','-Wextra','-Werror','-Ilib')
-if ($Architecture -eq 'x64') { $flags += '-mno-red-zone' }
 $enlaceKernel = @()
+if ($Architecture -eq 'x64') {
+    # La ruta de 64 bits usa símbolos ELF también en el cambio de pila.
+    $flags += @('-mno-red-zone','-ffunction-sections','-fdata-sections','-Oz')
+    $enlaceKernel = @('--gc-sections')
+}
 if ($Architecture -eq 'x86') {
     # Descartar funciones sin uso. Los binarios de NEXTRY ASM incorporan
     # direcciones resueltas sin reubicaciones ELF, por eso se fijan sus raíces.
@@ -160,6 +164,10 @@ $objects=@("$buildDir/entry.o","$buildDir/main.o","$buildDir/memory.o","$buildDi
 if ($Architecture -eq 'x64') {
     $opcionesPuertas = @()
     if ($Test) { $opcionesPuertas += '-DNXK_TEST' }
+    Invoke-Zig cc -target $target -c kernel/tareas64.S -o "$buildDir/tareas64.o"
+    $objects += "$buildDir/tareas64.o"
+    Invoke-Zig cc @flags -c kernel/reloj64.c -o "$buildDir/reloj64.o"
+    $objects += "$buildDir/reloj64.o"
     Invoke-Zig cc @flags -c kernel/excepciones64.c -o "$buildDir/excepciones64.o"
     Invoke-Zig cc -target $target -c kernel/excepciones64.S -o "$buildDir/puertas64.o" @opcionesPuertas
     $objects += "$buildDir/excepciones64.o","$buildDir/puertas64.o"

@@ -962,6 +962,4 @@ int nxk_usuario_preparar_archivo_con_capacidad(const char *nombre,unsigned capac
 int nxk_usuario_preparar_archivo(const char *n,uint32_t *id) { (void)n;(void)id;return -64; }
 int nxk_usuario_nextry(void) { return -64; }
 int nxk_usuario_demo(void) { return -64; }
-uint32_t nxk_reloj_ticks(void) { return 0; }
-void nxk_reloj_iniciar(void) {}
 #endif

@@ -18,7 +18,7 @@ fallo_\n:
 .global nxk_vectores64
 nxk_vectores64:
 .section .text
-.irp numero,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+.irp numero,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47
     vector \numero
 .endr
 comun:
@@ -27,15 +27,27 @@ comun:
         push \reg
     .endr
     mov rdi,rsp
+    cmp qword ptr [rsp+120],32
+    jb excepcion
+    call nxk_irq64
+    jmp restaurar
+excepcion:
     mov rsi,cr2
     call nxk_atender64
-#ifdef NXK_TEST
+#ifndef NXK_TEST
+    /* La imagen normal nunca reanuda una excepción interna. */
+1:  cli
+    hlt
+    jmp 1b
+#endif
+restaurar:
     .irp reg,r15,r14,r13,r12,r11,r10,r9,r8,rdi,rsi,rbp,rdx,rcx,rbx,rax
         pop \reg
     .endr
     add rsp,16
     iretq
 
+#ifdef NXK_TEST
 /* Los símbolos acotan las únicas instrucciones que admiten recuperación.
  * La prueba final deja RSP sobre la guarda sin tocar la pila del llamador. */
 .global nxk_sondas64, tras_int3, sonda_ud, tras_ud, sonda_gp, tras_gp
@@ -77,10 +89,5 @@ tras_idt:
 tras_nx:
     mov rax,r10
     ret
-#else
-    /* Una excepción no identificada nunca vuelve a ejecutar el núcleo. */
-1:  cli
-    hlt
-    jmp 1b
 #endif
 .section .note.GNU-stack,"",@progbits
