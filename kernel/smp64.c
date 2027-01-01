@@ -1,4 +1,4 @@
-/* Hasta siete trabajadores xAPIC. El BSP es el único productor y espera la retirada
+/* Hasta siete trabajadores xAPIC. El titular es el único productor y espera la retirada
  * de CR3 antes de volver a observar, migrar o liberar el proceso cedido. */
 #include "smp64.h"
 #include "acpi.h"
@@ -27,13 +27,22 @@ static unsigned fase(unsigned cpu) { return __atomic_load_n(&ap[cpu].estado,__AT
 static void cambiar(unsigned cpu,unsigned valor) { __atomic_store_n(&ap[cpu].estado,valor,__ATOMIC_RELEASE); }
 /* Byte bajo: 0 ocupado, 255 reposo, 1..7 sucesor definitivo. Los demás
  * bits distinguen esperas sucesivas incluso si no avanzó el reloj PIT.
- * Antes del reposo el BSP ha terminado el comando y soltado sus recursos. */
+ * El BSP publica solo sin cerrojos ni escrituras compartidas pendientes. */
 enum { REPOSO=255 };
 static uint64_t puerta,candidato[NXK_CPU_MAX];
 #ifdef NXK_PRUEBA_RELEVO
-static unsigned cercado,rechazado;
-unsigned nxk_smp64_cercado(void) { return __atomic_load_n(&cercado,__ATOMIC_ACQUIRE); }
+static unsigned rechazado,omitir;
+unsigned nxk_smp64_omitir_prueba(void) {
+    unsigned titular=nxk_smp64_relevo();
+    unsigned otros=nxk_smp64_mascara()&~(1u<<titular);
+    if (!titular || !otros) return 0;
+    unsigned cpu=(unsigned)__builtin_ctz(otros);
+    __atomic_store_n(&omitir,cpu,__ATOMIC_RELEASE);
+    return cpu;
+}
 #endif
+static unsigned cercado;
+unsigned nxk_smp64_cercado(void) { return __atomic_load_n(&cercado,__ATOMIC_ACQUIRE); }
 unsigned nxk_smp64_relevo(void) {
     unsigned id=__atomic_load_n(&puerta,__ATOMIC_ACQUIRE)&255u;
     return id<NXK_CPU_MAX ? id : 0;
@@ -45,10 +54,18 @@ void nxk_smp64_reclamar(void) {
     if (!(p&255u)) return;
     if ((p&255u)==REPOSO && __atomic_compare_exchange_n(&puerta,&p,p-REPOSO,0,
                                                          __ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) return;
-#ifdef NXK_PRUEBA_RELEVO
+    /* Si la IRQ o el servicio llegaron desde CPL3, la raíz privada
+     * todavía está activa. Abandonarla antes de autorizar su reciclaje.
+     * La IST, el código y la raíz del núcleo son comunes a ambos mapas. */
+    __asm__ volatile("cli; mov %0,%%cr3"::"r"(nxk_raiz_ap64):"memory");
     __atomic_store_n(&cercado,1,__ATOMIC_RELEASE);
-#endif
     for (;;) __asm__ volatile("cli; hlt");
+}
+void nxk_smp64_ceder(void) {
+    uint64_t p=__atomic_load_n(&puerta,__ATOMIC_RELAXED);
+    if (p&255u) { nxk_smp64_reclamar(); return; }
+    /* Agotar las generaciones desactiva futuros relevos, sin reciclarlas. */
+    if (p<UINT64_MAX-511) __atomic_store_n(&puerta,p+256+REPOSO,__ATOMIC_RELEASE);
 }
 void nxk_smp64_reposo(unsigned prueba) {
     __asm__ volatile("cli":::"memory");
@@ -62,13 +79,7 @@ void nxk_smp64_reposo(unsigned prueba) {
         return;
     }
 #endif
-    uint64_t p=__atomic_load_n(&puerta,__ATOMIC_RELAXED);
-    if ((p&255u) || p>=UINT64_MAX-511) {
-        nxk_smp64_reclamar();
-        __asm__ volatile("sti; hlt":::"memory");
-        return;
-    }
-    __atomic_store_n(&puerta,p+256+REPOSO,__ATOMIC_RELEASE);
+    nxk_smp64_ceder();
 #ifdef NXK_PRUEBA_RELEVO
     if (prueba==1) for (;;) __asm__ volatile("cli; hlt");
     if (prueba==2) {
@@ -84,22 +95,20 @@ void nxk_smp64_reposo(unsigned prueba) {
     nxk_smp64_reclamar();
     __asm__ volatile("sti":::"memory");
 }
-/* Solo el BSP cambia el conjunto elegible. Un hueco no renumera CPU. */
+/* El titular puede cambiar sin renumerar CPU ni reincorporar retirados. */
+unsigned nxk_smp64_retiros(void) { return retiros | (nxk_smp64_relevo()!=0); }
 unsigned nxk_smp64_mascara(void) {
-    unsigned titular=nxk_smp64_relevo();
-    if (titular) return 1u<<titular;
-    return ((1u<<(activos+1))-1u)&~retiros;
+    return ((1u<<(activos+1))-1u)&~nxk_smp64_retiros();
 }
 unsigned nxk_smp64_activo(void) {
-    if (nxk_smp64_relevo()) return 0;
-    unsigned n=0;
-    for (unsigned m=nxk_smp64_mascara()>>1;m;m>>=1) n+=m&1u;
+    unsigned n=0,otros=nxk_smp64_mascara()&~(1u<<nxk_smp64_relevo());
+    for (;otros;otros&=otros-1) ++n;
     return n;
 }
 int nxk_smp64_devuelto(unsigned cpu) {
-    return cpu && cpu<=activos && (retiros&(1u<<cpu)) && fase(cpu)==DEVUELTO;
+    if (!cpu) return nxk_smp64_cercado();
+    return cpu<=activos && (retiros&(1u<<cpu)) && fase(cpu)==DEVUELTO;
 }
-unsigned nxk_smp64_retiros(void) { return retiros; }
 unsigned nxk_smp64_rescates(void) { return rescates; }
 unsigned nxk_smp64_reasignados(void) { return reasignaciones; }
 uint32_t nxk_smp64_id(unsigned cpu) { return ap[cpu].id; }
@@ -277,8 +286,8 @@ _Noreturn void nxk_secundario64(void) {
     unsigned cpu=lanzando;
     nxk_excepciones_ap64(cpu);
     if ((leer(0x20)>>24)!=ap[cpu].id || nxk_paginacion_diagnostico()) goto detener;
-    /* La fuente local solo desaloja al trabajador. El PIT del BSP mantiene
-     * el reloj global. No se presupone una frecuencia física del bus. */
+    /* La fuente local desaloja al trabajador. Solo el AP que sustituye
+     * al BSP la utiliza además para mantener el contador global. */
     escribir(0xf0,0x100|47);
     escribir(0x80,0);
     escribir(0x3e0,3);
@@ -294,8 +303,7 @@ _Noreturn void nxk_secundario64(void) {
         if (estado==ERROR_AP || estado==RETIRADO) break;
 #ifndef NXK_TEST
         unsigned titular=nxk_smp64_relevo();
-        if (titular && estado==DISPONIBLE) {
-            if (titular!=cpu) for (;;) __asm__ volatile("cli; hlt");
+        if (titular==cpu && estado==DISPONIBLE) {
             /* Fuera de la IRQ y en la pila propia del AP. */
             __asm__ volatile("sti":::"memory");
             nxk_monitor64(cpu);
@@ -305,6 +313,14 @@ _Noreturn void nxk_secundario64(void) {
             __asm__ volatile("sti; hlt; cli":::"memory");
             continue;
         }
+#ifdef NXK_PRUEBA_RELEVO
+        /* Pérdida de un segundo núcleo antes de tomar el PCB. El nuevo
+         * titular debe cancelar el encargo y atenderlo él mismo. */
+        if (cpu==__atomic_load_n(&omitir,__ATOMIC_ACQUIRE)) {
+            while (fase(cpu)==TRABAJO) __asm__ volatile("sti; hlt; cli":::"memory");
+            continue;
+        }
+#endif
 #ifdef NXK_TEST
         /* AP 2 pierde el aviso antes de adquirir el PCB. */
         if (prueba && cpu==2) {
@@ -312,7 +328,7 @@ _Noreturn void nxk_secundario64(void) {
             continue;
         }
 #endif
-        /* El BSP solo puede cancelar antes de esta adquisición. */
+        /* El titular solo puede cancelar antes de esta adquisición. */
         unsigned pendiente=TRABAJO;
         if (!__atomic_compare_exchange_n(&ap[cpu].estado,&pendiente,TOMADO,0,
                                          __ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) continue;
@@ -342,13 +358,13 @@ detener:
     for (;;) __asm__ volatile("cli; hlt");
 }
 int nxk_smp64_publicar(unsigned cpu,void *proceso) {
-    if (nxk_smp64_relevo() || !cpu || cpu>activos || !proceso || (retiros&(1u<<cpu)) || fase(cpu)!=DISPONIBLE) return -1;
+    if (!cpu || cpu==nxk_smp64_relevo() || cpu>activos || !proceso || (retiros&(1u<<cpu)) || fase(cpu)!=DISPONIBLE) return -1;
     ap[cpu].encargo=proceso;
     cambiar(cpu,TRABAJO);
     return 0;
 }
 int nxk_smp64_esperar(unsigned cpu) {
-    if (!cpu || cpu>activos) return -1;
+    if (!cpu || cpu==nxk_smp64_relevo() || cpu>activos) return -1;
     uint64_t antes=nxk_reloj64_ticks();
     int aviso=0;
     for (;;) {

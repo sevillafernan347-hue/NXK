@@ -819,6 +819,12 @@ static int orden_relevo(const char *s) {
 }
 _Noreturn void nxk_monitor64(unsigned relevo) {
     if (relevo) {
+        int estado=nxk_procesos64_continuar();
+        if (estado<0) {
+            print("NXK: fallo de continuidad. CPU detenida.\n");
+            for (;;) __asm__ volatile("cli; hlt");
+        }
+        if (estado) print("Planificador reanudado.\n");
         print("NXK: RELEVO CPU "); number(relevo);
         print(" - BSP excluido. Modo de recuperacion. Usa help.\n");
     }
@@ -858,7 +864,14 @@ _Noreturn void nxk_monitor64(unsigned relevo) {
             line[length] = 0;
 #if defined(__x86_64__)
 #ifdef NXK_PRUEBA_RELEVO
-            if (!relevo && nxk_equal(line,"prueba ocupado") && nxk_smp64_activo()) {
+            if (relevo && nxk_equal(line,"prueba retiro")) {
+                print("Omitir AP "); number(nxk_smp64_omitir_prueba()); put('\n');
+            } else if (!relevo && nxk_smp64_activo() && (nxk_equal(line,"prueba proceso") ||
+                nxk_equal(line,"prueba retorno") || nxk_equal(line,"prueba espera"))) {
+                nxk_procesos64_inyectar(nxk_equal(line,"prueba proceso") ? 1 :
+                                        nxk_equal(line,"prueba retorno") ? 2 : 3);
+                print("No se alcanzo el punto de prueba.\n");
+            } else if (!relevo && nxk_equal(line,"prueba ocupado") && nxk_smp64_activo()) {
                 nxk_smp64_reposo(3);
                 print("BSP ocupado conservado.\n");
             } else if (!relevo && (nxk_equal(line,"prueba relevo") || nxk_equal(line,"prueba tardia"))) {
@@ -1387,9 +1400,7 @@ _Noreturn void nxk_monitor64(unsigned relevo) {
                 }
                 if (relevo) {
                     print("Titular CPU "); number(relevo); put('\n');
-#ifdef NXK_PRUEBA_RELEVO
                     print("BSP tardio detenido "); number(nxk_smp64_cercado()); put('\n');
-#endif
                 }
                 print("CPU x64 activas "); number(1+nxk_smp64_activo()); put('\n');
                 print("BSP rearmes PIT "); number(nxk_reloj64_rescates());

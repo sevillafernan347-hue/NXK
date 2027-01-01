@@ -23,9 +23,12 @@ escalares ya permiten recibir con plazo. Falta añadir espera de envío
 y transferencia de recursos, guardar contexto extendido y calibrar el
 reloj local. El rescate por IPI requiere un AP que aún atienda interrupciones.
 Si el AP no responde, ya se puede aislar su proceso y continuar en las CPU
-sanas. Quedan el reinicio seguro de un AP, el bloqueo permanente del BSP
-fuera del punto de reposo, la invalidación remota antes de modificar raíces
-activas y la reubicación de los mapas para crecer más allá de 32 GiB.
+sanas. El [relevo del BSP](ENTREGA-CONTINUIDAD-X64.md) cubre la consola
+en reposo, la espera IPC sin trabajo listo y el despacho de usuario en
+solitario. Quedan las rondas con varios despachos simultáneos, el relevo
+de un segundo titular, el reinicio seguro de una CPU y la invalidación
+remota antes de modificar raíces activas. Superar 32 GiB exige reubicar
+los mapas físicos.
 ACPI todavía requiere tablas en la memoria baja.
 
 **Memoria y CPU.** NXK 0.0.63 coordina los mapas privados y prueba la

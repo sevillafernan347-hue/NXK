@@ -30,15 +30,18 @@ int nxk_irq_ap64(const struct nxk_marco64 *m);
 int nxk_smp64_iniciar(void);
 unsigned nxk_smp64_activo(void);
 unsigned nxk_smp64_mascara(void);
-/* La consola solo puede cambiar de dueño en un reposo explícito del BSP. */
+/* La máscara incluye al titular. El recuento activo es de trabajadores
+ * adicionales. La cesión solo se publica con IF=0 en un punto seguro. */
+void nxk_smp64_ceder(void);
 unsigned nxk_smp64_relevo(void);
 void nxk_smp64_reposo(unsigned prueba);
 void nxk_smp64_reclamar(void);
 int nxk_smp64_reloj_local(void);
 void nxk_reloj64_pulso_local(void);
 _Noreturn void nxk_monitor64(unsigned relevo);
-#ifdef NXK_PRUEBA_RELEVO
 unsigned nxk_smp64_cercado(void);
+#ifdef NXK_PRUEBA_RELEVO
+unsigned nxk_smp64_omitir_prueba(void);
 #endif
 unsigned nxk_smp64_retiros(void);
 unsigned nxk_smp64_rescates(void);
@@ -57,7 +60,7 @@ void nxk_smp64_prueba_bsp(void);
 uint32_t nxk_smp64_id(unsigned cpu);
 uint64_t nxk_smp64_turnos(unsigned cpu);
 int nxk_smp64_publicar(unsigned cpu,void *proceso);
-/* El BSP es el único consumidor. Una devolución tardía no autoriza
+/* El titular es el único consumidor. Una devolución tardía no autoriza
  * publicar el resultado ni dar trabajo nuevo al AP retirado. */
 int nxk_smp64_devuelto(unsigned cpu);
 enum { NXK_AP_OK=0, NXK_AP_REPETIR=1, NXK_AP_AISLAR=2 };

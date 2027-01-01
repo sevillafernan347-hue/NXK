@@ -1,6 +1,6 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.79** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.80** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
 
 Dos aplicaciones NX64 ya pueden [intercambiar mensajes en modo usuario](ENTREGA-IPC-RAM-X64.md).
@@ -12,11 +12,14 @@ Si deja de avanzar, le solicitan que restablezca el temporizador. `cpu`
 muestra los rearmes, los avisos sin respuesta y las CPU retiradas con
 [páginas en cuarentena](ENTREGA-RAM-CUARENTENA-X64.md).
 
-Si el procesador principal deja de responder mientras espera una orden
-con la línea vacía, un secundario puede tomar la consola. En este modo,
-`help` muestra los comandos de recuperación. Se mantienen los procesos en
-RAM y los mensajes pendientes. El acceso a disco queda bloqueado y se
-necesita reiniciar para volver al funcionamiento multinúcleo.
+Si la CPU de arranque deja de responder con la consola en reposo, durante
+una espera IPC sin trabajo listo o en un turno de usuario sin otros
+despachos en curso, [un secundario puede tomar el control](ENTREGA-CONTINUIDAD-X64.md).
+Los demás núcleos disponibles siguen ejecutando procesos. Una aplicación
+interrumpida en pleno turno queda aislada para evitar repetir efectos.
+En recuperación, `cpu` muestra el nuevo titular y las CPU retiradas,
+`proceso listar` identifica el PID aislado y `help` enumera las órdenes
+permitidas. El disco permanece bloqueado hasta reiniciar.
 
 En x64 ya puedes [preparar una aplicación externa y ejecutarla en QEMU](ENTREGA-APPS-X64.md).
 El ejemplo [hola64.nxa64](lenguaje/ejemplos/hola64.nxa64) escribe un mensaje,

@@ -3,6 +3,14 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.80 · Continuidad del planificador x64 tras perder la CPU de arranque
+
+- El nuevo titular puede seguir distribuyendo turnos entre los AP sanos.
+- La espera IPC conserva sus plazos y el presupuesto aún disponible.
+- Un turno solitario interrumpido queda aislado. Sus siete marcos solo
+  pueden volver al asignador tras confirmar el cambio de raíz del BSP.
+- [Alcance y pruebas de recuperación](ENTREGA-CONTINUIDAD-X64.md).
+
 ## v0.0.79 · Memoria sobre 16 GiB y relevo de la CPU principal
 
 - Ventana física x64 de 32 GiB y preferencia por el banco de 16 GiB

@@ -1,4 +1,4 @@
-/* Procesos x64. Solo el BSP modifica el grupo. Llamar desde la consola, fuera de IRQ. */
+/* Procesos x64. Solo el titular modifica el grupo. Llamar desde la consola, fuera de IRQ. */
 #ifndef NXK_PROCESOS64_H
 #define NXK_PROCESOS64_H
 #include <stdint.h>
@@ -18,9 +18,14 @@ int nxk_proceso64_info(unsigned indice,struct nxk_info64 *info);
 int nxk_proceso64_liberar(uint32_t id);
 int nxk_procesos64_limpiar(void);
 int nxk_procesos64_diagnostico(void);
-/* Solo en el BSP, entre rondas. Máscara de AP que retienen marcos. */
+/* Entre rondas. El bit cero representa los marcos retenidos del BSP. */
 unsigned nxk_procesos64_retenidos(void);
 int nxk_procesos64_recoger(void);
+/* Solo el titular recién elegido, antes de abrir la consola de recuperación. */
+int nxk_procesos64_continuar(void);
+#ifdef NXK_PRUEBA_RELEVO
+void nxk_procesos64_inyectar(unsigned caso);
+#endif
 /* Presupuesto de eventos. 0 sin pendientes, 1 quedan listos, negativo error. */
 int nxk_procesos64_ejecutar(unsigned presupuesto);
 int nxk_procesos64_demo(int fallos);

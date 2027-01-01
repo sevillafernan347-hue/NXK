@@ -10,7 +10,8 @@ param(
     [ValidateRange(0,10000)][int]$RondasEstabilidad = 0,
     [switch]$Uefi,
     [ValidateSet('Both','Legacy','Pae')][string]$X86Paging = 'Both',
-    [ValidateSet('x86','x64')][string]$Architecture = 'x86'
+    [ValidateSet('x86','x64')][string]$Architecture = 'x86',
+    [ValidateRange(1,300)][int]$LimiteArranqueSegundos = 30
 )
 $ErrorActionPreference = 'Stop'
 if ($Architecture -eq 'x86' -and $MemoryMiB -gt 4096) { throw 'El máximo x86 en QEMU es de 4096 MiB.' }
@@ -66,10 +67,13 @@ $info.RedirectStandardOutput = $true
 $info.RedirectStandardError = $true
 $process = New-Object System.Diagnostics.Process
 $process.StartInfo = $info
+$duracion = [System.Diagnostics.Stopwatch]::StartNew()
 $null = $process.Start()
 $readOut = $process.StandardOutput.ReadToEndAsync()
 $readErr = $process.StandardError.ReadToEndAsync()
-$agotado = !$process.WaitForExit(30000)
+# Plazo del anfitrión para la imagen BIOS de autoprueba. No altera el PIT ni las IPI.
+$agotado = !$process.WaitForExit(1000 * $LimiteArranqueSegundos)
+$duracion.Stop()
 if ($agotado) {
     if (!$process.HasExited) { $process.Kill() }
     $process.WaitForExit()
@@ -77,7 +81,7 @@ if ($agotado) {
 $log = $readOut.GetAwaiter().GetResult()
 [IO.File]::WriteAllText($out, $log)
 [IO.File]::WriteAllText($err, $readErr.GetAwaiter().GetResult())
-if ($agotado) { throw "Tiempo agotado con $size MiB en $modo. Consulta $out y $err." }
+if ($agotado) { throw "Tiempo agotado tras $LimiteArranqueSegundos s con $size MiB en $modo. Consulta $out y $err." }
 if ($process.ExitCode -ne 33 -or $log -notmatch 'NXK: BOOT PASS' -or !$log.Contains($modeMarker) -or !$log.Contains('NXK: ESPANOL OK') -or !$log.Contains('NXK: NXE OK')) { throw "Fallo de arranque con $size MiB: $log" }
 if ($Architecture -eq 'x86' -and !$log.Contains('NXK: PE32 OK')) { throw "Fallo del puente Win32: $log" }
 if (!$log.Contains('NXK: FORMATOS OK')) { throw "Fallo al rechazar ejecutables incorrectos: $log" }
@@ -136,7 +140,7 @@ if ($Architecture -eq 'x64') {
         $log -notmatch 'NXK: PAGINAS LIBRES: (\d+)' -or [int]$Matches[1] -lt (([Math]::Min(31744,$size)-10)*256) -or
         [int]$Matches[1] -gt (([Math]::Min(31744,$size)-8)*256)) { throw "Fallo de memoria x64: $log" }
 }
-Write-Host "PRUEBA SUPERADA: NXK $Architecture, paginacion $modo, $size MiB de RAM virtual."
+Write-Host "PRUEBA SUPERADA: NXK $Architecture, paginacion $modo, $size MiB de RAM virtual. QEMU: $($duracion.ElapsedMilliseconds) ms."
 $results += [PSCustomObject]@{ architecture=$Architecture; memoryMiB=$size; cpu=$cpu; paging=$modo; firmware='BIOS'; boot='PASS'; exitCode=$process.ExitCode }
 $process.Dispose()
 }

@@ -1,4 +1,4 @@
-/* El BSP valida y mantiene el grupo. Cada CPU ejecuta como máximo un
+/* El titular valida y mantiene el grupo. Cada CPU ejecuta como máximo un
  * proceso por ronda, con su propio contexto privilegiado de retorno. */
 #include "smp64.h"
 #include "procesos64.h"
@@ -25,13 +25,25 @@ struct proceso64 {
     uint64_t vence;
 };
 static struct proceso64 grupo[NXK_P64_MAX],*actual[NXK_CPU_MAX];
-/* El AP recibe una copia privada. Si no vuelve, el BSP todavía dispone
- * de la lista original de marcos y no lee memoria mutable del trabajador. */
+/* El AP recibe una copia privada. Si no vuelve, el titular conserva
+ * la lista original de marcos y no lee memoria mutable del trabajador. */
 /* Página supervisora reservada junto a los directorios, fuera de BSS.
  * Se escribe el contexto completo antes de publicar cada encargo. */
 _Static_assert(sizeof(struct proceso64)*(NXK_CPU_MAX-1)<=4096,"Despachos fuera de la página");
 static struct proceso64 *const despacho=(void *)NXK_DESPACHOS_AP;
-static uintptr_t retenidas[NXK_CPU_MAX-1][MARCOS];
+static uintptr_t retenidas[NXK_CPU_MAX][MARCOS];
+/* Solo el titular accede a esta continuación. El BSP la publica junto
+ * con la cesión y debe reclamarla antes de cambiar el registro compartido. */
+static struct proceso64 *en_vuelo;
+static unsigned saldo;
+#ifdef NXK_PRUEBA_RELEVO
+static unsigned inyeccion;
+void nxk_procesos64_inyectar(unsigned caso) {
+    inyeccion=caso;
+    nxk_procesos64_ejecutar(caso==3 ? 32 : 1);
+    inyeccion=0;
+}
+#endif
 static unsigned cuarentena;
 static uintptr_t retorno[NXK_CPU_MAX];
 static uint32_t generacion[NXK_P64_MAX];
@@ -54,24 +66,40 @@ unsigned nxk_procesos64_retenidos(void) { return cuarentena; }
 int nxk_procesos64_recoger(void) {
     /* DEVUELTO es una publicación de salida con semántica release.
      * Hasta observarla no se consulta ni siquiera la pila de retorno. */
-    for (unsigned cpu=1;cpu<NXK_CPU_MAX;++cpu) {
+    for (unsigned cpu=0;cpu<NXK_CPU_MAX;++cpu) {
         if (!(cuarentena&(1u<<cpu)) || !nxk_smp64_devuelto(cpu)) continue;
-        uintptr_t *lista=retenidas[cpu-1];
+        uintptr_t *lista=retenidas[cpu];
+        /* El BSP tardío ya abandonó CR3 y no vuelve a su pila privada. */
+        if (!cpu) { actual[0]=0; retorno[0]=0; }
         if (actual[cpu] || retorno[cpu] || nxk_paginas_liberar_lista(lista,MARCOS)) return -1;
         memset(lista,0,sizeof retenidas[0]);
-        memset(&despacho[cpu-1],0,sizeof despacho[0]);
+        if (cpu) memset(&despacho[cpu-1],0,sizeof despacho[0]);
         cuarentena&=~(1u<<cpu);
     }
     return 0;
 }
 static void aislar(struct proceso64 *p,unsigned cpu) {
-    memcpy(retenidas[cpu-1],p->paginas,sizeof p->paginas);
+    memcpy(retenidas[cpu],p->paginas,sizeof p->paginas);
     cuarentena|=1u<<cpu;
     /* El PID queda consultable, pero el registro ya no posee páginas,
-     * buzón ni permiso IPC. La titularidad pasa a la cuarentena del AP. */
+     * buzón ni permiso IPC. La titularidad pasa a la cuarentena de la CPU. */
     uint32_t id=p->info.id,banco=p->info.banco;
     memset(p,0,sizeof *p);
     p->info=(struct nxk_info64){.id=id,.estado=P64_AISLADO,.cpu=cpu,.banco=banco};
+}
+int nxk_procesos64_continuar(void) {
+    if (!nxk_smp64_relevo()) return -1;
+    unsigned restantes=saldo;
+    saldo=0;
+    if (en_vuelo) {
+        /* El proceso pudo modificar su memoria antes del bloqueo. No
+         * repetir su instrucción ni confirmar un servicio sin resultado. */
+        aislar(en_vuelo,0);
+        en_vuelo=0;
+    }
+    if (nxk_procesos64_recoger() || nxk_procesos64_diagnostico()) return -1;
+    if (!restantes) return 0;
+    return nxk_procesos64_ejecutar(restantes)<0 ? -1 : 1;
 }
 static int disponible(void) {
     return !ocupado() && !nxk_tarea_actual() && nxk_paginacion_nx() &&
@@ -85,12 +113,12 @@ static uint64_t *pagina(struct proceso64 *p,unsigned n) {
  * punteros leídos de las tablas para inspeccionar los niveles inferiores. */
 int nxk_procesos64_diagnostico(void) {
     if (ocupado() || (cuarentena&~nxk_smp64_retiros())) return -1;
-    uintptr_t usados[(NXK_P64_MAX+NXK_CPU_MAX-1)*MARCOS];
+    uintptr_t usados[(NXK_P64_MAX+NXK_CPU_MAX)*MARCOS];
     unsigned n=0;
     /* Nunca inspeccionar las tablas de una raíz posiblemente activa. */
-    for (unsigned cpu=1;cpu<NXK_CPU_MAX;++cpu)
+    for (unsigned cpu=0;cpu<NXK_CPU_MAX;++cpu)
         if (cuarentena&(1u<<cpu))
-            for (unsigned j=0;j<MARCOS;++j) usados[n++]=retenidas[cpu-1][j];
+            for (unsigned j=0;j<MARCOS;++j) usados[n++]=retenidas[cpu][j];
     for (unsigned i=0;i<NXK_P64_MAX;++i) {
         struct proceso64 *p=&grupo[i];
         if (!p->info.estado) continue;
@@ -99,7 +127,7 @@ int nxk_procesos64_diagnostico(void) {
             p->info.pendientes>CAPACIDAD || p->info.estado_ipc>IPC_ARGUMENTO ||
             (p->info.estado==P64_ESPERA && p->info.pendientes)) return -2;
         if (p->info.estado==P64_AISLADO) {
-            if (!p->info.cpu || p->info.cpu>=NXK_CPU_MAX ||
+            if (p->info.cpu>=NXK_CPU_MAX ||
                 !(nxk_smp64_retiros()&(1u<<p->info.cpu))) return -2;
             for (unsigned j=0;j<MARCOS;++j) if (p->paginas[j]) return -2;
             continue;
@@ -231,7 +259,7 @@ int nxk_procesos64_limpiar(void) {
     return 0;
 }
 
-/* Las CPU solo depositan peticiones en su PCB. El BSP recorre el lote
+/* Las CPU solo depositan peticiones en su PCB. El titular recorre el lote
  * después de confirmar o aislar cada copia de despacho. */
 static struct proceso64 *buscar_vivo(uint32_t id) {
     unsigned i=(id&255u)-1;
@@ -318,6 +346,15 @@ static void resolver_ipc(struct proceso64 **lote,unsigned n) {
  * ajena al reloj. En otro caso se devuelve la pila de la CPU local. */
 uintptr_t nxk_evento64(const struct nxk_marco64 *m,uint64_t cr2) {
     unsigned cpu=nxk_marco_ap(m);
+    if (!cpu) {
+#ifdef NXK_PRUEBA_RELEVO
+        /* Interrumpir una entrada real desde CPL3, con la raíz del
+         * usuario aún activa y antes de cualquier efecto del servicio. */
+        if (inyeccion==1) for (;;) __asm__ volatile("cli; hlt");
+        if (inyeccion==2) while (!nxk_smp64_relevo()) __asm__ volatile("pause");
+#endif
+        nxk_smp64_reclamar();
+    }
     struct proceso64 *p=actual[cpu];
     if (!p || p->info.estado!=P64_EJECUTANDO || p->paginas[RAIZ]!=cr3() ||
         m->cs!=NXK_CS_USUARIO64 || m->ss!=NXK_SS_USUARIO64 || (m->flags&0x3000u))
@@ -326,7 +363,10 @@ uintptr_t nxk_evento64(const struct nxk_marco64 *m,uint64_t cr2) {
     nxk_smp64_bloqueo_prueba(cpu);
 #endif
     if (m->vector>=32 && m->vector<48) {
-        if (!nxk_irq64(m)) return 0;
+        if (!nxk_irq64(m)) {
+            if (!cpu && en_vuelo) nxk_smp64_ceder();
+            return 0;
+        }
         p->marco=*m;
         /* No propagar permisos, traza ni banderas privilegiadas a IRETQ. */
         p->marco.flags=(m->flags&0xcd5u)|0x202u;
@@ -396,7 +436,15 @@ int nxk_despachar64(void *proceso,unsigned cpu) {
 #ifdef NXK_TEST
     if (!cpu) nxk_smp64_prueba_bsp();
 #endif
-    nxk_entrar64(&p->marco,p->paginas[RAIZ],&retorno[cpu]);
+    if (!cpu && en_vuelo) {
+        /* El ensamblador restaura registros desde esta copia privada.
+         * Una cesión tardía no puede dejar RSP apuntando al PCB reciclado. */
+        struct nxk_marco64 entrada=p->marco;
+        uintptr_t raiz=p->paginas[RAIZ];
+        nxk_smp64_ceder();
+        nxk_entrar64(&entrada,raiz,&retorno[0]);
+        nxk_smp64_reclamar();
+    } else nxk_entrar64(&p->marco,p->paginas[RAIZ],&retorno[cpu]);
     __asm__ volatile("":::"memory");
     actual[cpu]=0;
     retorno[cpu]=0;
@@ -410,6 +458,7 @@ int nxk_procesos64_ejecutar(unsigned presupuesto) {
     while (presupuesto) {
         int esperando=esperas(nxk_reloj64_ticks());
         struct proceso64 *lote[NXK_CPU_MAX];
+        unsigned titular=nxk_smp64_relevo();
         unsigned n=0,limite=1+nxk_smp64_activo();
         /* Elegir toda la ronda antes de publicar, sin repetir un PCB. */
         for (unsigned i=0;i<NXK_P64_MAX && n<limite && n<presupuesto;++i) {
@@ -419,24 +468,42 @@ int nxk_procesos64_ejecutar(unsigned presupuesto) {
         }
         if (!n) {
             if (!esperando) return 0;
-            __asm__ volatile("hlt":::"memory");
+            if (!titular && limite>1) {
+                /* No hay encargos ni cambios IPC pendientes. Conservar el
+                 * presupuesto y los plazos absolutos, sin reiniciar esperas. */
+                saldo=presupuesto;
+                unsigned prueba=0;
+#ifdef NXK_PRUEBA_RELEVO
+                prueba=inyeccion==3;
+#endif
+                nxk_smp64_reposo(prueba);
+                saldo=0;
+            } else __asm__ volatile("hlt":::"memory");
             continue;
         }
         presupuesto-=n;
-        unsigned enviados=1,asignada[NXK_CPU_MAX],mascara=nxk_smp64_mascara();
+        unsigned enviados=1,asignada[NXK_CPU_MAX];
+        unsigned mascara=nxk_smp64_mascara()&~(1u<<titular);
         for (unsigned cpu=1;cpu<NXK_CPU_MAX && enviados<n;++cpu) {
             if (!(mascara&(1u<<cpu))) continue;
             despacho[cpu-1]=*lote[enviados];
             if (nxk_smp64_publicar(cpu,&despacho[cpu-1])) break;
             asignada[enviados++]=cpu;
         }
-        int r=nxk_despachar64(lote[0],nxk_smp64_relevo());
+        /* Solo ceder si ningún AP puede tener parte del lote en vuelo. */
+        if (!titular && n==1 && limite>1) {
+            saldo=presupuesto;
+            en_vuelo=lote[0];
+        }
+        int r=nxk_despachar64(lote[0],titular);
+        en_vuelo=0;
+        saldo=0;
         for (unsigned j=1;j<enviados;++j) {
             unsigned cpu=asignada[j];
             int estado=nxk_smp64_esperar(cpu);
             if (estado==NXK_AP_OK) *lote[j]=despacho[cpu-1];
             else if (estado==NXK_AP_AISLAR) aislar(lote[j],cpu);
-            else if (estado!=NXK_AP_REPETIR || nxk_despachar64(lote[j],0)) r=-2;
+            else if (estado!=NXK_AP_REPETIR || nxk_despachar64(lote[j],titular)) r=-2;
         }
         resolver_ipc(lote,enviados);
         if (enviados!=n) return -2;

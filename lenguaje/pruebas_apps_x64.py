@@ -15,7 +15,7 @@ raiz=Path(__file__).resolve().parents[1]
 qemu=raiz/"tools/qemu"
 
 
-def volumen_ipc():
+def volumen_ipc(plazo_espera=3):
     def ejemplo(nombre):
         return ensamblar((raiz/f"lenguaje/ejemplos/{nombre}64.nxa64").read_text(encoding="utf8"))
     for linea in ("recibir -1","recibir 101","enviar -1","enviar 18446744073709551616"):
@@ -31,7 +31,7 @@ def volumen_ipc():
     return {"a.nxe":ejemplo("emisor"), "b.nxe":ejemplo("receptor"),
             "serie.nxe":ensamblar("".join(f"enviar {i}\n" for i in range(1,10))+"estadoipc\nsalir"),
             "leer.nxe":ensamblar("ceder\n"*14+"recibir\nsalir"),
-            "vence.nxe":ensamblar("recibir 3\nestadoipc\nsalir"),
+            "vence.nxe":ensamblar(f"recibir {plazo_espera}\nestadoipc\nsalir"),
             "vacio.nxe":ensamblar("recibir\nestadoipc\nsalir"),
             "max.nxe":maximo,
             "quien.nxe":ensamblar("recibir 50\nremitente\nsalir")}
@@ -145,6 +145,95 @@ def comprobar_ipc(orden,mib):
     limpiar()
 
 
+def comprobar_reparto(orden,cpus,titular):
+    # Todos los supervivientes reciben un proceso. Ninguno repite CPU ni
+    # vuelve al BSP. Un presupuesto posterior de uno solo usa al titular.
+    salud=orden("salud","SALUD OK")
+    for _ in range(cpus-1):
+        orden("proceso crear 4","PID x64")
+    orden(f"proceso ejecutar {cpus-1}","Quedan procesos")
+    primera=orden("proceso listar")
+    usados=re.findall(r"listo desalojos 1 CPU (\d+) ",primera)
+    assert sorted(map(int,usados))==list(range(1,cpus)),primera
+    orden("proceso ejecutar 1","Quedan procesos")
+    orden("proceso listar",f"desalojos 2 CPU {titular} ")
+    orden("proceso ejecutar","Sin procesos pendientes")
+    lista=orden("proceso listar")
+    assert lista.count(" terminado ")==cpus-1 and " CPU 0 " not in lista,lista
+    for ident in re.findall(r"PID (\d+) terminado",lista):
+        assert f"resultado 0x{0x1234567800000000|int(ident):016X}" in lista,lista
+    orden("proceso limpiar")
+    assert orden("salud")==salud
+
+
+def comprobar_retiro(orden,cpus,titular):
+    # Una segunda avería no debe reenviar un encargo cancelado a la CPU 0.
+    salud=orden("salud","SALUD OK")
+    for _ in range(cpus-1):
+        orden("proceso crear 3","PID x64")
+    omitido=int(re.search(r"Omitir AP (\d+)",orden("prueba retiro","Omitir AP"))[1])
+    assert 0<omitido<cpus and omitido!=titular
+    orden(f"proceso ejecutar {cpus-1}","Quedan procesos")
+    lista=orden("proceso listar")
+    assert lista.count(f"desalojos 1 CPU {titular} ")==2,lista
+    assert f" CPU {omitido} " not in lista and " CPU 0 " not in lista,lista
+    cpu=orden("cpu",f"CPU x64 activas {cpus-2}")
+    assert "reasignados 1" in cpu and f"Titular CPU {titular}" in cpu,cpu
+    orden("proceso ejecutar","Sin procesos pendientes")
+    final=orden("proceso listar")
+    assert final.count(" terminado ")==cpus-1 and f" CPU {omitido} " not in final,final
+    orden("proceso limpiar")
+    assert orden("salud")==salud
+    print(f"Retiro AP {omitido} y reasignacion al titular {titular} OK",flush=True)
+
+
+def comprobar_continuidad(orden,modo,cpus,mib):
+    def cargar(nombre):
+        return int(re.search(r"PID x64 (\d+)",orden(f"proceso cargar {nombre}.nxe","PID x64"))[1])
+    def memoria():
+        salud=orden("salud","SALUD OK")
+        return tuple(map(int,re.search(r"libres=(\d+) prestadas=(\d+)",salud).groups()))
+    orden("volumen montar","solo lectura")
+    cargar("a")
+    orden("proceso limpiar")
+    libres,prestadas=memoria()
+    if modo=="espera":
+        pid=cargar("vence")
+    else:
+        # El primer despacho trata de enviar 42. El vecino debe ver
+        # el buzón vacío aunque el emisor retorne tarde al núcleo.
+        pid=cargar("a")
+        otro=cargar("vacio")
+        orden(f"proceso enlazar {pid} {otro}","Enlace IPC activo")
+    salida=orden("prueba "+modo,"NXK: RELEVO CPU ")
+    titular=int(re.search(r"RELEVO CPU (\d+)",salida)[1])
+    assert 0<titular<cpus and salida.count("RELEVO CPU")==1,salida
+    cpu=orden("cpu",f"Titular CPU {titular}")
+    assert f"activas {cpus-1}\n" in cpu and "avisos sin respuesta 1" in cpu,cpu
+    assert f"BSP tardio detenido {int(modo=='retorno')}" in cpu,cpu
+    lista=orden("proceso listar")
+    retenidas=7 if modo=="proceso" else 0
+    if modo=="espera":
+        assert "Planificador reanudado" in salida and f"PID {pid} terminado" in lista,lista
+        assert f"resultado 0x0000000000000004 CPU {titular}" in lista,lista
+    else:
+        assert f"PID {pid} aislado" in lista and f"PID {otro} listo" in lista,lista
+        assert "cola 1 " not in lista and "Planificador reanudado" not in salida,lista
+        assert memoria()==(libres-7-retenidas,prestadas+7+retenidas)
+        orden("proceso ejecutar","Sin procesos pendientes")
+        orden("proceso listar","resultado 0x0000000000000001")
+        orden(f"proceso liberar {pid}","liberado")
+        nuevo=int(re.search(r"PID x64 (\d+)",orden("proceso crear 2","PID x64"))[1])
+        assert nuevo!=pid and (nuevo&255)==(pid&255)
+        orden(f"proceso liberar {pid}","no valido")
+    orden("proceso limpiar","cuarentena" if retenidas else "liberados")
+    assert memoria()==(libres-retenidas,prestadas+retenidas)
+    comprobar_reparto(orden,cpus,titular)
+    if modo=="proceso" and cpus>=4:
+        comprobar_retiro(orden,cpus,titular)
+    print(f"Continuidad {modo}: CPU {titular}, {cpus-1} activas, {retenidas} marcos retenidos ({mib} MiB)",flush=True)
+
+
 def comprobar_relevo(orden,modo,cpus,mib):
     def cargar(nombre):
         return int(re.search(r"PID x64 (\d+)",orden(f"proceso cargar {nombre}.nxe","PID x64"))[1])
@@ -172,7 +261,7 @@ def comprobar_relevo(orden,modo,cpus,mib):
     titular=int(re.search(r"RELEVO CPU (\d+)",salida)[1])
     assert 0<titular<cpus and salida.count("RELEVO CPU")==1,salida
     cpu=orden("cpu",f"Titular CPU {titular}")
-    assert "activas 1\n" in cpu and f"avisos sin respuesta {1+ocupado}" in cpu,cpu
+    assert f"activas {cpus-1}\n" in cpu and f"avisos sin respuesta {1+ocupado}" in cpu,cpu
     assert f"BSP tardio detenido {int(modo=='tardia')}" in cpu,cpu
     orden("cpu iniciar","bloqueada")
     orden("volumen montar","bloqueada")
@@ -186,15 +275,16 @@ def comprobar_relevo(orden,modo,cpus,mib):
     lista=orden("proceso listar")
     for pid,valor in ((b,42),(vence,4)):
         fila=next(l for l in lista.splitlines() if l.startswith(f"PID {pid} "))
-        assert f" CPU {titular} " in fila and f"resultado 0x{valor:016X}" in fila,fila
+        assert " CPU 0 " not in fila and f"resultado 0x{valor:016X}" in fila,fila
         if pid==b:
             assert f"cola 0 origen {a}" in fila,fila
         if mib>15360:
             assert " banco 16 " in fila,fila
-    assert reloj()>antes and lista.count(f" CPU {titular} ")==4,lista
+    assert reloj()>antes and " CPU 0 " not in lista and lista.count(" terminado ")==4,lista
     orden("proceso limpiar","liberados")
     assert orden("salud")==base
     orden("cpu",f"Titular CPU {titular}")
+    comprobar_reparto(orden,cpus,titular)
     print(f"Relevo {modo} CPU {titular}, IPC, plazos y memoria OK ({mib} MiB)",flush=True)
 
 
@@ -208,7 +298,9 @@ def probar(cpus=1,uefi=False,ipc=False,mib=64,relevo=None):
               "rango.nxe":invalida,"corto.nxe":hola[:-1],"firma.nxe":b"!"+hola[1:],
               "op.nxe":paquete(b"\xff\xcd\x30"),"suma.nxe":hola}
     build=raiz/("build/x64-relevo" if relevo else "build")
-    imagen=crear(volumen_ipc() if ipc or relevo else archivos,version=2 if uefi else 1)
+    if ipc or relevo:
+        archivos=volumen_ipc(100 if relevo=="espera" else 3)
+    imagen=crear(archivos,version=2 if uefi else 1)
     if not ipc and not relevo:
         imagen[imagen.rfind(hola)+18]^=1
     with tempfile.TemporaryDirectory(dir=raiz/"build") as tmp:
@@ -253,7 +345,10 @@ def probar(cpus=1,uefi=False,ipc=False,mib=64,relevo=None):
                 orden("cpu iniciar",f"CPU x64 activas {min(cpus,8)}")
                 orden("cpu iniciar",f"CPU x64 activas {min(cpus,8)}")
                 if relevo:
-                    comprobar_relevo(orden,relevo,cpus,mib)
+                    if relevo in ("proceso","retorno","espera"):
+                        comprobar_continuidad(orden,relevo,cpus,mib)
+                    else:
+                        comprobar_relevo(orden,relevo,cpus,mib)
                     assert (base/"apps.img").read_bytes()==imagen
                     return
                 if ipc:
@@ -333,9 +428,15 @@ if __name__=="__main__":
     if opciones.relevo:
         probar(4,relevo="relevo",mib=17408 if opciones.memoria_alta else 64)
         probar(2,relevo="tardia")
+        probar(4,relevo="espera")
+        probar(4,relevo="proceso",mib=17408 if opciones.memoria_alta else 128)
+        probar(2,relevo="retorno")
         if opciones.uefi:
             probar(4,True,relevo="tardia",mib=17408 if opciones.memoria_alta else 512)
             probar(4,True,relevo="relevo",mib=512)
+            probar(4,True,relevo="espera",mib=128)
+            probar(4,True,relevo="retorno",mib=17408 if opciones.memoria_alta else 256)
+            probar(8,True,relevo="proceso",mib=256)
     if opciones.memoria_alta:
         probar(4,ipc=True,mib=17408)
         if opciones.uefi:
