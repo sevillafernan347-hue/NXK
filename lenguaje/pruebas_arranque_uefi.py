@@ -245,6 +245,7 @@ def probar(efi, kernel, memoria, danado=False, reintento=False, autoprueba=False
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--memoria-alta", action="store_true")
     p.add_argument("--carpeta",type=Path)
     p.add_argument("--arquitectura",choices=("x86","x64"),default="x86")
     p.add_argument("--autoprueba", action="store_true",
@@ -270,7 +271,10 @@ if __name__=="__main__":
                   f"intervalo {min(muestras):.3f}..{max(muestras):.3f} s", flush=True)
         raise SystemExit(0)
     if args.autoprueba:
-        for memoria in ((64,) if ia32 else (64,5120,9216)):
+        memorias=(64,) if ia32 else (64,5120,9216)
+        if args.memoria_alta and not ia32:
+            memorias+=(17408,)
+        for memoria in memorias:
             probar(args.carpeta/"EFI/BOOT"/nombre, args.carpeta/"kernel.bin", memoria, autoprueba=True, **argumentos)
         raise SystemExit(0)
     for memoria,danado in ((64,False),(1024,False),(64,True)):

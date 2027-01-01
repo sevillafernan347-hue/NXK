@@ -8,6 +8,7 @@ param(
     [switch]$Interfaz,
     [switch]$Uefi,
     [switch]$ExceptionTest,
+    [switch]$PruebaRelevo,
     [ValidateSet(3,6,13,14,114,214,314,414,514,614,714)][int]$ExceptionVector = 3,
     [ValidateSet('x86','x64')][string]$Architecture = 'x86'
 )
@@ -20,6 +21,10 @@ if (!(Test-Path $python)) { throw 'Falta el compilador de NXK Espanol: tools\pyt
 if ($Uefi -and $Interfaz) { throw 'La interfaz VGA experimental requiere BIOS.' }
 if ($Interfaz -and $Architecture -ne 'x86') { throw 'Interfaz experimental disponible solo en x86.' }
 $buildDir = if ($Interfaz) { 'build/x86-interfaz' } elseif ($Architecture -eq 'x86') { 'build/x86' } else { 'build' }
+if ($PruebaRelevo) {
+    if ($Architecture -ne 'x64' -or $Test -or $ExceptionTest) { throw 'El relevo requiere una imagen x64 independiente.' }
+    $buildDir = 'build/x64-relevo'
+}
 if ($Architecture -eq 'x64' -and $ExceptionTest) {
     if ($Test -or $ExceptionVector -notin @(3,6,13,14,114,314)) {
         throw 'Para fallos x64 usar solo -ExceptionTest y un caso 3, 6, 13, 14, 114 o 314.'
@@ -127,6 +132,7 @@ if ($Test) {
     if ($Architecture -eq 'x86') { $flags += @('-Oz','-fdata-sections','-fomit-frame-pointer') }
 }
 if ($Interfaz) { $flags += '-DNXK_INTERFAZ' }
+if ($PruebaRelevo) { $flags += '-DNXK_PRUEBA_RELEVO' }
 if ($ExceptionTest) { $flags += '-DNXK_EXCEPTION_TEST' }
 if ($ExceptionTest) { $flags += "-DNXK_EXCEPTION_VECTOR=$ExceptionVector" }
 Invoke-Zig cc @flags -c kernel/planificador.c -o "$buildDir/planificador.o"

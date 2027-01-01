@@ -3,6 +3,14 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.79 · Memoria sobre 16 GiB y relevo de la CPU principal
+
+- Ventana física x64 de 32 GiB y preferencia por el banco de 16 GiB
+  para las páginas de procesos, con reserva alternativa en equipos pequeños.
+- Tras una IPI sin respuesta y solo en reposo de consola, un AP puede
+  continuar con su reloj local, los procesos y los mensajes IPC en RAM.
+- [Límites, pruebas de bloqueo y matriz de memoria](ENTREGA-RELEVO-X64.md).
+
 ## v0.0.78 · RAM sobre 8 GiB y vigilancia del reloj principal
 
 - La ventana física de x64 llega a 16 GiB. Los procesos intentan reservar

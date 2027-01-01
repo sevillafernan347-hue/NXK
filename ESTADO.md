@@ -1,8 +1,11 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.78. En x64, los temporizadores locales de los
+Versión de desarrollo 0.0.79. En x64, los temporizadores locales de los
 secundarios permiten [vigilar y rearmar el PIT de la CPU principal](ENTREGA-VIGILANCIA-X64.md).
-El gestor admite marcos entre 4 y 16 GiB y [mantiene en cuarentena las páginas de un proceso](ENTREGA-RAM-CUARENTENA-X64.md)
+Si la CPU principal deja de responder en reposo con la línea vacía,
+[un único secundario puede continuar](ENTREGA-RELEVO-X64.md) con su
+temporizador local, el monitor restringido y los procesos en RAM.
+El gestor admite marcos entre 4 y 32 GiB y [mantiene en cuarentena las páginas de un proceso](ENTREGA-RAM-CUARENTENA-X64.md)
 si la CPU que lo ejecuta no confirma su salida tras el rescate.
 
 En x64, [los buzones, la memoria alta y el
@@ -175,7 +178,7 @@ El mapa ya alimenta un gestor de paginas fisicas x86: reserva/liberacion de 4 Ki
 limite inicial 1 GiB, exclusion de regiones reservadas y proteccion de los primeros
 8 MiB. Los metadatos usan 64 KiB en 0x600000, verificados contra el mapa BIOS.
 Desde 0.0.70 el arranque x64 también proporciona el mapa y habilita el gestor.
-Desde 0.0.78 sus dos mapas de bits ocupan 1 MiB en total.
+Desde 0.0.79 sus dos mapas de bits ocupan 2 MiB en total.
 Pruebas de agotamiento y recuperacion de todas las paginas superadas en las cuatro
 configuraciones x86; tambien solapamientos, doble liberacion y direcciones invalidas.
 Cada pagina fisica ahora se limpia al reservarla; las pruebas comprueban que los

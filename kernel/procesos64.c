@@ -139,7 +139,8 @@ static int crear(unsigned pulsos,unsigned sonda,uint32_t *id) {
     if (!longitud || longitud>4096) return -3;
     /* Preferir marcos altos para las raíces y las hojas del usuario.
      * La vía original sigue funcionando con equipos de poca RAM. */
-    int r=nxk_paginas_desde(p->paginas,MARCOS,NXK_BANCO_OCHO);
+    int r=nxk_paginas_desde(p->paginas,MARCOS,NXK_BANCO_DIECISEIS);
+    if (r==-4) r=nxk_paginas_desde(p->paginas,MARCOS,NXK_BANCO_OCHO);
     if (r==-4) r=nxk_paginas_desde(p->paginas,MARCOS,NXK_INICIO_ALTA);
     if (r==-4) r=nxk_paginas_desde(p->paginas,MARCOS,0x40000000u);
     if (r==-4) r=nxk_paginas_reservar_lista(p->paginas,MARCOS);
@@ -400,7 +401,7 @@ int nxk_despachar64(void *proceso,unsigned cpu) {
     actual[cpu]=0;
     retorno[cpu]=0;
     if (cr3()!=origen) __asm__ volatile("ud2");
-    if (!cpu) __asm__ volatile("sti":::"memory");
+    if (!cpu || cpu==nxk_smp64_relevo()) __asm__ volatile("sti":::"memory");
     return p->info.estado==P64_EJECUTANDO ? -2 : 0;
 }
 int nxk_procesos64_ejecutar(unsigned presupuesto) {
@@ -429,7 +430,7 @@ int nxk_procesos64_ejecutar(unsigned presupuesto) {
             if (nxk_smp64_publicar(cpu,&despacho[cpu-1])) break;
             asignada[enviados++]=cpu;
         }
-        int r=nxk_despachar64(lote[0],0);
+        int r=nxk_despachar64(lote[0],nxk_smp64_relevo());
         for (unsigned j=1;j<enviados;++j) {
             unsigned cpu=asignada[j];
             int estado=nxk_smp64_esperar(cpu);

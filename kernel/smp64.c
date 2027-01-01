@@ -25,11 +25,73 @@ struct trabajador {
 static struct trabajador ap[NXK_CPU_MAX];
 static unsigned fase(unsigned cpu) { return __atomic_load_n(&ap[cpu].estado,__ATOMIC_ACQUIRE); }
 static void cambiar(unsigned cpu,unsigned valor) { __atomic_store_n(&ap[cpu].estado,valor,__ATOMIC_RELEASE); }
+/* Byte bajo: 0 ocupado, 255 reposo, 1..7 sucesor definitivo. Los demás
+ * bits distinguen esperas sucesivas incluso si no avanzó el reloj PIT.
+ * Antes del reposo el BSP ha terminado el comando y soltado sus recursos. */
+enum { REPOSO=255 };
+static uint64_t puerta,candidato[NXK_CPU_MAX];
+#ifdef NXK_PRUEBA_RELEVO
+static unsigned cercado,rechazado;
+unsigned nxk_smp64_cercado(void) { return __atomic_load_n(&cercado,__ATOMIC_ACQUIRE); }
+#endif
+unsigned nxk_smp64_relevo(void) {
+    unsigned id=__atomic_load_n(&puerta,__ATOMIC_ACQUIRE)&255u;
+    return id<NXK_CPU_MAX ? id : 0;
+}
+void nxk_smp64_reclamar(void) {
+    /* Antes de atender una IRQ del BSP o de reanudar el sondeo. Un BSP
+     * tardío nunca toca el reloj, los controladores ni la cola de procesos. */
+    uint64_t p=__atomic_load_n(&puerta,__ATOMIC_ACQUIRE);
+    if (!(p&255u)) return;
+    if ((p&255u)==REPOSO && __atomic_compare_exchange_n(&puerta,&p,p-REPOSO,0,
+                                                         __ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) return;
+#ifdef NXK_PRUEBA_RELEVO
+    __atomic_store_n(&cercado,1,__ATOMIC_RELEASE);
+#endif
+    for (;;) __asm__ volatile("cli; hlt");
+}
+void nxk_smp64_reposo(unsigned prueba) {
+    __asm__ volatile("cli":::"memory");
+#ifdef NXK_PRUEBA_RELEVO
+    if (prueba==3) {
+        /* El BSP sigue dentro de una orden. Esperar al intento real de
+         * relevo sin publicar un permiso. Ningún AP debe tomar el mando. */
+        __atomic_store_n(&rechazado,0,__ATOMIC_RELAXED);
+        while (!__atomic_load_n(&rechazado,__ATOMIC_ACQUIRE)) __asm__ volatile("pause");
+        __asm__ volatile("sti; hlt":::"memory");
+        return;
+    }
+#endif
+    uint64_t p=__atomic_load_n(&puerta,__ATOMIC_RELAXED);
+    if ((p&255u) || p>=UINT64_MAX-511) {
+        nxk_smp64_reclamar();
+        __asm__ volatile("sti; hlt":::"memory");
+        return;
+    }
+    __atomic_store_n(&puerta,p+256+REPOSO,__ATOMIC_RELEASE);
+#ifdef NXK_PRUEBA_RELEVO
+    if (prueba==1) for (;;) __asm__ volatile("cli; hlt");
+    if (prueba==2) {
+        while (!nxk_smp64_relevo()) __asm__ volatile("pause");
+        /* El aviso pendiente entra por la ruta de IRQ del BSP. */
+        __asm__ volatile("sti; hlt; cli":::"memory");
+        nxk_smp64_reclamar();
+    }
+#else
+    (void)prueba;
+#endif
+    __asm__ volatile("sti; hlt; cli":::"memory");
+    nxk_smp64_reclamar();
+    __asm__ volatile("sti":::"memory");
+}
 /* Solo el BSP cambia el conjunto elegible. Un hueco no renumera CPU. */
 unsigned nxk_smp64_mascara(void) {
+    unsigned titular=nxk_smp64_relevo();
+    if (titular) return 1u<<titular;
     return ((1u<<(activos+1))-1u)&~retiros;
 }
 unsigned nxk_smp64_activo(void) {
+    if (nxk_smp64_relevo()) return 0;
     unsigned n=0;
     for (unsigned m=nxk_smp64_mascara()>>1;m;m>>=1) n+=m&1u;
     return n;
@@ -44,6 +106,11 @@ uint32_t nxk_smp64_id(unsigned cpu) { return ap[cpu].id; }
 uint64_t nxk_smp64_turnos(unsigned cpu) { return __atomic_load_n(&ap[cpu].turnos,__ATOMIC_RELAXED); }
 static uint32_t leer(unsigned reg) {
     return *(volatile uint32_t *)(NXK_VIRTUAL_APIC+reg);
+}
+int nxk_smp64_reloj_local(void) {
+    unsigned cpu=nxk_smp64_relevo();
+    return cpu && (leer(0x20)>>24)==ap[cpu].id &&
+           (leer(0x320)&0x700ffu)==(0x20000|32) && leer(0x380)!=0;
 }
 static void escribir(unsigned reg,uint32_t valor) {
     *(volatile uint32_t *)(NXK_VIRTUAL_APIC+reg)=valor;
@@ -80,6 +147,7 @@ static void observar_bsp(unsigned cpu) {
     struct trabajador *t=&ap[cpu];
     uint64_t ahora=nxk_reloj64_ticks();
     if (t->ultimo_pit!=ahora) {
+        candidato[cpu]=0;
         t->ultimo_pit=ahora;
         t->sin_pit=0;
         return;
@@ -88,6 +156,7 @@ static void observar_bsp(unsigned cpu) {
     uint64_t marca=AVISO_BSP|(ahora&TIEMPO_BSP);
     if (t->sin_pit>=2*LIMITE_LOCAL) {
         t->sin_pit=0;
+        candidato[cpu]=__atomic_load_n(&puerta,__ATOMIC_ACQUIRE);
         uint64_t esperado=marca;
         if (__atomic_compare_exchange_n(&aviso_bsp,&esperado,marca|TARDIO_BSP,0,
                                          __ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE))
@@ -102,6 +171,17 @@ static void observar_bsp(unsigned cpu) {
     }
     if (t->sin_pit!=LIMITE_LOCAL || (leer(0x300)&0x1000)) return;
     uint64_t previo=__atomic_load_n(&aviso_bsp,__ATOMIC_ACQUIRE);
+    if (previo==(marca|TARDIO_BSP)) {
+        /* Tercer plazo: nadie puede tomar el control con un encargo
+         * pendiente, sin cesión explícita o tras otra entrada al monitor. */
+        uint64_t p=candidato[cpu];
+        if ((p&255u)==REPOSO && fase(cpu)==DISPONIBLE)
+            __atomic_compare_exchange_n(&puerta,&p,cpu,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
+#ifdef NXK_PRUEBA_RELEVO
+        else if (!(p&255u)) __atomic_store_n(&rechazado,1,__ATOMIC_RELEASE);
+#endif
+        return;
+    }
     if (previo && (previo&TIEMPO_BSP)==(ahora&TIEMPO_BSP)) return;
     if (!__atomic_compare_exchange_n(&aviso_bsp,&previo,marca,0,
                                       __ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) return;
@@ -188,7 +268,9 @@ int nxk_irq_ap64(const struct nxk_marco64 *m) {
     if (m->vector!=32 || !(leer(0x110)&1)) nxk_fatal64(m,0);
     escribir(0xb0,0);
     __atomic_add_fetch(&ap[cpu].pulsos,1,__ATOMIC_RELAXED);
-    observar_bsp(cpu);
+    unsigned titular=nxk_smp64_relevo();
+    if (titular==cpu) nxk_reloj64_pulso_local();
+    else if (!titular) observar_bsp(cpu);
     return 1;
 }
 _Noreturn void nxk_secundario64(void) {
@@ -210,6 +292,15 @@ _Noreturn void nxk_secundario64(void) {
     for (;;) {
         unsigned estado=fase(cpu);
         if (estado==ERROR_AP || estado==RETIRADO) break;
+#ifndef NXK_TEST
+        unsigned titular=nxk_smp64_relevo();
+        if (titular && estado==DISPONIBLE) {
+            if (titular!=cpu) for (;;) __asm__ volatile("cli; hlt");
+            /* Fuera de la IRQ y en la pila propia del AP. */
+            __asm__ volatile("sti":::"memory");
+            nxk_monitor64(cpu);
+        }
+#endif
         if (estado!=TRABAJO) {
             __asm__ volatile("sti; hlt; cli":::"memory");
             continue;
@@ -251,7 +342,7 @@ detener:
     for (;;) __asm__ volatile("cli; hlt");
 }
 int nxk_smp64_publicar(unsigned cpu,void *proceso) {
-    if (!cpu || cpu>activos || !proceso || (retiros&(1u<<cpu)) || fase(cpu)!=DISPONIBLE) return -1;
+    if (nxk_smp64_relevo() || !cpu || cpu>activos || !proceso || (retiros&(1u<<cpu)) || fase(cpu)!=DISPONIBLE) return -1;
     ap[cpu].encargo=proceso;
     cambiar(cpu,TRABAJO);
     return 0;

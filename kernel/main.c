@@ -804,6 +804,25 @@ void kernel_main(void) {
 #else
     print("Escribe help y pulsa Enter. Teclado basico sin Shift.\n");
 #endif
+#if defined(__x86_64__)
+    nxk_monitor64(0);
+}
+/* Entrada del monitor en pila propia. En recuperación se usan solo
+ * recursos en RAM y la consola por sondeo. Nunca reiniciar el BSP. */
+static int orden_relevo(const char *s) {
+    return nxk_equal(s,"version") || nxk_equal(s,"mem") || nxk_equal(s,"salud") ||
+           nxk_equal(s,"tiempo") || nxk_equal(s,"cpu") ||
+           nxk_equal(s,"proceso listar") || nxk_equal(s,"proceso limpiar") ||
+           nxk_equal(s,"proceso ejecutar") || prefijo(s,"proceso ejecutar ") ||
+           prefijo(s,"proceso crear ") || prefijo(s,"proceso liberar ") ||
+           prefijo(s,"proceso cancelar ") || prefijo(s,"proceso enlazar ");
+}
+_Noreturn void nxk_monitor64(unsigned relevo) {
+    if (relevo) {
+        print("NXK: RELEVO CPU "); number(relevo);
+        print(" - BSP excluido. Modo de recuperacion. Usa help.\n");
+    }
+#endif
     char line[80]; unsigned length = 0;
     int descartando=0, retorno=0;
     /* Bucle de comandos: recoge una linea y ejecuta una accion al pulsar Enter.
@@ -816,7 +835,11 @@ void kernel_main(void) {
             nxk_ata_lectura_drenar();
             __asm__ volatile("pause");
 #else
-            if (nxk_reloj64_activo()) __asm__ volatile("hlt":::"memory");
+            if (nxk_reloj64_activo()) {
+                if (!relevo && !length && !descartando && nxk_smp64_activo())
+                    nxk_smp64_reposo(0);
+                else __asm__ volatile("hlt":::"memory");
+            }
             else __asm__ volatile("pause");
 #endif
             continue;
@@ -833,6 +856,22 @@ void kernel_main(void) {
                 continue;
             }
             line[length] = 0;
+#if defined(__x86_64__)
+#ifdef NXK_PRUEBA_RELEVO
+            if (!relevo && nxk_equal(line,"prueba ocupado") && nxk_smp64_activo()) {
+                nxk_smp64_reposo(3);
+                print("BSP ocupado conservado.\n");
+            } else if (!relevo && (nxk_equal(line,"prueba relevo") || nxk_equal(line,"prueba tardia"))) {
+                if (nxk_smp64_activo()) nxk_smp64_reposo(nxk_equal(line,"prueba tardia") ? 2 : 1);
+                else print("Relevo requiere AP.\n");
+            } else
+#endif
+            if (relevo && nxk_equal(line,"help"))
+                print("cpu | version | salud | mem | tiempo | proceso listar | proceso crear N\n"
+                      "proceso ejecutar [N] | proceso enlazar PID PID | proceso liberar PID | proceso limpiar\n");
+            else if (relevo && !orden_relevo(line)) print("Orden bloqueada en recuperacion.\n");
+            else
+#endif
             if (nxk_equal(line, "help")) print(
 #if defined(__i386__)
                 "help | version | mem | salud | tiempo | semaforos | mutex | tareas | usuario | usuario fallos | archivos | discos | discos estado | espacios | pci | pci red | pci almacenamiento | halt\nejecutar hola.nxe | ejecutar hola.exe\nproceso resumen | proceso dependencias | proceso dormir | proceso preempcion | proceso demo | proceso cargar nombre.nxe | proceso cargar-amplio nombre.nxe | proceso listar | proceso paso ID\nproceso ejecutar | proceso liberar ID\nproceso enviar ID VALOR | proceso cancelar ID\nproceso permisos ID MASCARA\nproceso memoria ID LIMITE\nproceso proteger ID BASE CANTIDAD ESCRITURA\nproceso destinos ID [ID1,ID2]\nproceso archivos ID [nombre1,nombre2]\nusuario espacios | usuario listar | usuario cargar archivo.nxe | usuario turno ID | usuario liberar ID\nusuario estado | usuario historial | usuario nulo | usuario bucle | usuario texto | usuario nextry\nejecutar usuario nombre.nxe\nvolumen montar | volumen estado | volumen desmontar | volumen listar | volumen leer nombre\n"
@@ -1346,6 +1385,12 @@ void kernel_main(void) {
                     int r=nxk_smp64_iniciar();
                     if (r) { print("AP no disponible, codigo "); number((unsigned)-r); put('\n'); }
                 }
+                if (relevo) {
+                    print("Titular CPU "); number(relevo); put('\n');
+#ifdef NXK_PRUEBA_RELEVO
+                    print("BSP tardio detenido "); number(nxk_smp64_cercado()); put('\n');
+#endif
+                }
                 print("CPU x64 activas "); number(1+nxk_smp64_activo()); put('\n');
                 print("BSP rearmes PIT "); number(nxk_reloj64_rescates());
                 print(" avisos sin respuesta "); number(nxk_smp64_demoras_bsp()); put('\n');
@@ -1557,7 +1602,9 @@ void kernel_main(void) {
             }
             else if (nxk_equal(line, "tiempo")) {
 #if defined(__x86_64__)
-                if (nxk_reloj64_estado()) print("PIT no disponible.\n");
+                if (relevo) {
+                    print("Pulsos xAPIC locales: "); number(nxk_reloj64_ticks()); put('\n');
+                } else if (nxk_reloj64_estado()) print("PIT no disponible.\n");
                 else {
                     print("Ticks PIT x64 (~100 Hz): "); number(nxk_reloj64_ticks()); put('\n');
                 }
@@ -1598,7 +1645,7 @@ void kernel_main(void) {
                 print("Heap fijo usado: "); number(nxk_heap_used()); print(" / 524288 bytes\n");
                 print("Heap disponible: "); number(nxk_heap_available()); print(" bytes\n");
 #if defined(__x86_64__)
-                print("Ventana fisica x64: 16384 MiB, excepto PCI de 3 a 4 GiB.\n");
+                print("Ventana fisica x64: 32768 MiB, excepto PCI de 3 a 4 GiB.\n");
                 print(arranque_uefi ? "RAM descrita en mapa NXK UEFI: " : "RAM utilizable descrita por BIOS: ");
 #else
                 print("RAM utilizable descrita por BIOS: ");

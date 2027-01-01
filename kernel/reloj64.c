@@ -34,12 +34,19 @@ static int interrupciones(void) {
 uint64_t nxk_reloj64_ticks(void) { return __atomic_load_n(&ticks,__ATOMIC_RELAXED); }
 uint32_t nxk_reloj_ticks(void) { return (uint32_t)nxk_reloj64_ticks(); }
 int nxk_reloj64_activo(void) { return activo && interrupciones(); }
+/* Solo el AP elegido, tras excluir al escritor PIT. Unidad local sin
+ * calibración en segundos. Conservar los plazos y el origen del contador. */
+void nxk_reloj64_pulso_local(void) {
+    __atomic_store_n(&ticks,nxk_reloj64_ticks()+1,__ATOMIC_RELAXED);
+}
 int nxk_reloj64_estado(void) {
+    if (nxk_smp64_relevo()) return nxk_reloj64_activo() && nxk_smp64_reloj_local() ? 0 : -1;
     return nxk_reloj64_activo() && leer(PIC+1)==0xfe && leer(ESCLAVO+1)==0xff ? 0 : -1;
 }
 
 int nxk_irq64(const struct nxk_marco64 *m) {
     if (nxk_marco_ap(m)) return nxk_irq_ap64(m);
+    nxk_smp64_reclamar();
     /* La puerta inhibe IRQ anidadas. Validar el marco antes de retornar. */
     if (m->vector<32 || m->vector>47 || m->error || ((m->cs&3) && m->cs!=NXK_CS_USUARIO64) ||
         (uintptr_t)(m+1)!=(uintptr_t)nxk_ist64[5]+NXK_IST_BYTES)

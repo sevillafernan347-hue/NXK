@@ -89,20 +89,23 @@ int nxk_excepciones64_estado(void) {
     uint16_t tr,cs;
     __asm__ volatile("sgdt %0; sidt %1; str %2; mov %%cs,%3"
                      :"=m"(gd),"=m"(id),"=r"(tr),"=r"(cs));
-    if (cs!=selector || (cs!=8 && cs!=24) || tr!=32 ||
-        gd.base!=(uintptr_t)nxk_tablas64.gdt || gd.limite!=sizeof(nxk_tablas64.gdt)-1 ||
-        id.base!=(uintptr_t)nxk_tablas64.idt || id.limite!=sizeof(nxk_tablas64.idt)-1) return -1;
+    unsigned cpu=nxk_smp64_relevo();
+    const struct nxk_tablas64 *t=cpu ? (const void *)NXK_TABLAS_AP(cpu) : &nxk_tablas64;
+    if ((!cpu && cs!=selector) || (cs!=8 && cs!=24) || tr!=32 ||
+        gd.base!=(uintptr_t)t->gdt || gd.limite!=sizeof(t->gdt)-1 ||
+        id.base!=(uintptr_t)t->idt || id.limite!=sizeof(t->idt)-1) return -1;
     /* LTR marca el descriptor de TSS como ocupado. */
-    if (nxk_tablas64.gdt[6]!=UINT64_C(0x00affb000000ffff) ||
-        nxk_tablas64.gdt[7]!=UINT64_C(0x00cff3000000ffff) ||
-        nxk_tablas64.gdt[1]!=UINT64_C(0x00af9b000000ffff) ||
-        nxk_tablas64.gdt[3]!=nxk_tablas64.gdt[1] ||
-        nxk_tablas64.gdt[2]!=UINT64_C(0x00cf93000000ffff) ||
-        nxk_tablas64.gdt[4]!=(descriptor_tss()|(UINT64_C(2)<<40)) ||
-        nxk_tablas64.gdt[5]!=((uintptr_t)&nxk_tablas64.tss>>32) || nxk_tablas64.tss.io!=sizeof(nxk_tablas64.tss)) return -2;
-    for (unsigned i=0;i<NXK_IST_CANTIDAD;++i) if (nxk_tablas64.tss.ist[i]!=cima(i)) return -3;
+    if (t->gdt[6]!=UINT64_C(0x00affb000000ffff) ||
+        t->gdt[7]!=UINT64_C(0x00cff3000000ffff) ||
+        t->gdt[1]!=UINT64_C(0x00af9b000000ffff) ||
+        t->gdt[3]!=t->gdt[1] ||
+        t->gdt[2]!=UINT64_C(0x00cf93000000ffff) ||
+        t->gdt[4]!=(descriptor_tss_para((uintptr_t)&t->tss)|(UINT64_C(2)<<40)) ||
+        t->gdt[5]!=((uintptr_t)&t->tss>>32) || t->tss.io!=sizeof(t->tss)) return -2;
+    for (unsigned i=0;i<NXK_IST_CANTIDAD;++i)
+        if (t->tss.ist[i]!=(cpu ? NXK_IST_AP(cpu)+(i+1)*NXK_IST_BYTES : cima(i))) return -3;
     for (unsigned i=0;i<=NXK_SERVICIO64;++i) {
-        const struct puerta64 *p=&nxk_tablas64.idt[i];
+        const struct puerta64 *p=&t->idt[i];
         uintptr_t a=p->bajo|((uintptr_t)p->medio<<16)|((uintptr_t)p->alto<<32);
         if (p->cs!=selector || p->ist!=pila(i) || p->atributo!=atributos(i) ||
             p->reservado || a!=nxk_vectores64[i]) return -4;

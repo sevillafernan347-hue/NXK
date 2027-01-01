@@ -1,4 +1,4 @@
-/* Paginas fisicas de 4 KiB. x86 hasta 1 GiB y x64 hasta 16 GiB con hueco PCI. Cerrojo interno no recursivo. */
+/* Paginas fisicas de 4 KiB. x86 hasta 1 GiB y x64 hasta 32 GiB con hueco PCI. Cerrojo interno no recursivo. */
 #ifndef NXK_PAGINAS_H
 #define NXK_PAGINAS_H
 #include "nxk.h"

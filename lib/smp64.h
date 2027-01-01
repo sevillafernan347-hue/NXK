@@ -7,7 +7,7 @@
 #define NXK_PT_APIC 0x1a1000u
 #define NXK_PT_PILAS 0x1a2000u
 #define NXK_PD_BANCOS 0x1a3000u
-#define NXK_DESPACHOS_AP 0x1b1000u
+#define NXK_DESPACHOS_AP 0x1c1000u
 #define NXK_CPU_MAX 8u
 #define PASO_AP (27u*4096)
 extern uintptr_t nxk_base_ap;
@@ -30,6 +30,16 @@ int nxk_irq_ap64(const struct nxk_marco64 *m);
 int nxk_smp64_iniciar(void);
 unsigned nxk_smp64_activo(void);
 unsigned nxk_smp64_mascara(void);
+/* La consola solo puede cambiar de dueño en un reposo explícito del BSP. */
+unsigned nxk_smp64_relevo(void);
+void nxk_smp64_reposo(unsigned prueba);
+void nxk_smp64_reclamar(void);
+int nxk_smp64_reloj_local(void);
+void nxk_reloj64_pulso_local(void);
+_Noreturn void nxk_monitor64(unsigned relevo);
+#ifdef NXK_PRUEBA_RELEVO
+unsigned nxk_smp64_cercado(void);
+#endif
 unsigned nxk_smp64_retiros(void);
 unsigned nxk_smp64_rescates(void);
 unsigned nxk_smp64_reasignados(void);

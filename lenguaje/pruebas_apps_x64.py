@@ -52,7 +52,7 @@ def comprobar_ipc(orden,mib):
     def comprobar(lista,pid,valor,marca=""):
         fila=next(linea for linea in lista.splitlines() if linea.startswith(f"PID {pid} "))
         assert f"resultado 0x{valor:016X}" in fila and marca in fila,fila
-        assert f"banco {8 if mib>7168 else 4 if mib>3072 else int(mib>1024)} " in fila,fila
+        assert f"banco {16 if mib>15360 else 8 if mib>7168 else 4 if mib>3072 else int(mib>1024)} " in fila,fila
 
     def hasta_servicio(pid):
         # Una IRQ puede consumir un turno antes de la primera llamada.
@@ -145,7 +145,60 @@ def comprobar_ipc(orden,mib):
     limpiar()
 
 
-def probar(cpus=1,uefi=False,ipc=False,mib=64):
+def comprobar_relevo(orden,modo,cpus,mib):
+    def cargar(nombre):
+        return int(re.search(r"PID x64 (\d+)",orden(f"proceso cargar {nombre}.nxe","PID x64"))[1])
+    orden("volumen montar","solo lectura")
+    cargar("a")
+    orden("proceso limpiar")
+    base=orden("salud","SALUD OK")
+    # Dejar un mensaje confirmado y un receptor que todavía no lo consume.
+    a,b=cargar("a"),cargar("leer")
+    orden(f"proceso enlazar {a} {b}","Enlace IPC activo")
+    for _ in range(8):
+        orden("proceso ejecutar 1","Quedan procesos")
+        lista=orden("proceso listar")
+        if "cola 1 " in lista:
+            break
+    else:
+        raise AssertionError(lista)
+    vence=cargar("vence")
+    ocupado=modo=="relevo"
+    if ocupado:
+        orden("prueba ocupado","BSP ocupado conservado")
+        orden("cpu",f"CPU x64 activas {cpus}")
+        orden("proceso listar","cola 1 ")
+    salida=orden("prueba "+modo,"NXK: RELEVO CPU ")
+    titular=int(re.search(r"RELEVO CPU (\d+)",salida)[1])
+    assert 0<titular<cpus and salida.count("RELEVO CPU")==1,salida
+    cpu=orden("cpu",f"Titular CPU {titular}")
+    assert "activas 1\n" in cpu and f"avisos sin respuesta {1+ocupado}" in cpu,cpu
+    assert f"BSP tardio detenido {int(modo=='tardia')}" in cpu,cpu
+    orden("cpu iniciar","bloqueada")
+    orden("volumen montar","bloqueada")
+    orden("proceso cargar a.nxe","bloqueada")
+    orden("salud","SALUD OK")
+    def reloj():
+        return int(re.search(r"locales: (\d+)",orden("tiempo","xAPIC"))[1])
+    antes=reloj()
+    orden("proceso crear 4","PID x64")
+    orden("proceso ejecutar","Sin procesos pendientes")
+    lista=orden("proceso listar")
+    for pid,valor in ((b,42),(vence,4)):
+        fila=next(l for l in lista.splitlines() if l.startswith(f"PID {pid} "))
+        assert f" CPU {titular} " in fila and f"resultado 0x{valor:016X}" in fila,fila
+        if pid==b:
+            assert f"cola 0 origen {a}" in fila,fila
+        if mib>15360:
+            assert " banco 16 " in fila,fila
+    assert reloj()>antes and lista.count(f" CPU {titular} ")==4,lista
+    orden("proceso limpiar","liberados")
+    assert orden("salud")==base
+    orden("cpu",f"Titular CPU {titular}")
+    print(f"Relevo {modo} CPU {titular}, IPC, plazos y memoria OK ({mib} MiB)",flush=True)
+
+
+def probar(cpus=1,uefi=False,ipc=False,mib=64,relevo=None):
     hola=ensamblar((raiz/"lenguaje/ejemplos/hola64.nxa64").read_text(encoding="utf8"))
     # Solicitar dos bytes desde el último de la página de datos.
     invalida=paquete(bytes.fromhex("48 bf ff 1f 00 00 80 00 00 00 48 be 02 00 00 00 00 00 00 00 "
@@ -154,8 +207,9 @@ def probar(cpus=1,uefi=False,ipc=False,mib=64):
               "lento.nxe":ensamblar("contar 50000000\ncpu\nsalir"),
               "rango.nxe":invalida,"corto.nxe":hola[:-1],"firma.nxe":b"!"+hola[1:],
               "op.nxe":paquete(b"\xff\xcd\x30"),"suma.nxe":hola}
-    imagen=crear(volumen_ipc() if ipc else archivos,version=2 if uefi else 1)
-    if not ipc:
+    build=raiz/("build/x64-relevo" if relevo else "build")
+    imagen=crear(volumen_ipc() if ipc or relevo else archivos,version=2 if uefi else 1)
+    if not ipc and not relevo:
         imagen[imagen.rfind(hola)+18]^=1
     with tempfile.TemporaryDirectory(dir=raiz/"build") as tmp:
         base=Path(tmp)
@@ -163,13 +217,13 @@ def probar(cpus=1,uefi=False,ipc=False,mib=64):
         args=[qemu/"qemu-system-x86_64.exe","-accel","tcg","-cpu","qemu64","-smp",str(cpus),
               "-m",f"{mib}M","-display","none","-serial","stdio","-monitor","none","-no-reboot"]
         if uefi:
-            shutil.copytree(raiz/"build/uefi/EFI",base/"esp/EFI")
+            shutil.copytree(build/"uefi/EFI",base/"esp/EFI")
             shutil.copyfile(qemu/"share/edk2-i386-vars.fd",base/"vars.fd")
             args+=["-drive",f"if=pflash,unit=0,format=raw,readonly=on,file={(qemu/'share/edk2-x86_64-code.fd').as_posix()}",
                    "-drive","if=pflash,unit=1,format=raw,file=vars.fd"]
             disco="fat:ro:esp"
         else:
-            disco=(raiz/"build/nxk.img").as_posix()
+            disco=(build/"nxk.img").as_posix()
         for i,nombre in enumerate((disco,"apps.img")):
             args+=["-drive",f"if=ide,index={i},format=raw,snapshot=on,file={nombre}"]
         serie=base/"serie"
@@ -192,8 +246,16 @@ def probar(cpus=1,uefi=False,ipc=False,mib=64):
                 raise RuntimeError((s,serie.read_bytes()[-600:]))
             try:
                 orden()
+                if relevo:
+                    orden("prueba relevo","requiere AP")
+                elif cpus==1:
+                    orden("prueba relevo","Comando desconocido")
                 orden("cpu iniciar",f"CPU x64 activas {min(cpus,8)}")
                 orden("cpu iniciar",f"CPU x64 activas {min(cpus,8)}")
+                if relevo:
+                    comprobar_relevo(orden,relevo,cpus,mib)
+                    assert (base/"apps.img").read_bytes()==imagen
+                    return
                 if ipc:
                     comprobar_ipc(orden,mib)
                     orden("cpu","BSP rearmes PIT 0 avisos sin respuesta 0")
@@ -265,7 +327,19 @@ def probar(cpus=1,uefi=False,ipc=False,mib=64):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--uefi",action="store_true")
+    p.add_argument("--memoria-alta",action="store_true")
+    p.add_argument("--relevo",action="store_true")
     opciones=p.parse_args()
+    if opciones.relevo:
+        probar(4,relevo="relevo",mib=17408 if opciones.memoria_alta else 64)
+        probar(2,relevo="tardia")
+        if opciones.uefi:
+            probar(4,True,relevo="tardia",mib=17408 if opciones.memoria_alta else 512)
+            probar(4,True,relevo="relevo",mib=512)
+    if opciones.memoria_alta:
+        probar(4,ipc=True,mib=17408)
+        if opciones.uefi:
+            probar(4,True,ipc=True,mib=17408)
     probar()
     probar(2)
     probar(8)

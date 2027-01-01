@@ -1,5 +1,6 @@
 """Probar la consola BIOS x64 con y sin NX y con más RAM que la ventana."""
 from pathlib import Path
+import argparse
 import re
 import subprocess
 import tempfile
@@ -48,7 +49,7 @@ def probar(mib, nx, pit=True):
                     print("BIOS x64 sin PIT: consola operativa y tareas rechazadas sin reservar",flush=True)
                     return
                 libres = int(re.search(rb"PAGINAS LIBRES: (\d+)", arranque)[1])
-                assert (min(15360,mib)-10)*256 <= libres <= (min(15360,mib)-8)*256
+                assert (min(31744,mib)-10)*256 <= libres <= (min(31744,mib)-8)*256
                 if mib>1024:
                     assert int(re.search(rb"RAM BIOS KiB: (\d+)", arranque)[1])>1024*1024
                 salud = comando(b"salud")
@@ -76,7 +77,7 @@ def probar(mib, nx, pit=True):
                     assert b"Quedan procesos pendientes" in comando(b"proceso ejecutar 8")
                     lista=comando(b"proceso listar")
                     assert lista.count(b" listo desalojos 1 CPU 0 ")==8, lista
-                    assert lista.count(b" banco 8 " if mib>7168 else b" banco 4 " if mib>3072 else b" banco 1 ")==8,lista
+                    assert lista.count(b" banco 16 " if mib>15360 else b" banco 8 " if mib>7168 else b" banco 4 " if mib>3072 else b" banco 1 ")==8,lista
                     assert b"Sin procesos pendientes" in comando(b"proceso ejecutar")
                     lista=comando(b"proceso listar")
                     for pid in ids:
@@ -144,6 +145,10 @@ def probar(mib, nx, pit=True):
 
 
 if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("--memoria-alta",action="store_true")
+    if p.parse_args().memoria_alta:
+        probar(17408, True)
     probar(32, False)
     probar(1152, True)
     probar(5120, True)

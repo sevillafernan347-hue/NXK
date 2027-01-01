@@ -8,6 +8,7 @@
 
 | Versión | Cambio | Detalles |
 | --- | --- | --- |
+| [v0.0.79](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.79) | Memoria sobre 16 GiB y relevo de la CPU principal en reposo | [Pruebas](ENTREGA-RELEVO-X64.md) |
 | [v0.0.78](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.78) | RAM sobre 8 GiB y vigilancia de la CPU principal | [Pruebas](ENTREGA-VIGILANCIA-X64.md) |
 | [v0.0.77](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.77) | RAM sobre 4 GiB y aislamiento de CPU bloqueadas | [Pruebas](ENTREGA-RAM-CUARENTENA-X64.md) |
 | [v0.0.76](https://github.com/sevillafernan347-hue/NXK/tree/v0.0.76) | IPC, ventana de 3 GiB y recuperación de CPU en x64 | [Pruebas](ENTREGA-IPC-RAM-X64.md) |
@@ -101,7 +102,7 @@ en cada commit. Las etiquetas de desarrollo no implican aprobación en main.
 - [Cambios por versión](CAMBIOS.md) resume lo que incluye cada entrega.
 - Las etiquetas permiten descargar el código fuente de esa versión.
   Para compilarlo, consulta [las herramientas](HERRAMIENTAS.md).
-- [Comparar v0.0.77 con v0.0.78](https://github.com/sevillafernan347-hue/NXK/compare/v0.0.77...v0.0.78).
+- [Comparar v0.0.78 con v0.0.79](https://github.com/sevillafernan347-hue/NXK/compare/v0.0.78...v0.0.79).
 - Tras publicar, ejecutar `python lenguaje/verificar_etiquetas.py` en una
   copia Git con las etiquetas descargadas. Comprueba el índice y el remoto
   origin sin crear, mover ni borrar etiquetas.

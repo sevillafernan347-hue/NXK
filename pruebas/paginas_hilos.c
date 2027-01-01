@@ -56,7 +56,7 @@ static DWORD WINAPI carrera(void *arg) {
 int main(void) {
     const DWORD flags=MEM_RESERVE|MEM_COMMIT;
 #if defined(__x86_64__)
-    const uintptr_t primera=NXK_BANCO_OCHO+0x800000;
+    const uintptr_t primera=NXK_BANCO_DIECISEIS+0x800000;
 #else
     const uintptr_t primera=0x800000;
 #endif
@@ -71,6 +71,34 @@ int main(void) {
 #endif
     };
 #if defined(__x86_64__)
+    /* Comprobar los dos extremos del mapa sin tocar memoria física.
+     * La última página dentro de la ventana es válida, la siguiente no. */
+    struct nxk_region_ram bordes[]={
+        {0x600000,NXK_MAPAS_BYTES-1,1},{NXK_LIMITE_RAM-4096,8192,1}
+    };
+    if (nxk_paginas_iniciar(bordes,2)!=-4) return 12;
+    ++bordes[0].longitud;
+    if (nxk_paginas_iniciar(bordes,2) || nxk_paginas_libres()!=1 ||
+        nxk_paginas_reservar_region(NXK_LIMITE_RAM-1,2)!=-1 ||
+        nxk_paginas_reservar_region(NXK_LIMITE_RAM-1,1) || nxk_paginas_libres()) return 13;
+    /* Windows reserva en múltiplos de 64 KiB. Si el extremo está libre
+     * en este proceso se prueba con datos, además de verificar el mapa. */
+    uintptr_t fin=NXK_LIMITE_RAM-65536,ultima=NXK_LIMITE_RAM-4096;
+    void *extremo=VirtualAlloc((void *)fin,65536,flags,PAGE_READWRITE);
+    if (extremo) {
+        uintptr_t salidas[2]={0,0};
+        if ((uintptr_t)extremo!=fin || nxk_paginas_iniciar(bordes,2) ||
+            nxk_paginas_desde(salidas,2,ultima)!=-4 || salidas[0] || salidas[1] ||
+            nxk_paginas_desde(salidas,1,ultima) || salidas[0]!=ultima ||
+            nxk_paginas_libres() || nxk_pagina_reservar()) return 14;
+        volatile unsigned char *bytes=(void *)ultima;
+        for (unsigned i=0;i<4096;++i) bytes[i]=(unsigned char)(1+i%255);
+        if (nxk_paginas_liberar_lista(salidas,1) || nxk_paginas_libres()!=1) return 15;
+        for (unsigned i=0;i<4096;++i) if (bytes[i]) return 16;
+        if ((uintptr_t)nxk_pagina_reservar()!=ultima || nxk_pagina_liberar((void *)ultima) ||
+            !VirtualFree(extremo,0,MEM_RELEASE)) return 17;
+        printf("ULTIMA PAGINA OK: escritura, borrado y reutilizacion hasta 32 GiB.\n");
+    } else printf("ULTIMA PAGINA OMITIDA: direccion virtual ocupada en el anfitrion.\n");
     /* Los marcos 1 y 7 separan tres tramos libres de 1, 5 y 56.
      * El diagnóstico agrupado debe respetar los bordes de cada byte. */
     struct nxk_diagnostico_paginas tramos;
@@ -79,11 +107,11 @@ int main(void) {
         tramos.bloques_libres!=3 || tramos.mayor_bloque!=56) return 11;
     uintptr_t lista[2]={0};
     if (nxk_paginas_iniciar(mapa,5) || nxk_paginas_libres()!=MARCOS-1 ||
-        nxk_paginas_desde(lista,2,NXK_BANCO_OCHO) || lista[0]!=base || lista[1]!=base+8192 ||
+        nxk_paginas_desde(lista,2,NXK_BANCO_DIECISEIS) || lista[0]!=base || lista[1]!=base+8192 ||
         nxk_paginas_reservar_region(base,1)!=-2 ||
         nxk_pagina_liberar((void *)(uintptr_t)(uint32_t)base)!=-2 ||
         nxk_paginas_iniciar(mapa,2)!=-1 || nxk_paginas_liberar_lista(lista,2)) return 10;
-    printf("PAGINAS ALTAS OK: sobre 8 GiB, reserva parcial, hueco PCI y alias bajo.\n");
+    printf("PAGINAS ALTAS OK: sobre 16 GiB, reserva parcial, hueco PCI y alias bajo.\n");
 #endif
     if (nxk_paginas_iniciar(mapa,2) || nxk_paginas_libres()!=MARCOS) return 3;
     inicio=CreateEventA(NULL,TRUE,FALSE,NULL);

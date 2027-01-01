@@ -4,8 +4,9 @@
 param(
     [string]$FuenteUsuario = 'lenguaje/ejemplos/usuario.nxf',
     [string]$FuenteApp = 'lenguaje/ejemplos/hola.nxf',
-    [ValidateRange(16, 15360)][int]$MemoryMiB = 64,
+    [ValidateRange(16, 31744)][int]$MemoryMiB = 64,
     [switch]$MemoryMatrix,
+    [switch]$MemoriaAlta,
     [ValidateRange(0,10000)][int]$RondasEstabilidad = 0,
     [switch]$Uefi,
     [ValidateSet('Both','Legacy','Pae')][string]$X86Paging = 'Both',
@@ -13,6 +14,11 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if ($Architecture -eq 'x86' -and $MemoryMiB -gt 4096) { throw 'El máximo x86 en QEMU es de 4096 MiB.' }
+if ($MemoriaAlta -and ($Architecture -ne 'x64' -or !$MemoryMatrix)) {
+    throw 'MemoriaAlta requiere -Architecture x64 -MemoryMatrix.'
+}
+$alta = @()
+if ($MemoriaAlta) { $alta += '--memoria-alta' }
 $root = $PSScriptRoot
 if ($RondasEstabilidad -and $Architecture -ne 'x86') { throw 'La prueba de resistencia requiere x86.' }
 if ($Architecture -eq 'x86') {
@@ -35,6 +41,7 @@ $modeMarker = if ($Architecture -eq 'x86') { 'NXK: PROTECTED MODE 32 OK' } else 
 $qemu = "$root\tools\qemu\$qemuName"
 $sizes = if ($MemoryMatrix) { @(32, 64, 128, 1024) } else { @($MemoryMiB) }
 if ($MemoryMatrix -and $Architecture -eq 'x64') { $sizes += @(1152, 2560, 3072, 5120, 9216) }
+if ($MemoriaAlta) { $sizes += 17408 }
 $modos = if ($Architecture -eq 'x64') { @('Long') } elseif ($X86Paging -eq 'Both') { @('Legacy','Pae') } else { @($X86Paging) }
 $results = @()
 foreach ($modo in $modos) {
@@ -47,7 +54,7 @@ foreach ($size in $sizes) {
 $out = "$buildDir\test-serial-$modo-$size-MiB.log"
 $err = "$buildDir\test-qemu-$modo-$size-MiB.log"
 $argsQemu = @('-machine','pc','-accel','tcg','-cpu',$cpu,'-m',($size.ToString()+'M'),'-drive',('file="'+$buildDir+'\nxk-test.img",format=raw,if=ide,snapshot=on'),'-boot','c','-display','none','-serial','stdio','-monitor','none','-no-reboot','-device','isa-debug-exit,iobase=0xf4,iosize=0x04')
-$recuperar = $Architecture -eq 'x64' -and $size -in 1152,5120,9216
+$recuperar = $Architecture -eq 'x64' -and $size -in 1152,5120,9216,17408
 if ($recuperar) { $argsQemu += @('-smp','4') }
 $info = New-Object System.Diagnostics.ProcessStartInfo
 $info.FileName = $qemu
@@ -126,8 +133,8 @@ if ($Architecture -eq 'x64') {
         !$log.Contains('NXK: RELOJ IRQ X64 OK') -or !$log.Contains('NXK: TAREAS X64 OK') -or
         !$log.Contains('NXK: SONDAS X64 OK') -or
         !$log.Contains('NXK: PAGINAS OK') -or !$log.Contains('NXK: X64 WP NX OK') -or
-        $log -notmatch 'NXK: PAGINAS LIBRES: (\d+)' -or [int]$Matches[1] -lt (([Math]::Min(15360,$size)-10)*256) -or
-        [int]$Matches[1] -gt (([Math]::Min(15360,$size)-8)*256)) { throw "Fallo de memoria x64: $log" }
+        $log -notmatch 'NXK: PAGINAS LIBRES: (\d+)' -or [int]$Matches[1] -lt (([Math]::Min(31744,$size)-10)*256) -or
+        [int]$Matches[1] -gt (([Math]::Min(31744,$size)-8)*256)) { throw "Fallo de memoria x64: $log" }
 }
 Write-Host "PRUEBA SUPERADA: NXK $Architecture, paginacion $modo, $size MiB de RAM virtual."
 $results += [PSCustomObject]@{ architecture=$Architecture; memoryMiB=$size; cpu=$cpu; paging=$modo; firmware='BIOS'; boot='PASS'; exitCode=$process.ExitCode }
@@ -143,7 +150,7 @@ Write-Host "Verificado: arranque $Architecture, ejecucion C y heap basico. No es
 if ($Uefi) {
     $python = "$root\tools\python\python.exe"
     $prueba = "$root\lenguaje\pruebas_arranque_uefi.py"
-    & $python $prueba --carpeta "$buildDir\uefi-prueba" --arquitectura $Architecture --autoprueba
+    & $python $prueba --carpeta "$buildDir\uefi-prueba" --arquitectura $Architecture --autoprueba @alta
     if ($LASTEXITCODE) { throw 'Fallo de las autopruebas del kernel en UEFI.' }
 }
 & "$root\build.ps1" -FuenteUsuario $FuenteUsuario -FuenteApp $FuenteApp -Architecture $Architecture -Uefi:$Uefi
@@ -166,10 +173,11 @@ if ($Architecture -eq 'x86' -and $MemoryMatrix) {
 if ($Architecture -eq 'x64' -and $MemoryMatrix) {
     & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_paginas_hilos.py" --x64
     if ($LASTEXITCODE) { throw 'Fallo de las pruebas nativas de marcos altos.' }
-    & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_memoria_x64.py"
+    & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_memoria_x64.py" @alta
     if ($LASTEXITCODE) { throw 'Fallo de memoria x64 en la consola normal.' }
     & "$root\build.ps1" -Architecture x64 -ExceptionTest -ExceptionVector 314 -Uefi:$Uefi
-    $apps = @()
+    & "$root\build.ps1" -Architecture x64 -PruebaRelevo -Uefi:$Uefi
+    $apps = @('--relevo') + $alta
     if ($Uefi) { $apps += '--uefi' }
     & "$root\tools\python\python.exe" "$root\lenguaje\pruebas_apps_x64.py" @apps
     if ($LASTEXITCODE) { throw 'Fallo de aplicaciones NX64 o reparto entre CPU.' }
