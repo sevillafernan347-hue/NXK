@@ -7,7 +7,7 @@
 #define NXK_PT_APIC 0x1a1000u
 #define NXK_PT_PILAS 0x1a2000u
 #define NXK_PD_BANCOS 0x1a3000u
-#define NXK_DESPACHOS_AP 0x1a9000u
+#define NXK_DESPACHOS_AP 0x1b1000u
 #define NXK_CPU_MAX 8u
 #define PASO_AP (27u*4096)
 extern uintptr_t nxk_base_ap;
@@ -33,9 +33,16 @@ unsigned nxk_smp64_mascara(void);
 unsigned nxk_smp64_retiros(void);
 unsigned nxk_smp64_rescates(void);
 unsigned nxk_smp64_reasignados(void);
+/* La IPI del BSP comparte número con IRQ13, enmascarada en el PIC.
+ * Distinguir ambas rutas por el ISR del xAPIC antes de emitir un EOI. */
+enum { NXK_IPI_BSP=45 };
+int nxk_smp64_aviso_bsp(void);
+unsigned nxk_smp64_demoras_bsp(void);
+unsigned nxk_reloj64_rescates(void);
 #ifdef NXK_TEST
 int nxk_smp64_probar(void);
 void nxk_smp64_bloqueo_prueba(unsigned cpu);
+void nxk_smp64_prueba_bsp(void);
 #endif
 uint32_t nxk_smp64_id(unsigned cpu);
 uint64_t nxk_smp64_turnos(unsigned cpu);

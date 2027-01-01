@@ -92,7 +92,8 @@ def probar(efi, kernel, memoria, danado=False, reintento=False, autoprueba=False
                 print(marca_cpu)
             marca = b"NXK: PAGINAS OK" if ia32 else b"NXK: LONG MODE OK"
             if (salida != 33 or b"NXK: BOOT PASS" not in registro or marca not in registro
-                    or (not ia32 and (b"NXK: AP CUARENTENA CR3 OK" not in registro
+                    or (not ia32 and (b"NXK: BSP VIGILANCIA OK" not in registro
+                                       or b"NXK: AP CUARENTENA CR3 OK" not in registro
                                        or b"NXK: AP IPI REASIGNACION OK" not in registro
                                       or b"NXK: CPL3 X64 IRQ AISLAMIENTO OK" not in registro
                                       or b"NXK: RELOJ IRQ X64 OK" not in registro
@@ -269,7 +270,7 @@ if __name__=="__main__":
                   f"intervalo {min(muestras):.3f}..{max(muestras):.3f} s", flush=True)
         raise SystemExit(0)
     if args.autoprueba:
-        for memoria in ((64,) if ia32 else (64,5120)):
+        for memoria in ((64,) if ia32 else (64,5120,9216)):
             probar(args.carpeta/"EFI/BOOT"/nombre, args.carpeta/"kernel.bin", memoria, autoprueba=True, **argumentos)
         raise SystemExit(0)
     for memoria,danado in ((64,False),(1024,False),(64,True)):

@@ -92,6 +92,15 @@ int nxk_paginas_iniciar(const struct nxk_region_ram *mapa, unsigned cantidad) {
 #endif
     total=0; techo=PRIMERA;
     for (uint32_t p=PRIMERA;p<CANTIDAD;++p) {
+#if defined(__x86_64__)
+        /* Un byte completo representa ocho marcos. No recorrer los ocho
+         * bits de bancos ausentes ni de tramos completamente libres. */
+        if (!(p&7u) && (disponibles[p/8]==0 || disponibles[p/8]==255)) {
+            if (disponibles[p/8]) { total+=8; techo=p+8; }
+            p+=7;
+            continue;
+        }
+#endif
         if (bit(disponibles,p)) { ++total; techo=p+1; }
     }
     libres=total; pista=PRIMERA;
@@ -331,6 +340,22 @@ int nxk_paginas_diagnostico(struct nxk_diagnostico_paginas *salida) {
     uint32_t corrida=0;
     d.total=total;
     for (uint32_t p=PRIMERA;p<CANTIDAD;++p) {
+#if defined(__x86_64__)
+        /* Solo agrupar si no hay marcos prestados. En los bordes y
+         * ante posibles contradicciones se conserva el examen por bit. */
+        if (!(p&7u) && !entregadas[p/8]) {
+            unsigned byte=disponibles[p/8];
+            if (!byte) { corrida=0; p+=7; continue; }
+            if (byte==255) {
+                if (!corrida) ++d.bloques_libres;
+                d.libres+=8;
+                corrida+=8;
+                if (corrida>d.mayor_bloque) d.mayor_bloque=corrida;
+                p+=7;
+                continue;
+            }
+        }
+#endif
         int libre=bit(disponibles,p), prestada=bit(entregadas,p);
         /* Una pagina no puede estar disponible y en uso a la vez. */
         if (libre && prestada) return -2;

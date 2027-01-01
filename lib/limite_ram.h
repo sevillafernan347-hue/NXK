@@ -5,7 +5,8 @@
 /* El cuarto GiB contiene ventanas PCI y puede alojar GOP. */
 #define NXK_FIN_BAJA 0xc0000000u
 #define NXK_INICIO_ALTA 0x100000000ull
-#define NXK_LIMITE_RAM 0x200000000ull
+#define NXK_BANCO_OCHO 0x200000000ull
+#define NXK_LIMITE_RAM 0x400000000ull
 #else
 #define NXK_LIMITE_RAM 0x40000000u
 #define NXK_FIN_BAJA NXK_LIMITE_RAM

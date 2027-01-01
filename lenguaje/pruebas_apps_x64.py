@@ -52,7 +52,7 @@ def comprobar_ipc(orden,mib):
     def comprobar(lista,pid,valor,marca=""):
         fila=next(linea for linea in lista.splitlines() if linea.startswith(f"PID {pid} "))
         assert f"resultado 0x{valor:016X}" in fila and marca in fila,fila
-        assert f"banco {4 if mib>3072 else int(mib>1024)} " in fila,fila
+        assert f"banco {8 if mib>7168 else 4 if mib>3072 else int(mib>1024)} " in fila,fila
 
     def hasta_servicio(pid):
         # Una IRQ puede consumir un turno antes de la primera llamada.
@@ -196,6 +196,7 @@ def probar(cpus=1,uefi=False,ipc=False,mib=64):
                 orden("cpu iniciar",f"CPU x64 activas {min(cpus,8)}")
                 if ipc:
                     comprobar_ipc(orden,mib)
+                    orden("cpu","BSP rearmes PIT 0 avisos sin respuesta 0")
                     assert (base/"apps.img").read_bytes()==imagen
                     print("UEFI" if uefi else "BIOS",cpus,"CPU",mib,"MiB: IPC NX64 OK",flush=True)
                     return
@@ -253,6 +254,7 @@ def probar(cpus=1,uefi=False,ipc=False,mib=64):
                     ap=orden("cpu","turnos AP")
                     cuentas=re.findall(r"turnos AP (0x[0-9A-F]+)",ap)
                     assert len(cuentas)==min(cpus,8)-1 and all(int(c,16)>=5 for c in cuentas),ap
+                orden("cpu","BSP rearmes PIT 0 avisos sin respuesta 0")
                 print("UEFI" if uefi else "BIOS",cpus,"CPU, NX64 OK",resultado,flush=True)
             finally:
                 if vm.poll() is None:
@@ -270,8 +272,10 @@ if __name__=="__main__":
     probar(9)
     probar(1,ipc=True,mib=1152)
     probar(4,ipc=True,mib=5120)
+    probar(4,ipc=True,mib=9216)
     if opciones.uefi:
         probar(4,True)
         probar(8,True)
         probar(4,True,ipc=True,mib=1536)
         probar(4,True,ipc=True,mib=5120)
+        probar(4,True,ipc=True,mib=9216)

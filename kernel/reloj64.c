@@ -6,6 +6,10 @@
 enum { PIC=0x20, ESCLAVO=0xa0, PIT=0x40, DIVISOR=11932 };
 static uint64_t ticks;
 static int iniciado,activo;
+static unsigned rescates;
+unsigned nxk_reloj64_rescates(void) {
+    return __atomic_load_n(&rescates,__ATOMIC_RELAXED);
+}
 static uint8_t leer(uint16_t p) {
     uint8_t v;
     __asm__ volatile("inb %1,%0":"=a"(v):"Nd"(p));
@@ -40,6 +44,21 @@ int nxk_irq64(const struct nxk_marco64 *m) {
     if (m->vector<32 || m->vector>47 || m->error || ((m->cs&3) && m->cs!=NXK_CS_USUARIO64) ||
         (uintptr_t)(m+1)!=(uintptr_t)nxk_ist64[5]+NXK_IST_BYTES)
         nxk_fatal64(m,0);
+    if (m->vector==NXK_IPI_BSP) {
+        int aviso=nxk_smp64_aviso_bsp();
+        if (aviso>=0) {
+            if (!aviso || !activo) return 0;
+            /* Reponer el canal 0 solo en el BSP y con el resto de las
+             * líneas enmascaradas. La IPI no cuenta como tiempo PIT. */
+            uint8_t mascara=leer(PIC+1);
+            if ((mascara&0xfe)!=0xfe || leer(ESCLAVO+1)!=0xff) return 0;
+            configurar(PIT+3,0x34);
+            configurar(PIT,DIVISOR&255); configurar(PIT,DIVISOR>>8);
+            configurar(PIC+1,0xfe);
+            __atomic_add_fetch(&rescates,1,__ATOMIC_RELAXED);
+            return 1;
+        }
+    }
     unsigned irq=m->vector-32;
     uint16_t pic=irq<8 ? PIC : ESCLAVO;
     unsigned linea=irq&7u;

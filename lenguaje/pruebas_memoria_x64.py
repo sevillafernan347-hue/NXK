@@ -48,7 +48,7 @@ def probar(mib, nx, pit=True):
                     print("BIOS x64 sin PIT: consola operativa y tareas rechazadas sin reservar",flush=True)
                     return
                 libres = int(re.search(rb"PAGINAS LIBRES: (\d+)", arranque)[1])
-                assert (min(7168,mib)-10)*256 <= libres <= (min(7168,mib)-8)*256
+                assert (min(15360,mib)-10)*256 <= libres <= (min(15360,mib)-8)*256
                 if mib>1024:
                     assert int(re.search(rb"RAM BIOS KiB: (\d+)", arranque)[1])>1024*1024
                 salud = comando(b"salud")
@@ -76,7 +76,7 @@ def probar(mib, nx, pit=True):
                     assert b"Quedan procesos pendientes" in comando(b"proceso ejecutar 8")
                     lista=comando(b"proceso listar")
                     assert lista.count(b" listo desalojos 1 CPU 0 ")==8, lista
-                    assert lista.count(b" banco 4 " if mib>3072 else b" banco 1 ")==8,lista
+                    assert lista.count(b" banco 8 " if mib>7168 else b" banco 4 " if mib>3072 else b" banco 1 ")==8,lista
                     assert b"Sin procesos pendientes" in comando(b"proceso ejecutar")
                     lista=comando(b"proceso listar")
                     for pid in ids:
@@ -147,4 +147,5 @@ if __name__=="__main__":
     probar(32, False)
     probar(1152, True)
     probar(5120, True)
+    probar(9216, True)
     probar(64, True, pit=False)

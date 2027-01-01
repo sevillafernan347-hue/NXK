@@ -56,7 +56,7 @@ static DWORD WINAPI carrera(void *arg) {
 int main(void) {
     const DWORD flags=MEM_RESERVE|MEM_COMMIT;
 #if defined(__x86_64__)
-    const uintptr_t primera=NXK_INICIO_ALTA+0x800000;
+    const uintptr_t primera=NXK_BANCO_OCHO+0x800000;
 #else
     const uintptr_t primera=0x800000;
 #endif
@@ -71,13 +71,19 @@ int main(void) {
 #endif
     };
 #if defined(__x86_64__)
+    /* Los marcos 1 y 7 separan tres tramos libres de 1, 5 y 56.
+     * El diagnóstico agrupado debe respetar los bordes de cada byte. */
+    struct nxk_diagnostico_paginas tramos;
+    if (nxk_paginas_iniciar(mapa,5) || nxk_paginas_reservar_region(base+7*4096u,1) ||
+        nxk_paginas_diagnostico(&tramos) || tramos.libres!=62 || tramos.excluidas!=1 ||
+        tramos.bloques_libres!=3 || tramos.mayor_bloque!=56) return 11;
     uintptr_t lista[2]={0};
     if (nxk_paginas_iniciar(mapa,5) || nxk_paginas_libres()!=MARCOS-1 ||
-        nxk_paginas_desde(lista,2,NXK_INICIO_ALTA) || lista[0]!=base || lista[1]!=base+8192 ||
+        nxk_paginas_desde(lista,2,NXK_BANCO_OCHO) || lista[0]!=base || lista[1]!=base+8192 ||
         nxk_paginas_reservar_region(base,1)!=-2 ||
         nxk_pagina_liberar((void *)(uintptr_t)(uint32_t)base)!=-2 ||
         nxk_paginas_iniciar(mapa,2)!=-1 || nxk_paginas_liberar_lista(lista,2)) return 10;
-    printf("PAGINAS ALTAS OK: reserva parcial, hueco PCI y alias bajo.\n");
+    printf("PAGINAS ALTAS OK: sobre 8 GiB, reserva parcial, hueco PCI y alias bajo.\n");
 #endif
     if (nxk_paginas_iniciar(mapa,2) || nxk_paginas_libres()!=MARCOS) return 3;
     inicio=CreateEventA(NULL,TRUE,FALSE,NULL);

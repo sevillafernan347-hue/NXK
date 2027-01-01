@@ -783,7 +783,7 @@ void kernel_main(void) {
         print("NXK: RECUPERACION AP FAIL "); number(recuperacion); put('\n');
         out8(0xf4,0x11); nxk_es_detener();
     }
-    if (!recuperacion) print("NXK: AP IPI REASIGNACION OK\nNXK: AP CUARENTENA CR3 OK\n");
+    if (!recuperacion) print("NXK: AP IPI REASIGNACION OK\nNXK: AP CUARENTENA CR3 OK\nNXK: BSP VIGILANCIA OK\n");
 #endif
     print("NXK: BOOT PASS\n");
     out8(0xf4, 0x10);
@@ -1347,6 +1347,8 @@ void kernel_main(void) {
                     if (r) { print("AP no disponible, codigo "); number((unsigned)-r); put('\n'); }
                 }
                 print("CPU x64 activas "); number(1+nxk_smp64_activo()); put('\n');
+                print("BSP rearmes PIT "); number(nxk_reloj64_rescates());
+                print(" avisos sin respuesta "); number(nxk_smp64_demoras_bsp()); put('\n');
                 if (nxk_procesos64_recoger()) print("Fallo al recuperar marcos del AP.\n");
                 unsigned retirados=nxk_smp64_retiros();
                 if (retirados) {
@@ -1596,7 +1598,7 @@ void kernel_main(void) {
                 print("Heap fijo usado: "); number(nxk_heap_used()); print(" / 524288 bytes\n");
                 print("Heap disponible: "); number(nxk_heap_available()); print(" bytes\n");
 #if defined(__x86_64__)
-                print("Ventana fisica x64: 8192 MiB, excepto PCI de 3 a 4 GiB.\n");
+                print("Ventana fisica x64: 16384 MiB, excepto PCI de 3 a 4 GiB.\n");
                 print(arranque_uefi ? "RAM descrita en mapa NXK UEFI: " : "RAM utilizable descrita por BIOS: ");
 #else
                 print("RAM utilizable descrita por BIOS: ");

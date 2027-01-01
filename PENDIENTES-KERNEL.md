@@ -9,12 +9,13 @@ Quedan la validación con firmware físico, la ampliación de formatos y direcci
 GOP y la prueba con Secure Boot firmado.
 [Casos de prueba y límites](ENTREGA-UEFI-X64-GOP.md).
 
-**Modo largo.** [Memoria física x64](ENTREGA-RAM-CUARENTENA-X64.md) hasta
-8 GiB con el intervalo PCI excluido. La [IDT x64 y las pilas IST](ENTREGA-EXCEPCIONES-X64.md) cubren
+**Modo largo.** [Memoria física x64](ENTREGA-VIGILANCIA-X64.md) hasta
+16 GiB con el intervalo PCI excluido. La [IDT x64 y las pilas IST](ENTREGA-EXCEPCIONES-X64.md) cubren
 excepciones en la CPU de arranque. Falta probar el doble fallo, NMI y
 errores de máquina en escenarios controlados. Ya funcionan [IRQ0 y las
-tareas cooperativas](ENTREGA-RELOJ-X64.md). Falta una fuente de tiempo
-independiente del PIT y detectar la pérdida de pulsos tras el arranque.
+tareas cooperativas](ENTREGA-RELOJ-X64.md). Los AP detectan la pérdida de pulsos del PIT
+y solicitan su rearme. Falta una fuente de tiempo global alternativa
+si el temporizador no vuelve a funcionar.
 Los [procesos x64 en CPL3](ENTREGA-USUARIO-X64.md) ya tienen desalojo en el BSP.
 El [perfil NX64](ENTREGA-APPS-X64.md) ofrece segmentos separados, servicios
 y [hasta siete AP con trabajo por rondas](ENTREGA-SMP-X64.md). Los buzones
@@ -22,9 +23,9 @@ escalares ya permiten recibir con plazo. Falta añadir espera de envío
 y transferencia de recursos, guardar contexto extendido y calibrar el
 reloj local. El rescate por IPI requiere un AP que aún atienda interrupciones.
 Si el AP no responde, ya se puede aislar su proceso y continuar en las CPU
-sanas. Quedan el reinicio seguro de un AP, el fallo del BSP, la invalidación
+sanas. Quedan el reinicio seguro de un AP, el bloqueo permanente del BSP, la invalidación
 remota antes de modificar raíces activas y la ampliación de la ventana
-física más allá de 8 GiB. ACPI todavía requiere tablas en la memoria baja.
+física más allá de 16 GiB. ACPI todavía requiere tablas en la memoria baja.
 
 **Memoria y CPU.** NXK 0.0.63 coordina los mapas privados y prueba la
 invalidación remota con dos CPU en una imagen BIOS de laboratorio. Para

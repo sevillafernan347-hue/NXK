@@ -3,6 +3,14 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.78 · RAM sobre 8 GiB y vigilancia del reloj principal
+
+- La ventana física de x64 llega a 16 GiB. Los procesos intentan reservar
+  sus siete marcos desde 8 GiB cuando hay memoria suficiente.
+- Las CPU secundarias detectan la falta de pulsos del PIT y envían una
+  interrupción a la principal. La consola informa los rearmes y las
+  demoras. [Condiciones de recuperación y pruebas](ENTREGA-VIGILANCIA-X64.md).
+
 ## v0.0.77 · Memoria física alta y CPU sin respuesta
 
 - Direcciones de 64 bits para los marcos x64. La ventana llega a 8 GiB,

@@ -94,17 +94,17 @@ El mapa de regiones usa el mismo formato en 0x5000..0x5290. BIOS emplea
 PML4, PDPT, directorio y tabla baja en 0x1000..0x5000. UEFI sitúa el
 bloque GOP en 0x5500, PML4 en 0x6000, PDPT en 0x7000, directorios en
 0x8000..0xc000 y la tabla baja en 0xc000..0xd000. Los metadatos físicos
-ocupan 0x600000..0x680000 desde 0.0.77 (dos mapas de 256 KiB).
-Seis directorios en 0x1a3000..0x1a9000 cubren las entradas 1, 2 y
-4 a 7 del PDPT. La entrada 3 conserva la configuración de vídeo del
-arranque. La página 0x1a9000..0x1aa000 aloja las copias de despacho
+ocupan 0x600000..0x700000 desde 0.0.78 (dos mapas de 512 KiB).
+Catorce directorios en 0x1a3000..0x1b1000 cubren las entradas 1, 2 y
+4 a 15 del PDPT. La entrada 3 conserva la configuración de vídeo del
+arranque. La página 0x1b1000..0x1b2000 aloja las copias de despacho
 de los siete AP, solo supervisor y NX. El compilador comprueba los límites.
 
 El asignador solo presta páginas útiles completas en 0x800000..0xc0000000
-y 0x100000000..0x200000000. Ambos intervalos tienen identidad supervisora
+y 0x100000000..0x400000000. Ambos intervalos tienen identidad supervisora
 con NX si está disponible. El mapa de x86 de la tabla inicial conserva
 sus límites. [Permisos iniciales](ENTREGA-MEMORIA-X64.md) y
-[ampliación a memoria alta](ENTREGA-RAM-CUARENTENA-X64.md).
+[ampliación a memoria alta](ENTREGA-VIGILANCIA-X64.md).
 
 Desde 0.0.71 se retira la página 0x80000..0x81000 en la base de la
 pila del BSP x64. Desde 0.0.74, si UEFI reserva ese intervalo, NXK solicita
@@ -124,7 +124,7 @@ pasa de ocho al arrancar a dieciséis con las ocho ranuras inicializadas.
 La séptima IST atiende la salida y los servicios por los vectores 48 y 49.
 
 Al iniciar los [AP x64](ENTREGA-SMP-X64.md), NXK usa 0x1a0000..0x1a2000
-para directorio y tabla de la página xAPIC en 0x200000000. La tabla en
+para directorio y tabla de la página xAPIC en 0x400000000. La tabla en
 0x1a2000..0x1a3000 divide una hoja de 2 MiB de la identidad en páginas de
 4 KiB. Cada AP reserva 27 de ellas. La primera contiene IDT, GDT y TSS,
 las 21 siguientes alojan siete IST y las últimas cinco la pila principal.

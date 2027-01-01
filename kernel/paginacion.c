@@ -478,6 +478,8 @@ static uint64_t hoja64(unsigned i) {
 }
 /* Los directorios adicionales ocupan páginas de la reserva 1..2 MiB.
  * Evitar escribir sobre las tablas de la transición UEFI. */
+_Static_assert(NXK_DESPACHOS_AP+4096<=0x200000u,"Despachos fuera de la reserva baja");
+_Static_assert(NXK_MAPAS_FIN<=0x800000u,"Mapas sobre las páginas asignables");
 _Static_assert(NXK_PD_BANCOS+(NXK_BANCO_APIC-2)*4096u<=NXK_DESPACHOS_AP,
                "Los directorios solapan las copias de despacho");
 static uintptr_t directorio64(uintptr_t raiz,unsigned banco) {

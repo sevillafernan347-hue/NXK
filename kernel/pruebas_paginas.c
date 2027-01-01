@@ -279,6 +279,10 @@ __attribute__((minsize)) int nxk_probar_paginas(void) {
     uintptr_t alta=NXK_INICIO_ALTA+lista[0];
     if (alta<NXK_LIMITE_RAM && (nxk_pagina_liberar((void *)alta)!=-2 ||
         nxk_paginas_liberar_bloque((void *)alta,1)!=-2)) return 58;
+    /* Una dirección que difiere en el bit 33 tampoco debe liberarla. */
+    alta=NXK_BANCO_OCHO+lista[0];
+    if (alta<NXK_LIMITE_RAM && (nxk_paginas_liberar_lista(&alta,1)!=-2 ||
+        nxk_pagina_liberar((void *)alta)!=-2)) return 73;
     if (nxk_pagina_liberar((void *)NXK_LIMITE_RAM)!=-1 ||
         nxk_paginas_liberar_lista(&lista[0],0)!=-1) return 72;
     uintptr_t dobles[]={lista[1],lista[1]};

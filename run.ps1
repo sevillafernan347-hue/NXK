@@ -4,7 +4,7 @@
 param(
     [string]$Volumen = '',
     [string]$Persistencia = '',
-    [ValidateRange(16, 7168)][int]$MemoryMiB = 64,
+    [ValidateRange(16, 15360)][int]$MemoryMiB = 64,
     [ValidateSet('x86','x64')][string]$Architecture = 'x86',
     [ValidateRange(1,8)][int]$Procesadores = 1,
     [switch]$SoloSerie

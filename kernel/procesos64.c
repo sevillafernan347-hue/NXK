@@ -139,7 +139,8 @@ static int crear(unsigned pulsos,unsigned sonda,uint32_t *id) {
     if (!longitud || longitud>4096) return -3;
     /* Preferir marcos altos para las raíces y las hojas del usuario.
      * La vía original sigue funcionando con equipos de poca RAM. */
-    int r=nxk_paginas_desde(p->paginas,MARCOS,NXK_INICIO_ALTA);
+    int r=nxk_paginas_desde(p->paginas,MARCOS,NXK_BANCO_OCHO);
+    if (r==-4) r=nxk_paginas_desde(p->paginas,MARCOS,NXK_INICIO_ALTA);
     if (r==-4) r=nxk_paginas_desde(p->paginas,MARCOS,0x40000000u);
     if (r==-4) r=nxk_paginas_reservar_lista(p->paginas,MARCOS);
     if (r) return -3;
@@ -391,6 +392,9 @@ int nxk_despachar64(void *proceso,unsigned cpu) {
     p->info.cpu=cpu;
     actual[cpu]=p;
     __asm__ volatile("":::"memory");
+#ifdef NXK_TEST
+    if (!cpu) nxk_smp64_prueba_bsp();
+#endif
     nxk_entrar64(&p->marco,p->paginas[RAIZ],&retorno[cpu]);
     __asm__ volatile("":::"memory");
     actual[cpu]=0;
