@@ -64,6 +64,8 @@ int nxk_smp64_publicar(unsigned cpu,void *proceso);
  * publicar el resultado ni dar trabajo nuevo al AP retirado. */
 int nxk_smp64_devuelto(unsigned cpu);
 enum { NXK_AP_OK=0, NXK_AP_REPETIR=1, NXK_AP_AISLAR=2 };
-int nxk_smp64_esperar(unsigned cpu);
+/* También recoge el último resultado del AP que asumió la ronda.
+ * La copia sigue reservada hasta cerrar todo el lote. */
+int nxk_smp64_esperar(unsigned cpu,const void *copia);
 int nxk_despachar64(void *proceso,unsigned cpu);
 #endif

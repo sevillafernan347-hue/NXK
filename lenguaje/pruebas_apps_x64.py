@@ -187,6 +187,92 @@ def comprobar_retiro(orden,cpus,titular):
     print(f"Retiro AP {omitido} y reasignacion al titular {titular} OK",flush=True)
 
 
+RONDAS=("ronda","ronda tardia","ronda espera","ronda doble")
+
+
+def comprobar_ronda(orden,modo,cpus,mib,uefi):
+    def crear(comando):
+        return int(re.search(r"PID x64 (\d+)",orden(comando,"PID x64"))[1])
+
+    def memoria():
+        datos=orden("salud","SALUD OK")
+        return tuple(map(int,re.search(r"libres=(\d+) prestadas=(\d+)",datos).groups()))
+
+    def filas():
+        lista=orden("proceso listar")
+        return {int(l.split()[1]):l for l in lista.splitlines() if l.startswith("PID ")}
+
+    orden("volumen montar","solo lectura")
+    crear("proceso cargar a.nxe")
+    orden("proceso limpiar")
+    # La inyección exige al menos cuatro encargos reales.
+    orden("prueba ronda","No se alcanzo")
+    libres,prestadas=memoria()
+    ids=[crear("proceso crear 3"),crear("proceso crear 3"),
+         crear("proceso cargar a.nxe"),crear("proceso cargar leer.nxe")]
+    for _ in range(cpus-4):
+        ids.append(crear("proceso crear 3"))
+    origen,destino=ids[2:4]
+    orden(f"proceso enlazar {origen} {destino}","Enlace IPC activo")
+    assert memoria()==(libres-7*cpus,prestadas+7*cpus)
+    salida=orden("prueba "+modo,"NXK: RELEVO CPU ")
+    titular=int(re.search(r"RELEVO CPU (\d+)",salida)[1])
+    espera=modo=="ronda espera"
+    doble=modo=="ronda doble"
+    tardia=modo=="ronda tardia"
+    assert 0<titular<cpus and titular!=(2 if espera else 1),salida
+    assert salida.count("RELEVO CPU")==1 and ("Planificador reanudado" in salida)==tardia,salida
+    estado=orden("cpu",f"Titular CPU {titular}")
+    assert f"CPU x64 activas {cpus-1-int(doble)}\n" in estado,estado
+    assert f"BSP tardio detenido {int(tardia)}" in estado,estado
+    mascara=3 if doble else 1
+    cuarentena=0 if tardia or espera else mascara
+    assert f"Retiradas (mascara) 0x{mascara:08X} cuarentena 0x{cuarentena:08X}" in estado,estado
+    aislados=set(ids[:2 if doble else 0 if espera else 1])
+    inicial=filas()
+    assert set(inicial)==set(ids),inicial
+    detectados={pid for pid,fila in inicial.items() if " aislado " in fila}
+    assert detectados==aislados,inicial
+    if mib>15360:
+        assert all(" banco 16 " in fila for fila in inicial.values()),inicial
+    if not tardia:
+        # Un presupuesto de una ronda debe dejar exactamente un evento
+        # por superviviente, incluso en el AP que ahora dirige la máquina.
+        for cpu,pid in enumerate(ids):
+            if pid in aislados:
+                continue
+            fila=inicial[pid]
+            assert f" CPU {cpu} " in fila and " listo " in fila,fila
+            eventos=sum(int(x) for x in re.findall(r"(?:desalojos|llamadas) (\d+)",fila))
+            assert eventos==1,fila
+        if "llamadas 1" in inicial[origen]:
+            assert "cola 1 " in inicial[destino],inicial
+        orden("proceso ejecutar","Sin procesos pendientes")
+    final=filas()
+    assert {pid for pid,fila in final.items() if " terminado " in fila}==set(ids)-aislados,final
+    for pid in set(ids)-aislados-{origen,destino}:
+        assert f"resultado 0x{0x1234567800000000|pid:016X}" in final[pid],final
+    # Solo un envío confirmado. Un segundo envío dejaría cola 1 tras recibir.
+    assert "resultado 0x0000000000000000" in final[origen],final
+    mensaje=int(re.search(r"resultado (0x[0-9A-F]+)",final[destino])[1],16)
+    cola,remitente=map(int,re.search(r"cola (\d+) origen (\d+)",final[destino]).groups())
+    assert (mensaje,cola,remitente)==(42,0,origen),final
+    retenidas=7*cuarentena.bit_count()
+    orden("proceso limpiar","cuarentena" if retenidas else "liberados")
+    assert memoria()==(libres-retenidas,prestadas+retenidas)
+    nuevo=crear("proceso crear 2")
+    assert nuevo!=ids[0] and (nuevo&255)==(ids[0]&255)
+    orden(f"proceso liberar {ids[0]}","no valido")
+    orden("proceso ejecutar","Sin procesos pendientes")
+    assert " terminado " in filas()[nuevo]
+    orden("proceso limpiar")
+    fin=memoria()
+    assert fin==(libres-retenidas,prestadas+retenidas)
+    firmware="UEFI" if uefi else "BIOS"
+    print(f"RONDA {firmware} {modo} cpu={cpus} aislados={len(detectados)} "
+          f"retenidas={fin[1]-prestadas} mensaje={mensaje} cola={cola} OK",flush=True)
+
+
 def comprobar_continuidad(orden,modo,cpus,mib):
     def cargar(nombre):
         return int(re.search(r"PID x64 (\d+)",orden(f"proceso cargar {nombre}.nxe","PID x64"))[1])
@@ -345,7 +431,9 @@ def probar(cpus=1,uefi=False,ipc=False,mib=64,relevo=None):
                 orden("cpu iniciar",f"CPU x64 activas {min(cpus,8)}")
                 orden("cpu iniciar",f"CPU x64 activas {min(cpus,8)}")
                 if relevo:
-                    if relevo in ("proceso","retorno","espera"):
+                    if relevo in RONDAS:
+                        comprobar_ronda(orden,relevo,cpus,mib,uefi)
+                    elif relevo in ("proceso","retorno","espera"):
                         comprobar_continuidad(orden,relevo,cpus,mib)
                     else:
                         comprobar_relevo(orden,relevo,cpus,mib)
@@ -426,6 +514,10 @@ if __name__=="__main__":
     p.add_argument("--relevo",action="store_true")
     opciones=p.parse_args()
     if opciones.relevo:
+        for uefi in ([False,True] if opciones.uefi else [False]):
+            for modo in RONDAS:
+                alta=opciones.memoria_alta and modo=="ronda"
+                probar(8 if modo=="ronda doble" else 4,uefi,relevo=modo,mib=17408 if alta else 128)
         probar(4,relevo="relevo",mib=17408 if opciones.memoria_alta else 64)
         probar(2,relevo="tardia")
         probar(4,relevo="espera")

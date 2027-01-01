@@ -23,9 +23,10 @@ escalares ya permiten recibir con plazo. Falta añadir espera de envío
 y transferencia de recursos, guardar contexto extendido y calibrar el
 reloj local. El rescate por IPI requiere un AP que aún atienda interrupciones.
 Si el AP no responde, ya se puede aislar su proceso y continuar en las CPU
-sanas. El [relevo del BSP](ENTREGA-CONTINUIDAD-X64.md) cubre la consola
-en reposo, la espera IPC sin trabajo listo y el despacho de usuario en
-solitario. Quedan las rondas con varios despachos simultáneos, el relevo
+sanas. El [relevo del BSP](ENTREGA-RONDAS-X64.md) cubre la consola
+en reposo, la espera IPC, la ejecución de usuario en rondas individuales
+y paralelas y la espera previa al rescate de un AP. Quedan la recuperación
+durante una IPI de rescate en curso o una sección crítica, el relevo
 de un segundo titular, el reinicio seguro de una CPU y la invalidación
 remota antes de modificar raíces activas. Superar 32 GiB exige reubicar
 los mapas físicos.

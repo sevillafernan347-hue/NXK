@@ -1,6 +1,6 @@
 # NXK y NEXTRY
 
-Versión de desarrollo **0.0.80** · [Versiones e historial](VERSIONES.md) ·
+Versión de desarrollo **0.0.81** · [Versiones e historial](VERSIONES.md) ·
 [Cambios por entrega](CAMBIOS.md)
 
 Dos aplicaciones NX64 ya pueden [intercambiar mensajes en modo usuario](ENTREGA-IPC-RAM-X64.md).
@@ -12,11 +12,13 @@ Si deja de avanzar, le solicitan que restablezca el temporizador. `cpu`
 muestra los rearmes, los avisos sin respuesta y las CPU retiradas con
 [páginas en cuarentena](ENTREGA-RAM-CUARENTENA-X64.md).
 
-Si la CPU de arranque deja de responder con la consola en reposo, durante
-una espera IPC sin trabajo listo o en un turno de usuario sin otros
-despachos en curso, [un secundario puede tomar el control](ENTREGA-CONTINUIDAD-X64.md).
-Los demás núcleos disponibles siguen ejecutando procesos. Una aplicación
-interrumpida en pleno turno queda aislada para evitar repetir efectos.
+Un núcleo secundario puede tomar el control si la CPU de arranque se
+bloquea durante un turno de usuario, incluso con varios procesos en
+ejecución. También puede hacerlo en reposo de consola, en espera IPC o
+mientras el planificador espera a otro núcleo antes del rescate por IPI.
+El sucesor recoge los resultados pendientes y procesa los mensajes una
+sola vez. Los turnos interrumpidos en CPU bloqueadas quedan aislados.
+[Condiciones del relevo y pruebas](ENTREGA-RONDAS-X64.md).
 En recuperación, `cpu` muestra el nuevo titular y las CPU retiradas,
 `proceso listar` identifica el PID aislado y `help` enumera las órdenes
 permitidas. El disco permanece bloqueado hasta reiniciar.

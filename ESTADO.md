@@ -1,13 +1,14 @@
 # Estado de NXK
 
-Versión de desarrollo 0.0.80. En x64, los temporizadores locales de los
+Versión de desarrollo 0.0.81. En x64, los temporizadores locales de los
 secundarios permiten [vigilar y rearmar el PIT de la CPU principal](ENTREGA-VIGILANCIA-X64.md).
-Si la CPU de arranque deja de responder en la consola vacía, en espera IPC
-sin procesos listos o con un único despacho de usuario, [un secundario
-puede continuar la planificación](ENTREGA-CONTINUIDAD-X64.md). El nuevo
-titular mantiene los plazos con su reloj local y sigue repartiendo
-procesos entre los secundarios disponibles. Un despacho interrumpido
-queda aislado y sus marcos se retienen hasta confirmar la salida de CR3.
+El [relevo de rondas paralelas](ENTREGA-RONDAS-X64.md) permite continuar
+si la CPU principal se detiene en CPL3 o esperando un resultado remoto
+antes del rescate por IPI. El sucesor conserva los turnos pendientes,
+reúne los resultados de los demás núcleos y resuelve IPC en orden. Los
+procesos interrumpidos en CPU bloqueadas quedan aislados y sus marcos se
+retienen hasta confirmar la salida de CR3. Se conserva el relevo desde
+la consola en reposo y desde una espera IPC.
 El gestor admite marcos entre 4 y 32 GiB y [mantiene en cuarentena las páginas de un proceso](ENTREGA-RAM-CUARENTENA-X64.md)
 si la CPU que lo ejecuta no confirma su salida tras el rescate.
 

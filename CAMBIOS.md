@@ -3,6 +3,14 @@
 El detalle de todos los cambios permanece en el historial Git y los documentos
 de entrega. Las etiquetas no reemplazan los commits intermedios.
 
+## v0.0.81 · Recuperación durante rondas paralelas en x64
+
+- El sucesor recoge los resultados pendientes, conserva el presupuesto
+  restante y procesa en orden los mensajes de los procesos supervivientes.
+- El núcleo distingue un turno interrumpido de una espera de resultados.
+  Conserva los turnos ya terminados si el BSP se detiene durante la espera.
+- [Pruebas de BIOS y UEFI con verificación opcional en Blood](ENTREGA-RONDAS-X64.md).
+
 ## v0.0.80 · Continuidad del planificador x64 tras perder la CPU de arranque
 
 - El nuevo titular puede seguir distribuyendo turnos entre los AP sanos.

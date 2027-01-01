@@ -868,8 +868,14 @@ _Noreturn void nxk_monitor64(unsigned relevo) {
                 print("Omitir AP "); number(nxk_smp64_omitir_prueba()); put('\n');
             } else if (!relevo && nxk_smp64_activo() && (nxk_equal(line,"prueba proceso") ||
                 nxk_equal(line,"prueba retorno") || nxk_equal(line,"prueba espera"))) {
-                nxk_procesos64_inyectar(nxk_equal(line,"prueba proceso") ? 1 :
-                                        nxk_equal(line,"prueba retorno") ? 2 : 3);
+                nxk_procesos64_inyectar(nxk_equal(line,"prueba proceso") ? PRUEBA_PROCESO :
+                                        nxk_equal(line,"prueba retorno") ? PRUEBA_RETORNO : PRUEBA_ESPERA);
+                print("No se alcanzo el punto de prueba.\n");
+            } else if (!relevo && nxk_smp64_activo()>=3 && prefijo(line,"prueba ronda")) {
+                if (nxk_equal(line,"prueba ronda")) nxk_procesos64_inyectar(PRUEBA_RONDA);
+                else if (nxk_equal(line,"prueba ronda tardia")) nxk_procesos64_inyectar(PRUEBA_RONDA_TARDIA);
+                else if (nxk_equal(line,"prueba ronda espera")) nxk_procesos64_inyectar(PRUEBA_ESPERA_AP);
+                else if (nxk_equal(line,"prueba ronda doble")) nxk_procesos64_inyectar(PRUEBA_DOBLE);
                 print("No se alcanzo el punto de prueba.\n");
             } else if (!relevo && nxk_equal(line,"prueba ocupado") && nxk_smp64_activo()) {
                 nxk_smp64_reposo(3);

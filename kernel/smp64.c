@@ -3,8 +3,10 @@
 #include "smp64.h"
 #include "acpi.h"
 #include "paginacion.h"
-#ifdef NXK_TEST
+#if defined(NXK_TEST) || defined(NXK_PRUEBA_RELEVO)
 #include "procesos64.h"
+#endif
+#ifdef NXK_TEST
 #include "paginas.h"
 static unsigned prueba,bloqueado,corte_bsp;
 #endif
@@ -363,8 +365,12 @@ int nxk_smp64_publicar(unsigned cpu,void *proceso) {
     cambiar(cpu,TRABAJO);
     return 0;
 }
-int nxk_smp64_esperar(unsigned cpu) {
-    if (!cpu || cpu==nxk_smp64_relevo() || cpu>activos) return -1;
+int nxk_smp64_esperar(unsigned cpu,const void *copia) {
+    if (!cpu || cpu>activos || !copia || ap[cpu].encargo!=copia) return -1;
+    unsigned titular=nxk_smp64_relevo();
+    /* El ganador publicó DISPONIBLE después de abandonar CR3. Puede
+     * recoger su propia copia una vez, sin enviarse una IPI ni esperar. */
+    if (cpu==titular) return fase(cpu)==DISPONIBLE ? NXK_AP_OK : -1;
     uint64_t antes=nxk_reloj64_ticks();
     int aviso=0;
     for (;;) {
@@ -404,7 +410,15 @@ int nxk_smp64_esperar(unsigned cpu) {
             }
             continue;
         }
-        __asm__ volatile("hlt");
+        /* Antes del rescate, la espera se puede reconstruir desde la
+         * ronda. Tras enviar una IPI solo su emisor procesa el acuse. */
+        if (!titular && !aviso) {
+            unsigned prueba=0;
+#ifdef NXK_PRUEBA_RELEVO
+            prueba=nxk_procesos64_prueba_espera(cpu);
+#endif
+            nxk_smp64_reposo(prueba);
+        } else __asm__ volatile("hlt");
     }
 }
 

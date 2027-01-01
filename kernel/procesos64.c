@@ -32,16 +32,58 @@ static struct proceso64 grupo[NXK_P64_MAX],*actual[NXK_CPU_MAX];
 _Static_assert(sizeof(struct proceso64)*(NXK_CPU_MAX-1)<=4096,"Despachos fuera de la página");
 static struct proceso64 *const despacho=(void *)NXK_DESPACHOS_AP;
 static uintptr_t retenidas[NXK_CPU_MAX][MARCOS];
-/* Solo el titular accede a esta continuación. El BSP la publica junto
- * con la cesión y debe reclamarla antes de cambiar el registro compartido. */
+/* El lote debe sobrevivir a la pérdida de la pila del BSP. Solo escribe
+ * el titular. Los AP trabajan en sus copias hasta publicar DISPONIBLE.
+ * La cesión publica la ronda completa, incluido el siguiente AP pendiente. */
+static struct {
+    struct proceso64 *lote[NXK_CPU_MAX];
+    unsigned cpu[NXK_CPU_MAX];
+    unsigned enviados,siguiente;
+    int error;
+} ronda;
 static struct proceso64 *en_vuelo;
 static unsigned saldo;
+static int cerrar_ronda(unsigned titular);
 #ifdef NXK_PRUEBA_RELEVO
-static unsigned inyeccion;
-void nxk_procesos64_inyectar(unsigned caso) {
-    inyeccion=caso;
-    nxk_procesos64_ejecutar(caso==3 ? 32 : 1);
-    inyeccion=0;
+static unsigned inyeccion,ap_detenido;
+void nxk_procesos64_inyectar(enum nxk_prueba64 caso) {
+    unsigned presupuesto=1;
+    if (caso==PRUEBA_ESPERA) presupuesto=32;
+    if (caso>=PRUEBA_RONDA) {
+        /* Reservar una ronda completa. El AP detenido necesita otro AP
+         * que termine su turno y pueda asumir la planificación. */
+        unsigned listos=0;
+        for (unsigned i=0;i<NXK_P64_MAX;++i)
+            if (grupo[i].info.estado==P64_LISTO) ++listos;
+        if (listos<4 || (nxk_smp64_mascara()&15u)!=15u) return;
+        presupuesto=caso==PRUEBA_RONDA_TARDIA ? 128 : 1+nxk_smp64_activo();
+    }
+    __atomic_store_n(&ap_detenido,0,__ATOMIC_RELAXED);
+    __atomic_store_n(&inyeccion,caso,__ATOMIC_RELEASE);
+    nxk_procesos64_ejecutar(presupuesto);
+    __atomic_store_n(&inyeccion,0,__ATOMIC_RELEASE);
+}
+unsigned nxk_procesos64_prueba_espera(unsigned cpu) {
+    return cpu==2 && __atomic_load_n(&ap_detenido,__ATOMIC_ACQUIRE)==2;
+}
+static void interrumpir_prueba(unsigned cpu) {
+    unsigned caso=__atomic_load_n(&inyeccion,__ATOMIC_ACQUIRE);
+    if (!caso || nxk_smp64_relevo()) return;
+    /* Mantener CR3 activo en un AP hasta que un tercero gane la elección. */
+    if (cpu) {
+        if (caso>=PRUEBA_RONDA && cpu==(caso==PRUEBA_ESPERA_AP ? 2u : 1u)) {
+            __atomic_store_n(&ap_detenido,cpu,__ATOMIC_RELEASE);
+            if (caso==PRUEBA_DOBLE) for (;;) __asm__ volatile("cli; hlt");
+            while (!nxk_smp64_relevo()) __asm__ volatile("pause");
+        }
+        return;
+    }
+    if (caso==PRUEBA_ESPERA_AP || caso==PRUEBA_ESPERA) return;
+    if (caso>=PRUEBA_RONDA)
+        while (!__atomic_load_n(&ap_detenido,__ATOMIC_ACQUIRE)) __asm__ volatile("pause");
+    if (caso==PRUEBA_RETORNO || caso==PRUEBA_RONDA_TARDIA) {
+        while (!nxk_smp64_relevo()) __asm__ volatile("pause");
+    } else for (;;) __asm__ volatile("cli; hlt");
 }
 #endif
 static unsigned cuarentena;
@@ -97,6 +139,9 @@ int nxk_procesos64_continuar(void) {
         aislar(en_vuelo,0);
         en_vuelo=0;
     }
+    /* Reunir primero todas las copias, incluida la del propio sucesor.
+     * Hasta entonces puede haber tablas de usuario todavía activas. */
+    if (ronda.enviados && cerrar_ronda(nxk_smp64_relevo())) return -1;
     if (nxk_procesos64_recoger() || nxk_procesos64_diagnostico()) return -1;
     if (!restantes) return 0;
     return nxk_procesos64_ejecutar(restantes)<0 ? -1 : 1;
@@ -346,15 +391,10 @@ static void resolver_ipc(struct proceso64 **lote,unsigned n) {
  * ajena al reloj. En otro caso se devuelve la pila de la CPU local. */
 uintptr_t nxk_evento64(const struct nxk_marco64 *m,uint64_t cr2) {
     unsigned cpu=nxk_marco_ap(m);
-    if (!cpu) {
 #ifdef NXK_PRUEBA_RELEVO
-        /* Interrumpir una entrada real desde CPL3, con la raíz del
-         * usuario aún activa y antes de cualquier efecto del servicio. */
-        if (inyeccion==1) for (;;) __asm__ volatile("cli; hlt");
-        if (inyeccion==2) while (!nxk_smp64_relevo()) __asm__ volatile("pause");
+    interrumpir_prueba(cpu);
 #endif
-        nxk_smp64_reclamar();
-    }
+    if (!cpu) nxk_smp64_reclamar();
     struct proceso64 *p=actual[cpu];
     if (!p || p->info.estado!=P64_EJECUTANDO || p->paginas[RAIZ]!=cr3() ||
         m->cs!=NXK_CS_USUARIO64 || m->ss!=NXK_SS_USUARIO64 || (m->flags&0x3000u))
@@ -452,12 +492,40 @@ int nxk_despachar64(void *proceso,unsigned cpu) {
     if (!cpu || cpu==nxk_smp64_relevo()) __asm__ volatile("sti":::"memory");
     return p->info.estado==P64_EJECUTANDO ? -2 : 0;
 }
+/* El turno local se descuenta antes de la cesión. Si queda interrumpido
+ * en CPL3, el sucesor lo aísla en vez de repetirlo. */
+static int despachar_local(struct proceso64 *p,unsigned titular) {
+    if (!titular && nxk_smp64_activo()) en_vuelo=p;
+    int r=nxk_despachar64(p,titular);
+    en_vuelo=0;
+    return r;
+}
+static int cerrar_ronda(unsigned titular) {
+    while (ronda.siguiente<ronda.enviados) {
+        unsigned j=ronda.siguiente;
+        unsigned cpu=ronda.cpu[j];
+        struct proceso64 *p=ronda.lote[j];
+        struct proceso64 *copia=&despacho[cpu-1];
+        int estado=nxk_smp64_esperar(cpu,copia);
+        /* La espera puede ceder el control. El cursor solo avanza después
+         * de recuperarlo y antes de entrar en un posible turno reasignado. */
+        ++ronda.siguiente;
+        if (estado==NXK_AP_OK) *p=*copia;
+        else if (estado==NXK_AP_AISLAR) aislar(p,cpu);
+        else if (estado!=NXK_AP_REPETIR || despachar_local(p,titular)) ronda.error=-2;
+    }
+    /* Con todos los despachos resueltos, aplicar envíos y recepciones en
+     * orden de planificación. Durante esta operación la cesión está cerrada. */
+    resolver_ipc(ronda.lote,ronda.enviados);
+    ronda.enviados=0;
+    return ronda.error;
+}
 int nxk_procesos64_ejecutar(unsigned presupuesto) {
     if (!presupuesto || presupuesto>1024 || !disponible()) return -1;
     if (nxk_procesos64_recoger() || nxk_procesos64_diagnostico()) return -3;
     while (presupuesto) {
         int esperando=esperas(nxk_reloj64_ticks());
-        struct proceso64 *lote[NXK_CPU_MAX];
+        struct proceso64 **lote=ronda.lote;
         unsigned titular=nxk_smp64_relevo();
         unsigned n=0,limite=1+nxk_smp64_activo();
         /* Elegir toda la ronda antes de publicar, sin repetir un PCB. */
@@ -474,40 +542,30 @@ int nxk_procesos64_ejecutar(unsigned presupuesto) {
                 saldo=presupuesto;
                 unsigned prueba=0;
 #ifdef NXK_PRUEBA_RELEVO
-                prueba=inyeccion==3;
+                prueba=__atomic_load_n(&inyeccion,__ATOMIC_ACQUIRE)==PRUEBA_ESPERA;
 #endif
                 nxk_smp64_reposo(prueba);
                 saldo=0;
             } else __asm__ volatile("hlt":::"memory");
             continue;
         }
-        presupuesto-=n;
-        unsigned enviados=1,asignada[NXK_CPU_MAX];
+        unsigned enviados=1;
         unsigned mascara=nxk_smp64_mascara()&~(1u<<titular);
         for (unsigned cpu=1;cpu<NXK_CPU_MAX && enviados<n;++cpu) {
             if (!(mascara&(1u<<cpu))) continue;
             despacho[cpu-1]=*lote[enviados];
             if (nxk_smp64_publicar(cpu,&despacho[cpu-1])) break;
-            asignada[enviados++]=cpu;
+            ronda.cpu[enviados++]=cpu;
         }
-        /* Solo ceder si ningún AP puede tener parte del lote en vuelo. */
-        if (!titular && n==1 && limite>1) {
-            saldo=presupuesto;
-            en_vuelo=lote[0];
-        }
-        int r=nxk_despachar64(lote[0],titular);
-        en_vuelo=0;
+        presupuesto-=enviados;
+        saldo=presupuesto;
+        ronda.enviados=enviados;
+        ronda.siguiente=1;
+        ronda.error=enviados==n ? 0 : -2;
+        if (despachar_local(lote[0],titular)) ronda.error=-2;
+        int r=cerrar_ronda(titular);
         saldo=0;
-        for (unsigned j=1;j<enviados;++j) {
-            unsigned cpu=asignada[j];
-            int estado=nxk_smp64_esperar(cpu);
-            if (estado==NXK_AP_OK) *lote[j]=despacho[cpu-1];
-            else if (estado==NXK_AP_AISLAR) aislar(lote[j],cpu);
-            else if (estado!=NXK_AP_REPETIR || nxk_despachar64(lote[j],titular)) r=-2;
-        }
-        resolver_ipc(lote,enviados);
-        if (enviados!=n) return -2;
-        if (r) return -2;
+        if (r) return r;
     }
     for (unsigned i=0;i<NXK_P64_MAX;++i)
         if (grupo[i].info.estado==P64_LISTO || grupo[i].info.estado==P64_ESPERA) return 1;

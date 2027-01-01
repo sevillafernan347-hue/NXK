@@ -24,7 +24,12 @@ int nxk_procesos64_recoger(void);
 /* Solo el titular recién elegido, antes de abrir la consola de recuperación. */
 int nxk_procesos64_continuar(void);
 #ifdef NXK_PRUEBA_RELEVO
-void nxk_procesos64_inyectar(unsigned caso);
+enum nxk_prueba64 {
+    PRUEBA_PROCESO=1, PRUEBA_RETORNO, PRUEBA_ESPERA,
+    PRUEBA_RONDA, PRUEBA_RONDA_TARDIA, PRUEBA_ESPERA_AP, PRUEBA_DOBLE
+};
+void nxk_procesos64_inyectar(enum nxk_prueba64 caso);
+unsigned nxk_procesos64_prueba_espera(unsigned cpu);
 #endif
 /* Presupuesto de eventos. 0 sin pendientes, 1 quedan listos, negativo error. */
 int nxk_procesos64_ejecutar(unsigned presupuesto);

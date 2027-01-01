@@ -1,0 +1,111 @@
+namespace rondas_nxk
+
+// El anfitrión comprueba los resultados impresos después de liberar los PID.
+// Cada combinación debe aparecer una sola vez, incluso al concatenar registros.
+priv fn rondas(lineas: Vec<str>) -> bool {
+    if (lineas.count { l => l.starts_with("RONDA ") }) != 8 { return false }
+    let casos = [
+        "ronda cpu=4 aislados=1 retenidas=7",
+        "ronda tardia cpu=4 aislados=1 retenidas=0",
+        "ronda espera cpu=4 aislados=0 retenidas=0",
+        "ronda doble cpu=8 aislados=2 retenidas=14"
+    ]
+    for firmware in ["BIOS", "UEFI"] {
+        for caso in casos {
+            let esperado = "RONDA $firmware $caso mensaje=42 cola=0 OK"
+            if !lineas.contains(esperado) { return false }
+        }
+    }
+    true
+}
+
+// El tiempo de QEMU puede variar. Comprobar la configuración de cada
+// arranque por separado evita contar dos veces el mismo tamaño de RAM.
+priv fn arranques(x64: Vec<str>, x86: Vec<str>) -> bool {
+    for mib in ["32", "64", "128", "1024", "1152", "2560", "3072", "5120", "9216"] {
+        let prefijo = "PRUEBA SUPERADA: NXK x64, paginacion Long, $mib MiB de RAM virtual."
+        if (x64.count { l => l.starts_with(prefijo) }) != 1 { return false }
+    }
+    for mib in ["64", "5120", "9216"] {
+        if !x64.contains("UEFI x64 $mib MiB: autopruebas del kernel superadas") { return false }
+    }
+    for modo in ["Legacy", "Pae"] {
+        for mib in ["32", "64", "128", "1024"] {
+            let prefijo = "PRUEBA SUPERADA: NXK x86, paginacion $modo, $mib MiB de RAM virtual."
+            if (x86.count { l => l.starts_with(prefijo) }) != 1 { return false }
+        }
+    }
+    x86.contains("UEFI IA32 64 MiB: autopruebas del kernel superadas")
+}
+
+// Exigir el final de ambas matrices impide aceptar un corte tras el relevo.
+priv fn regresion(x64: Vec<str>, x86: Vec<str>) -> bool {
+    if !arranques(x64, x86) { return false }
+    if !x64.contains("UEFI 4 CPU, pila alternativa x64: fallo de pila registrado en IST sin reanudar") {
+        return false
+    }
+    for firmware in ["BIOS", "UEFI"] {
+        if !x64.contains("$firmware 8 CPU, NX64 OK proceso listar") { return false }
+        if !x64.contains("$firmware x64: fallo de pila registrado en IST sin reanudar") { return false }
+        for mib in ["5120", "9216"] {
+            if !x64.contains("$firmware 4 CPU $mib MiB: IPC NX64 OK") { return false }
+        }
+        for modo in ["clasica", "PAE NX"] {
+            if !x86.contains("ESTABILIDAD OK $firmware $modo 2") { return false }
+        }
+    }
+    for linea in x64 {
+        if linea.starts_with("Traceback ") || linea.starts_with("AssertionError") { return false }
+    }
+    for linea in x86 {
+        if linea.starts_with("Traceback ") || linea.starts_with("AssertionError") { return false }
+    }
+    true
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 2 {
+            std.sys.Stdio.write_out("Uso: validar_rondas <registro-x64> <registro-x86>\n")?
+            return 2
+        }
+        let x64 = std.sys.Fs.read_text(args[0])?.lines()
+        let x86 = std.sys.Fs.read_text(args[1])?.lines()
+        if !rondas(x64) {
+            std.sys.Stdio.write_out("Fallo en las ocho rondas de BIOS y UEFI.\n")?
+            return 1
+        }
+        if !regresion(x64, x86) {
+            std.sys.Stdio.write_out("Regresion incompleta o fallida.\n")?
+            return 1
+        }
+        std.sys.Stdio.write_out("NXK OK: 21 arranques, 8 rondas BIOS/UEFI, aplicaciones, IPC, IST y 4 grupos de estabilidad x86.\n")?
+        0
+    }
+}
+
+test "comprueba resultados, duplicados, perdida de mensajes y cuarentena" {
+    let lineas: Vec<str> = []
+    for firmware in ["BIOS", "UEFI"] {
+        lineas.push("RONDA $firmware ronda cpu=4 aislados=1 retenidas=7 mensaje=42 cola=0 OK")
+        lineas.push("RONDA $firmware ronda tardia cpu=4 aislados=1 retenidas=0 mensaje=42 cola=0 OK")
+        lineas.push("RONDA $firmware ronda espera cpu=4 aislados=0 retenidas=0 mensaje=42 cola=0 OK")
+        lineas.push("RONDA $firmware ronda doble cpu=8 aislados=2 retenidas=14 mensaje=42 cola=0 OK")
+    }
+    assert rondas(lineas)
+    lineas.push(lineas[0].clone())
+    assert !rondas(lineas)
+    let parcial = lineas.slice(0, 7)
+    assert !rondas(parcial)
+    parcial.push(lineas[0].clone())
+    assert !rondas(parcial)
+    lineas[7] = "RONDA UEFI ronda doble cpu=8 aislados=2 retenidas=7 mensaje=42 cola=0 OK"
+    assert !rondas(lineas.slice(0, 8))
+    lineas[7] = "RONDA UEFI ronda doble cpu=8 aislados=2 retenidas=14 mensaje=42 cola=1 OK"
+    assert !rondas(lineas.slice(0, 8))
+}
+
+test "rechaza una regresion incompleta" {
+    assert !regresion([], [])
+}
